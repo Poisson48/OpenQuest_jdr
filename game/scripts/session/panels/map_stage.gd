@@ -40,6 +40,11 @@ var _loaded_map_id: String = ""
 var _pending_fit: bool = false
 var _fit_size: Vector2 = Vector2.ZERO
 var _bubbles = null
+## Overlay du moteur simple : notes MJ (brouillard de session) + mesure.
+var _overlay: Dictionary = {}
+var _tool_mode: String = SessionToolRegistry.SELECT
+var _fog_tool_reveal: bool = true
+var _pending_fog_cells: Array = []
 
 func _ready() -> void:
 	add_theme_stylebox_override("panel", SessionStyle.flat_stylebox(ThemeColors.SURFACE_DEEP, 4))
@@ -60,6 +65,16 @@ func _ready() -> void:
 		_simple.inspect_requested.connect(func(info: Dictionary): inspect_requested.emit(info))
 	if _simple.has_signal("area_hovered"):
 		_simple.area_hovered.connect(func(area: Dictionary): area_hovered.emit(area))
+	# Mesure et peinture du brouillard (mode simple) : le moteur signale, la
+	# scène met en forme (overlay) ou relaie au panneau parent.
+	if _simple.has_signal("rect_preview"):
+		_simple.rect_preview.connect(_on_simple_rect_preview)
+	if _simple.has_signal("cell_drag_ended"):
+		_simple.cell_drag_ended.connect(_on_simple_measure_ended)
+	if _simple.has_signal("cell_paint"):
+		_simple.cell_paint.connect(_on_simple_cell_paint)
+	if _simple.has_signal("paint_drag_finished"):
+		_simple.paint_drag_finished.connect(_on_simple_paint_finished)
 
 	_complex.map_clicked.connect(func(gx: float, gy: float, tool: Dictionary): grid_clicked.emit(gx, gy, tool))
 	_complex.token_moved.connect(func(id: String, gx: float, gy: float): token_moved.emit(id, gx, gy))
@@ -130,14 +145,90 @@ func configure(payload: Dictionary) -> void:
 			payload.get("suppressed_props", []),
 		)
 		var tool: Dictionary = payload.get("tool", {})
-		_simple.set_session_tool(str(tool.get("mode", SessionToolRegistry.SELECT)), tool)
+		_tool_mode = str(tool.get("mode", SessionToolRegistry.SELECT))
+		_simple.set_session_tool(_tool_mode, tool)
 		if _simple.has_method("set_move_policy"):
 			_simple.set_move_policy(bool(payload.get("is_gm", false)), str(payload.get("owned_member_id", "")))
 		if _simple.has_method("set_selected_token"):
 			_simple.set_selected_token(str(payload.get("selected_token", "")))
+		# Overlay (notes MJ, mesure) et mode d'interaction du moteur simple.
+		var overlay_payload = payload.get("overlay", {})
+		_overlay = overlay_payload.duplicate(true) if overlay_payload is Dictionary else {}
+		_pending_fog_cells.clear()
+		_fog_tool_reveal = bool(tool.get("reveal", true))
+		_apply_simple_overlay()
+		_apply_simple_interaction()
 
 	call_deferred("_flush_fit")
 	view_changed.emit()
+
+func _apply_simple_overlay() -> void:
+	if _simple == null:
+		return
+	_simple.set_overlay(_overlay)
+
+## Mode d'interaction du moteur simple (les constantes du moteur sont des
+## chaînes : « click », « measure », « paint »).
+func _apply_simple_interaction() -> void:
+	if _simple == null:
+		return
+	match _tool_mode:
+		SessionToolRegistry.MEASURE:
+			_simple.set_interaction_mode("measure")
+		SessionToolRegistry.FOG:
+			_simple.set_interaction_mode("paint")
+		_:
+			_simple.set_interaction_mode("click")
+
+# ---------------------------------------------------------------------------
+# Mesure et brouillard (mode simple)
+# ---------------------------------------------------------------------------
+
+func _on_simple_rect_preview(from_cell: Vector2i, to_cell: Vector2i) -> void:
+	if _tool_mode != SessionToolRegistry.MEASURE:
+		return
+	_overlay["measure"] = { "from": from_cell, "to": to_cell }
+	_apply_simple_overlay()
+
+func _on_simple_measure_ended(_x: int, _y: int) -> void:
+	if _tool_mode != SessionToolRegistry.MEASURE or not _overlay.has("measure"):
+		return
+	_overlay.erase("measure")
+	_apply_simple_overlay()
+
+func _on_simple_cell_paint(x: int, y: int) -> void:
+	if _tool_mode != SessionToolRegistry.FOG:
+		return
+	_pending_fog_cells.append("%d,%d" % [x, y])
+
+## Peinture terminée : on relaie en une seule fois (une sauvegarde par geste).
+func _on_simple_paint_finished() -> void:
+	if _tool_mode != SessionToolRegistry.FOG or _pending_fog_cells.is_empty():
+		return
+	var cells: Array = _pending_fog_cells.duplicate()
+	_pending_fog_cells.clear()
+	if _fog_tool_reveal:
+		fog_revealed.emit(cells)
+	else:
+		fog_hidden.emit(cells)
+
+# ---------------------------------------------------------------------------
+# Introspection (tests de session)
+# ---------------------------------------------------------------------------
+
+func is_simple_fog_active() -> bool:
+	if _simple == null or MapMode.is_complex(_mode):
+		return false
+	return bool(_simple.get("fog_enabled"))
+
+func get_simple_overlay() -> Dictionary:
+	return _overlay.duplicate(true)
+
+func get_visible_token_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("tokens") is Array:
+		return 0
+	return (renderer.get("tokens") as Array).size()
 
 func set_immersive(on: bool) -> void:
 	if not is_node_ready():

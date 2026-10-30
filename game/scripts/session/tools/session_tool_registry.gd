@@ -12,7 +12,10 @@ const MEMBER := "member"
 const MARKER := "marker"
 const EFFECT := "effect"
 const FOG := "fog"
+const FOG_REVEAL := "fog_reveal"
+const FOG_HIDE := "fog_hide"
 const ZONE := "zone"
+const MEASURE := "measure"
 const ERASE := "erase"
 
 ## Outils dont les boutons sont engendrés depuis les données de la partie
@@ -24,6 +27,11 @@ const DEFS := [
 		"id": SELECT, "label": "Sélection", "glyph": "Sél", "group": "base",
 		"modes": ["simple", "complex"], "gm_only": false,
 		"hint": "Clic : inspecter. Glisser un jeton ou un décor : le déplacer. Double-clic : entrer dans un lieu.",
+	},
+	{
+		"id": MEASURE, "label": "Mesure", "glyph": "Mes", "group": "base",
+		"modes": ["simple"], "gm_only": false,
+		"hint": "Glisser sur la carte : mesurer la distance en cases (et en mètres).",
 	},
 	{
 		"id": MEMBER, "label": "Personnage", "glyph": "PJ", "group": "place",
@@ -46,6 +54,16 @@ const DEFS := [
 		"hint": "Clic ou glisser : révéler le brouillard. Ctrl : le remettre.",
 	},
 	{
+		"id": FOG_REVEAL, "label": "Révéler", "glyph": "Voile+", "group": "gm",
+		"modes": ["simple"], "gm_only": true,
+		"hint": "Clic ou glisser : révéler le brouillard autour du curseur.",
+	},
+	{
+		"id": FOG_HIDE, "label": "Voiler", "glyph": "Voile−", "group": "gm",
+		"modes": ["simple"], "gm_only": true,
+		"hint": "Clic ou glisser : remettre le brouillard sur les cases.",
+	},
+	{
 		"id": ZONE, "label": "Zone", "glyph": "Zone", "group": "gm",
 		"modes": ["complex"], "gm_only": true,
 		"hint": "Clic : marquer une zone d'effet (sort, piège, aura).",
@@ -66,7 +84,7 @@ const GROUP_LABELS := {
 
 const GROUP_ORDER := ["base", "place", "gm", "edit"]
 
-const PLACE_MODES := [MEMBER, MARKER, EFFECT, FOG, ZONE, ERASE]
+const PLACE_MODES := [MEMBER, MARKER, EFFECT, FOG, FOG_REVEAL, FOG_HIDE, ZONE, ERASE]
 
 const EFFECT_PRESETS := ["fire", "smoke", "magic"]
 
@@ -151,6 +169,12 @@ static func to_simple_tool(tool: Dictionary) -> Dictionary:
 			return { "mode": MARKER, "markerType": str(tool.get("marker_type", "")) }
 		MEMBER:
 			return { "mode": MEMBER, "memberId": str(tool.get("member_id", "")) }
+		MEASURE:
+			return { "mode": MEASURE }
+		FOG_REVEAL:
+			return { "mode": FOG, "reveal": true }
+		FOG_HIDE:
+			return { "mode": FOG, "reveal": false }
 		_:
 			return { "mode": SELECT }
 

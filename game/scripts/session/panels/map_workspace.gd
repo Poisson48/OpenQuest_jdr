@@ -163,6 +163,9 @@ func describe() -> Dictionary:
 		"stage_size": stage.size if stage else Vector2.ZERO,
 		"chrome_visible": navigator.visible if navigator else false,
 		"speech_bubbles": stage.speech_bubble_count() if stage else 0,
+		"fog_active": stage.is_simple_fog_active() if stage else false,
+		"visible_tokens": stage.get_visible_token_count() if stage else 0,
+		"simple_overlay": stage.get_simple_overlay() if stage else {},
 	}
 
 func show_npc_speech(speaker: String, text: String) -> void:
@@ -233,8 +236,11 @@ func _configure_stage(state: Dictionary, ctx: Dictionary, map_id: String) -> voi
 		payload["selected_token"] = GameData.get_selected_token_id(map_id)
 		payload["tool"] = SessionToolRegistry.to_complex_tool(_tool)
 	else:
-		payload["tokens"] = GameData.get_map_play_tokens(map_id)
-		payload["explored"] = GameData.get_explored_cells(map_id)
+		# Vue simple : brouillard local = union explored + fogRevealed (seedé
+		# depuis playDefaults), et vue joueur filtrée (gmOnly/hidden + fog).
+		var simple_view: Dictionary = GameData.filter_simple_map_entries_for_player(map_id, _is_gm)
+		payload["tokens"] = simple_view.get("tokens", [])
+		payload["explored"] = GameData.get_simple_visible_cells(map_id)
 		payload["revealed_markers"] = GameData.get_revealed_markers(map_id)
 		payload["revealed_links"] = GameData.get_revealed_links(map_id)
 		payload["suppressed_markers"] = GameData.get_suppressed_marker_keys(map_id)
@@ -243,6 +249,8 @@ func _configure_stage(state: Dictionary, ctx: Dictionary, map_id: String) -> voi
 		payload["suppressed_props"] = GameData.get_suppressed_prop_ids(map_id)
 		payload["selected_token"] = GameData.get_selected_token_id(map_id)
 		payload["tool"] = SessionToolRegistry.to_simple_tool(_tool)
+		# Notes MJ : visibles du seul maître de jeu (aperçu joueur compris).
+		payload["overlay"] = { "show_notes": _is_gm }
 	stage.configure(payload)
 	_sync_scale()
 

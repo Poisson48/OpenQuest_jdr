@@ -13,9 +13,13 @@ var _btn_mode_complex: Button
 var _mode_hint_lbl: Label
 var _simple_editor: Control
 var _complex_editor: Control
+var _quit_dialog: ConfirmationDialog
+## Une bascule en aperçu recopie l'édition non sauvegardée dans `_map_data` ;
+## on garde le drapeau pour continuer à protéger le retour au Hub.
+var _unsaved_before_preview: bool = false
 
 func _ready() -> void:
-	%BtnBack.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/hub.tscn"))
+	%BtnBack.pressed.connect(_request_back_to_hub)
 	_edit_mode = MapData.editor_mode == "edit"
 	_bind_ui()
 	_sync_chrome()
@@ -30,6 +34,57 @@ func _on_viewer_resized() -> void:
 		return
 	if _complex_editor.has_method("_on_viewport_size_changed"):
 		_complex_editor.call("_on_viewport_size_changed")
+
+# ===========================================================================
+# Garde de sauvegarde (retour au Hub)
+# ===========================================================================
+
+## Vrai si l'éditeur actif (2D ou complexe) a du travail non enregistré.
+func _editor_doc_dirty() -> bool:
+	if _simple_editor and _simple_editor.visible and _simple_editor.has_method("has_unsaved_changes"):
+		return bool(_simple_editor.call("has_unsaved_changes"))
+	if _complex_editor and _complex_editor.visible and _complex_editor.has_method("has_unsaved_changes"):
+		return bool(_complex_editor.call("has_unsaved_changes"))
+	return false
+
+func _active_editor_has_unsaved_changes() -> bool:
+	return _unsaved_before_preview or _editor_doc_dirty()
+
+func _request_back_to_hub() -> void:
+	if _active_editor_has_unsaved_changes():
+		_open_quit_dialog()
+		return
+	_go_to_hub()
+
+## Dialogue à trois issues : Sauvegarder / Quitter sans sauver / Annuler.
+func _open_quit_dialog() -> void:
+	var dialog := _ensure_quit_dialog()
+	dialog.popup_centered(Vector2i(460, 190))
+
+func _ensure_quit_dialog() -> ConfirmationDialog:
+	if _quit_dialog != null:
+		return _quit_dialog
+	_quit_dialog = ConfirmationDialog.new()
+	_quit_dialog.title = "Modifications non sauvegardées"
+	_quit_dialog.dialog_text = "La carte a des modifications non enregistrées.\nSauvegarder avant de quitter ?"
+	_quit_dialog.ok_button_text = "Sauvegarder"
+	_quit_dialog.cancel_button_text = "Annuler"
+	_quit_dialog.add_button("Quitter sans sauver", true, "quit_without_save")
+	_quit_dialog.confirmed.connect(_on_quit_dialog_save)
+	_quit_dialog.custom_action.connect(_on_quit_dialog_custom_action)
+	add_child(_quit_dialog)
+	return _quit_dialog
+
+func _on_quit_dialog_save() -> void:
+	_save_map()
+	_go_to_hub()
+
+func _on_quit_dialog_custom_action(action: StringName) -> void:
+	if str(action) == "quit_without_save":
+		_go_to_hub()
+
+func _go_to_hub() -> void:
+	get_tree().change_scene_to_file("res://scenes/hub.tscn")
 
 func _bind_ui() -> void:
 	_title_input = %TitleInput
@@ -47,6 +102,7 @@ func _bind_ui() -> void:
 		_rebuild_for_mode()
 	)
 	%BtnPreview.pressed.connect(func():
+		_unsaved_before_preview = _editor_doc_dirty() or _unsaved_before_preview
 		_pull_active_editor()
 		_edit_mode = false
 		MapData.editor_mode = "preview"
@@ -91,7 +147,7 @@ func _sync_render_mode_ui() -> void:
 			else:
 				_mode_hint_lbl.text = "Diorama 2.5D : fond illustré, lieux cliquables, décors et tokens."
 		else:
-			_mode_hint_lbl.text = "Éditeur 2D — tuiles, marqueurs, lieux, notes, brouillard et undo."
+			_mode_hint_lbl.text = "Éditeur 2D — tuiles, tokens PJ/PNJ, marqueurs, lieux, notes, brouillard et undo."
 	else:
 		_mode_hint_lbl.text = "Cliquez sur « Modifier » pour changer le mode de cette carte."
 
@@ -176,6 +232,7 @@ func _on_place_on_world(world_id: String, local_id: String) -> void:
 	if world_id.is_empty():
 		return
 	_save_map()
+	_unsaved_before_preview = false
 	MapData.preview_map_id = world_id
 	MapData.editor_mode = "edit"
 	MapData.pending_link_target_id = local_id
@@ -222,6 +279,7 @@ func _save_map() -> void:
 		_simple_editor.mark_saved()
 	else:
 		MapData.update_map(_map_data)
+	_unsaved_before_preview = false
 	title_lbl.text = "🗺️ %s" % _map_data.get("title", "Carte")
 
 func _rebuild_for_mode() -> void:
@@ -236,6 +294,7 @@ func _on_editor_open_map(map_id: String) -> void:
 		return
 	MapData.preview_map_id = map_id
 	_map_data = target.duplicate(true)
+	_unsaved_before_preview = false
 	_sync_title_from_map()
 	_sync_render_mode_ui()
 	_sync_editor_mode()

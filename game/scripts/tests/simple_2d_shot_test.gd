@@ -57,6 +57,7 @@ func _run() -> void:
 	await _shot_editor(md, MAP_ID, "_editeur")
 	if not showcase.is_empty():
 		await _shot_editor(md, SHOWCASE_ID, "_village_editeur", false)
+		await _shot_editor_tokens(md)
 
 	_finish()
 
@@ -177,6 +178,37 @@ func _shot_editor(md, map_id: String = MAP_ID, suffix: String = "_editeur", capt
 	for _i in range(30):
 		await process_frame
 	_save_image(_prefix + "_apercu", get_root().get_texture().get_image())
+
+# ---------------------------------------------------------------------------
+# 4. Éditeur 2D — outil Token (PJ/PNJ) : capture de contrôle de la pose/édition
+# ---------------------------------------------------------------------------
+
+func _shot_editor_tokens(md) -> void:
+	md.preview_map_id = SHOWCASE_ID
+	md.editor_mode = "edit"
+	change_scene_to_file("res://scenes/map_viewer.tscn")
+	for _i in range(90):
+		await process_frame
+	var viewer: Node = current_scene
+	_assert("editor_tokens_scene_loaded", viewer != null)
+	var editor = viewer.get("_simple_editor") if viewer != null else null
+	if editor == null:
+		_assert("editor_tokens_available", false)
+		return
+	editor.call("_set_tool", "token")
+	_assert("editor_tokens_tool", str(editor.get("_tool")) == "token")
+	editor.set("_token_kind", "member")
+	editor.set("_token_label", "Aventurière")
+	editor.set("_token_role", "Aventurière")
+	editor.call("_place_token", 16, 14)
+	editor.set("_token_kind", "npc")
+	editor.set("_token_label", "Berger")
+	editor.set("_token_role", "Paysan")
+	editor.call("_place_token", 20, 16)
+	for _i in range(20):
+		await process_frame
+	_assert("editor_tokens_dirty", bool(editor.call("has_unsaved_changes")))
+	_save_image(_prefix + "_editeur_tokens", get_root().get_texture().get_image())
 
 # ---------------------------------------------------------------------------
 

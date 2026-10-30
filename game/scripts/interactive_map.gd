@@ -120,7 +120,15 @@ func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: A
 	_loaded_map_id = new_map_id
 	if not same_map:
 		_hovered_area_id = ""
-	fog_enabled = MapData.is_world_map(map_data) and nav_context.is_empty() and not readonly
+	# Brouillard : carte monde toujours (hors navigation locale), ou carte
+	# locale dont le document l'active dès qu'un état d'exploration existe.
+	# Sans état, on n'assombrit rien : les cartes existantes restent lisibles.
+	var world_fog := MapData.is_world_map(map_data) and nav_context.is_empty() and not readonly
+	var local_fog := false
+	if not readonly and bool(map_data.get("fogEnabled", false)) and not explored.is_empty():
+		var total_cells := int(map_data.get("width", 0)) * int(map_data.get("height", 0))
+		local_fog = total_cells <= 0 or explored.size() < total_cells
+	fog_enabled = world_fog or local_fog
 	if str(session_tool.get("mode", "")) == "member":
 		if str(session_tool.get("memberId", "")).is_empty() and not party.is_empty():
 			session_tool["memberId"] = str(party[0].get("id", ""))
@@ -290,7 +298,7 @@ func _draw_historical(w: int, h: int, cs: int, explored_set: Dictionary, cluster
 				draw_rect(rect, Color(0.05, 0.04, 0.06, 1.0))
 				draw_rect(rect, Color(0.2, 0.16, 0.1, 0.5), false, 1.0)
 
-	_draw_props()
+	_draw_props(explored_set)
 	_draw_areas()
 	_draw_marker_cluster_backgrounds(cluster_info)
 
@@ -596,6 +604,8 @@ func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, clust
 			continue
 		if _is_flat_prop(prop):
 			continue
+		if fog_enabled and not _prop_visible_under_fog(prop, explored_set):
+			continue
 		var prop_rect := _prop_rect(prop)
 		var baseline := prop_rect.end.y
 		var pixel_entry := _prop_pixel_entry(prop)
@@ -647,7 +657,7 @@ func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, clust
 					_draw_nameplate(token_rect, str(token.get("label", token.get("name", ""))))
 
 
-func _draw_props() -> void:
+func _draw_props(explored_set: Dictionary = {}) -> void:
 	for prop_variant in map_data.get("props", []):
 		if not prop_variant is Dictionary:
 			continue
@@ -656,7 +666,18 @@ func _draw_props() -> void:
 			continue
 		if suppressed_props.has(str(prop.get("id", ""))):
 			continue
+		if fog_enabled and not _prop_visible_under_fog(prop, explored_set):
+			continue
 		_draw_prop(prop, false)
+
+## Sous brouillard, un décor n'apparaît que si la case de son centre a été
+## révélée : sinon le bâtiment trahirait une zone jamais explorée.
+func _prop_visible_under_fog(prop: Dictionary, explored_set: Dictionary) -> bool:
+	if not fog_enabled:
+		return true
+	var px := int(floor(float(prop.get("x", 0.0))))
+	var py := int(floor(float(prop.get("y", 0.0))))
+	return explored_set.has(_cell_key(px, py))
 
 func _draw_areas() -> void:
 	var cs := float(get_cell_size())
@@ -1399,6 +1420,10 @@ func _update_area_hover(screen_pos: Vector2) -> void:
 		return
 	var grid := _pos_to_grid(screen_pos)
 	var area := MapData.get_area_at(map_data, grid.x, grid.y)
+	# Un lieu sous brouillard ne s'annonce pas depuis une case jamais explorée.
+	if not area.is_empty() and fog_enabled \
+			and not explored.has(_cell_key(int(floor(grid.x)), int(floor(grid.y)))):
+		area = {}
 	var aid := str(area.get("id", ""))
 	if suppressed_areas.has(aid):
 		area = {}

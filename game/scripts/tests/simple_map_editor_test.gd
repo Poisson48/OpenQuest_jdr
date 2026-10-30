@@ -30,6 +30,7 @@ func _test_tools() -> void:
 	_assert("simple_has_paint", ToolsScript.is_simple_tool(ToolsScript.PAINT))
 	_assert("simple_has_select", ToolsScript.is_simple_tool(ToolsScript.SELECT))
 	_assert("simple_has_area", ToolsScript.is_simple_tool(ToolsScript.AREA))
+	_assert("simple_has_token", ToolsScript.is_simple_tool(ToolsScript.TOKEN))
 	_assert("simple_no_wall", not ToolsScript.is_simple_tool(ToolsScript.WALL))
 	_assert("simple_no_light", not ToolsScript.is_simple_tool(ToolsScript.LIGHT))
 	_assert("simple_defs", ToolsScript.simple_defs().size() == ToolsScript.SIMPLE_IDS.size())

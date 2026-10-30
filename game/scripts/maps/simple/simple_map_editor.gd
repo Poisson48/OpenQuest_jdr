@@ -18,6 +18,12 @@ var _tool: String = ToolsScript.PAINT
 var _snap_mode: String = "cell"
 var _paint_tile: String = "grass"
 var _marker_type: String = "npc"
+# --- Outil Token (PJ / PNJ) -------------------------------------------------
+var _token_kind: String = "npc"        # "npc" (PNJ) ou "member" (PJ)
+var _token_label: String = "PNJ"
+var _token_role: String = ""
+var _token_color: String = "#7fb0d9"
+var _token_gm_only: bool = false
 var _area_label: String = ""
 var _area_category: String = "building"
 var _prop_asset: String = ""
@@ -100,6 +106,10 @@ func apply_title(title: String) -> void:
 
 func mark_saved() -> void:
 	doc.mark_saved()
+
+## Vrai si le document a des modifications non enregistrées (garde de sortie).
+func has_unsaved_changes() -> bool:
+	return doc != null and doc.is_dirty()
 
 # ===========================================================================
 # UI
@@ -258,6 +268,8 @@ func _rebuild_tool_options() -> void:
 		ToolsScript.MARKER:
 			_add_option_label("Type")
 			_add_marker_buttons()
+		ToolsScript.TOKEN:
+			_build_token_options()
 		ToolsScript.AREA:
 			_add_option_label("Nom du lieu")
 			var edit := LineEdit.new()
@@ -338,6 +350,77 @@ func _add_marker_buttons() -> void:
 			_rebuild_tool_options()
 		)
 		box.add_child(btn)
+
+func _build_token_options() -> void:
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.theme_type_variation = &"CaptionLabel"
+	hint.text = "Clic : poser le personnage. Le rôle pilote le sprite pixel ; nom + rôle suffisent à retrouver le bon chibi."
+	_tool_options.add_child(hint)
+
+	_add_option_label("Type")
+	var type_row := HBoxContainer.new()
+	type_row.add_theme_constant_override("separation", 4)
+	_tool_options.add_child(type_row)
+	var kinds := [
+		{"id": "npc", "label": "🧍 PNJ"},
+		{"id": "member", "label": "⭐ PJ"},
+	]
+	for kind_def in kinds:
+		var kind_id := str(kind_def["id"])
+		var btn := Button.new()
+		btn.text = str(kind_def["label"])
+		btn.toggle_mode = true
+		btn.button_pressed = _token_kind == kind_id
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.pressed.connect(func(): _set_token_kind(kind_id))
+		type_row.add_child(btn)
+
+	_add_option_label("Nom")
+	var name_edit := LineEdit.new()
+	name_edit.placeholder_text = "Nom du personnage"
+	name_edit.text = _token_label
+	name_edit.text_changed.connect(func(text): _token_label = text)
+	_tool_options.add_child(name_edit)
+
+	_add_option_label("Rôle / classe")
+	var role_edit := LineEdit.new()
+	role_edit.placeholder_text = "Garde, marchande, aventurier…"
+	role_edit.text = _token_role
+	role_edit.text_changed.connect(func(text): _token_role = text)
+	_tool_options.add_child(role_edit)
+
+	_add_option_label("Couleur de pastille")
+	var color_btn := ColorPickerButton.new()
+	color_btn.color = Color.html(_token_color)
+	color_btn.custom_minimum_size = Vector2(0, 26)
+	color_btn.color_changed.connect(func(color): _token_color = color.to_html(false))
+	_tool_options.add_child(color_btn)
+
+	var gm_check := CheckBox.new()
+	gm_check.text = "Caché aux joueurs (MJ)"
+	gm_check.tooltip_text = "Le token reste visible dans l'éditeur et pour le MJ, mais il est filtré de la vue des joueurs."
+	gm_check.button_pressed = _token_gm_only
+	gm_check.toggled.connect(func(on): _token_gm_only = on)
+	_tool_options.add_child(gm_check)
+
+func _set_token_kind(kind_id: String) -> void:
+	if kind_id == _token_kind:
+		return
+	_token_kind = kind_id
+	# On ne remplace le nom que s'il est encore le libellé par défaut de l'autre type.
+	if kind_id == "member":
+		_token_color = "#e8c547"
+		if _token_label.strip_edges().is_empty() or _token_label == "PNJ":
+			_token_label = "PJ"
+		# Rôle par défaut : sans correspondance, le PJ s'affiche en pastille.
+		if _token_role.strip_edges().is_empty():
+			_token_role = "Aventurier"
+	else:
+		_token_color = "#7fb0d9"
+		if _token_label.strip_edges().is_empty() or _token_label == "PJ":
+			_token_label = "PNJ"
+	_rebuild_tool_options()
 
 func _add_brush_spin() -> void:
 	_add_option_label("Taille de pinceau")
@@ -514,6 +597,21 @@ func _update_zoom_label() -> void:
 # Vue
 # ===========================================================================
 
+## Tokens du document à dessiner par InteractiveMap. Les marqueurs sont déjà
+## rendus depuis `map_data.markers` : on ne leur superpose pas un second rendu.
+func _view_tokens(snapshot: Dictionary) -> Array:
+	var play_defaults = snapshot.get("playDefaults", {})
+	if not play_defaults is Dictionary:
+		return []
+	var out: Array = []
+	for token_variant in (play_defaults as Dictionary).get("tokens", []):
+		if not token_variant is Dictionary:
+			continue
+		if str((token_variant as Dictionary).get("kind", "")) == "marker":
+			continue
+		out.append(token_variant)
+	return out
+
 func _sync_view(reset_view: bool = false) -> void:
 	if _imap == null or doc.map_data.is_empty():
 		return
@@ -528,7 +626,7 @@ func _sync_view(reset_view: bool = false) -> void:
 		for y in range(h):
 			for x in range(w):
 				explored.append("%d,%d" % [x, y])
-	_imap.configure(snapshot, [], [], explored, "oneshot", not _editable, {})
+	_imap.configure(snapshot, _view_tokens(snapshot), [], explored, "oneshot", not _editable, {})
 	_imap.suppress_navigation = true
 	_imap.fog_enabled = show_fog
 	_apply_interaction_mode()
@@ -553,7 +651,7 @@ func _refresh_overlay() -> void:
 			"y": float(elem.get("y", 0)),
 			"w": float(elem.get("w", 1)),
 			"h": float(elem.get("h", 1)),
-			"cell": kind in [DocumentScript.KIND_MARKER, DocumentScript.KIND_NOTE, DocumentScript.KIND_LINK],
+			"cell": kind in [DocumentScript.KIND_MARKER, DocumentScript.KIND_NOTE, DocumentScript.KIND_LINK, DocumentScript.KIND_TOKEN],
 		}
 		rects.append(info)
 	var data := {
@@ -634,6 +732,8 @@ func _on_cell_clicked(x: int, y: int) -> void:
 	if not _editable:
 		return
 	match _tool:
+		ToolsScript.TOKEN:
+			_place_token(x, y)
 		ToolsScript.MARKER:
 			_place_marker(x, y)
 		ToolsScript.NOTE:
@@ -702,6 +802,34 @@ func _on_rect_preview(from: Vector2i, to: Vector2i) -> void:
 	_preview_from = from
 	_preview_to = to
 	_refresh_overlay()
+
+## Pose un PJ / PNJ sur la case. Clic sur un token existant : le sélectionner
+## pour l'éditer dans l'inspecteur (pas de doublon sur la même case).
+func _place_token(x: int, y: int) -> void:
+	var existing: String = doc.hit_element_at(float(x) + 0.5, float(y) + 0.5)
+	if not existing.is_empty() and str(doc.get_element(existing).get("kind", "")) == DocumentScript.KIND_TOKEN:
+		doc.select_only(existing)
+		_refresh_panels()
+		_set_status("Token sélectionné — modifiez nom, rôle et type dans l'inspecteur.")
+		return
+	var label := _token_label.strip_edges()
+	if label.is_empty():
+		label = "PJ" if _token_kind == "member" else "PNJ"
+	var id: String = doc.add_element({
+		"x": float(x), "y": float(y),
+		"tokenKind": _token_kind,
+		"kind": _token_kind,
+		"label": label,
+		"role": _token_role.strip_edges(),
+		"color": _token_color,
+		"image": "",
+		"gmOnly": _token_gm_only,
+		"scale": 1.0,
+	}, DocumentScript.KIND_TOKEN, "Token")
+	doc.select_only(id)
+	_sync_view()
+	_refresh_panels()
+	_set_status("Token « %s » posé." % label)
 
 func _place_marker(x: int, y: int) -> void:
 	var existing := doc.hit_element_at(float(x) + 0.5, float(y) + 0.5)

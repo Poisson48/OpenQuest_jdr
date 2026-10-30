@@ -137,6 +137,9 @@ func _build_multi(selected: Array) -> void:
 func _build_kind_fields(elem: Dictionary, kind: String) -> void:
 	if kind == DocumentScript.KIND_TOKEN:
 		_section("Token")
+		_token_kind_selector(str(elem.get("tokenKind", "member")))
+		_line_edit("Rôle / classe", str(elem.get("role", "")),
+			func(text): _apply({"role": text}, "Rôle"))
 		_portrait_field(str(elem.get("image", "")))
 		var size_row := _row()
 		_spin(size_row, "Vision (cases)", 0.0, 40.0, float(elem.get("visionRadius", MapVisionScript.DEFAULT_VISION_RADIUS)), 0.5,
@@ -149,6 +152,10 @@ func _build_kind_fields(elem: Dictionary, kind: String) -> void:
 			func(text): _apply({"emoji": text}, "Emoji"))
 		_line_edit("Identifiant membre", str(elem.get("memberId", "")),
 			func(text): _apply({"memberId": text}, "Membre"))
+		var gm_row := _row()
+		_check(gm_row, "Caché aux joueurs", bool(elem.get("gmOnly", false)),
+			func(on): _apply({"gmOnly": on}, "Visibilité joueurs"))
+		_add_note("Le sprite pixel vient du rôle + du nom ; « image » vide laisse le chibi du manifeste s'afficher.")
 	elif kind == DocumentScript.KIND_MARKER:
 		_section("Marqueur")
 		_marker_selector(str(elem.get("markerType", "npc")))
@@ -335,6 +342,28 @@ func _marker_selector(current: String) -> void:
 		_apply({"markerType": marker_id, "label": MapData.get_marker_label(marker_id)}, "Type marqueur")
 	)
 	add_child(option)
+
+func _token_kind_selector(current: String) -> void:
+	var row := _row()
+	var lbl := Label.new()
+	lbl.text = "Type"
+	lbl.custom_minimum_size = Vector2(76, 0)
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
+	row.add_child(lbl)
+	var option := OptionButton.new()
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	option.add_item("🧍 PNJ", 0)
+	option.set_item_metadata(0, "npc")
+	option.add_item("⭐ PJ (membre)", 1)
+	option.set_item_metadata(1, "member")
+	for i in range(option.item_count):
+		if str(option.get_item_metadata(i)) == current:
+			option.select(i)
+	option.item_selected.connect(func(index):
+		_apply({"tokenKind": str(option.get_item_metadata(index))}, "Type de token")
+	)
+	row.add_child(option)
 
 func _preset_selector(current: String) -> void:
 	var option := OptionButton.new()

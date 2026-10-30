@@ -17,6 +17,12 @@ func _run() -> void:
 	_assert("select_not_place", not SessionToolRegistry.is_place_tool({ "mode": SessionToolRegistry.SELECT }))
 	_assert("simple_select", SessionToolRegistry.to_simple_tool({ "mode": SessionToolRegistry.SELECT }).get("mode") == SessionToolRegistry.SELECT)
 	_assert("complex_select", SessionToolRegistry.to_complex_tool({ "mode": SessionToolRegistry.SELECT }).get("mode") == SessionToolRegistry.SELECT)
+	# Mesure et brouillard simple exposés au registre de session.
+	_assert("measure_simple_available", SessionToolRegistry.is_available(SessionToolRegistry.MEASURE, "simple", false))
+	_assert("measure_complex_absent", not SessionToolRegistry.is_available(SessionToolRegistry.MEASURE, "complex", false))
+	_assert("fog_simple_gm_only", SessionToolRegistry.is_available(SessionToolRegistry.FOG_REVEAL, "simple", true)
+		and SessionToolRegistry.is_available(SessionToolRegistry.FOG_HIDE, "simple", true)
+		and not SessionToolRegistry.is_available(SessionToolRegistry.FOG_REVEAL, "simple", false))
 
 	gd.reload_builtin_scenarios()
 	var party: Array = [
@@ -96,8 +102,27 @@ func _run() -> void:
 	_assert("erase_no_sortie_text", not str(after_erase.get("label", "")).to_lower().contains("sortie"))
 	_assert("erase_suppresses_marker", gd.is_marker_suppressed(map_id, 1, 5))
 
+	# Vue joueur (mode simple) : les jetons gmOnly restent côté MJ.
+	var map_def: Dictionary = md.get_by_id(map_id)
+	gd.get_map_play_tokens(map_id).append({
+		"id": "tok-secret", "x": 3.0, "y": 3.0, "kind": "marker", "markerType": "treasure", "gmOnly": true,
+	})
+	var player_tokens: Array = gd.filter_simple_map_entries_for_player(map_id, false).get("tokens", [])
+	var gm_tokens: Array = gd.filter_simple_map_entries_for_player(map_id, true).get("tokens", [])
+	_assert("simple_player_hides_gm_only", not _token_ids(player_tokens).has("tok-secret"))
+	_assert("simple_gm_sees_gm_only", _token_ids(gm_tokens).has("tok-secret"))
+	_assert("simple_visible_all_without_fog",
+		gd.get_simple_visible_cells(map_id).size() == int(map_def.get("width", 0)) * int(map_def.get("height", 0)))
+
 	print("session_map_input_test:PASS")
 	quit(0)
+
+func _token_ids(tokens: Array) -> Array:
+	var ids: Array = []
+	for token_variant in tokens:
+		if token_variant is Dictionary:
+			ids.append(str((token_variant as Dictionary).get("id", "")))
+	return ids
 
 func _assert(label: String, ok: bool) -> void:
 	if not ok:

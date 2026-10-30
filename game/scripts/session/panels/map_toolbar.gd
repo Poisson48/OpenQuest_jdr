@@ -39,6 +39,7 @@ func rebuild(context: Dictionary) -> void:
 		_add_separator()
 
 	_add_tool(SessionToolRegistry.SELECT, SessionToolRegistry.make(SessionToolRegistry.SELECT), tool)
+	_add_tool(SessionToolRegistry.MEASURE, SessionToolRegistry.make(SessionToolRegistry.MEASURE), tool)
 	if is_gm:
 		_add_separator()
 		_add_member_tools(context, tool)
@@ -46,6 +47,9 @@ func rebuild(context: Dictionary) -> void:
 		if MapMode.is_complex(mode) and not bool(context.get("explore_mode", false)):
 			_add_separator()
 			_add_gm_tools(context, tool)
+		elif not MapMode.is_complex(mode):
+			_add_separator()
+			_add_simple_fog_tools(tool)
 		_add_separator()
 		_add_tool(SessionToolRegistry.ERASE, SessionToolRegistry.make(SessionToolRegistry.ERASE), tool)
 		_add_pending_enter(context)
@@ -132,6 +136,10 @@ func _add_gm_tools(context: Dictionary, current: Dictionary) -> void:
 	snap.set_pressed_no_signal(bool(context.get("snap", true)))
 	snap.toggled.connect(func(on: bool): snap_toggled.emit(on))
 	_row.add_child(snap)
+
+func _add_simple_fog_tools(current: Dictionary) -> void:
+	_add_tool(SessionToolRegistry.FOG_REVEAL, SessionToolRegistry.make(SessionToolRegistry.FOG_REVEAL), current)
+	_add_tool(SessionToolRegistry.FOG_HIDE, SessionToolRegistry.make(SessionToolRegistry.FOG_HIDE), current)
 
 func _add_tool(tool_id: String, tool: Dictionary, current: Dictionary) -> void:
 	var btn := SessionStyle.tool_button(

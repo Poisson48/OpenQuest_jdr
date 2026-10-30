@@ -160,6 +160,9 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 - [x] Catalogue réduit à **2 scénarios de démo** (`demo-valbois`, `demo-crypte`) + carte vitrine `demo-village-simple`
 - [x] Moteur carte complexe 3D + style diorama / VTT
 - [x] **Carte 2D simple pixel-art** — atlas 16 px autotilé, personnages chibi 4 dir. animés, 38 décors pixel, tri Y + ombres, carte vitrine (voir [AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) et [CARTE_2D_FONCTIONNEL](docs/CARTE_2D_FONCTIONNEL.md))
+- [x] **Carte 2D simple — fonctionnel session/éditeur** : outil Token PJ/PNJ dans l'éditeur, brouillard local explorable (révélation à la pose/déplacement, fog éditeur repris), filtre vue joueur (gmOnly), notes MJ, outil Mesure, outils Voile ±, garde de sauvegarde
+- [ ] **Carte 2D simple — reste « tout faire »** : zones/effets/déclenchement, liens génériques/templates, sélection multiple/presse-papiers, import/export JSON, LOS par token, biblio simple (import décors), défauts de création de carte (top manques : [CARTE_2D_FONCTIONNEL](docs/CARTE_2D_FONCTIONNEL.md) §4)
+- [ ] **Carte 2D simple — finition graphique** : rives d'eau organiques, variantes de bâtiments/arbres, marqueurs PNJ pixel, brume de brouillard, police/cadres pixel, ambiance jour/nuit ([AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) §6.2)
 - [x] Éditeur battlemap 3D (outils, calques, undo, templates)
 - [x] Cartes Valbois illustrées + navigation village → Place du Marché
 - [x] Portrait / fiche Kael + boot démo Valbois
@@ -170,8 +173,6 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 
 ### En cours / WIP récent
 
-- [ ] **Carte 2D simple — « tout faire en simplifié »** : tokens posables dans l'éditeur, brouillard local réellement rendu, zones/effets, notes/mesure en session, filtre vue joueur (top manques : [CARTE_2D_FONCTIONNEL](docs/CARTE_2D_FONCTIONNEL.md) §4)
-- [ ] **Carte 2D simple — finition graphique** : rives d'eau organiques, variantes de bâtiments/arbres, police/cadres pixel, ambiance jour/nuit ([AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) §6.2)
 - [ ] **Qualité cartes Valbois HD** — fond parfois soft / cache `user://map_assets` + import Godot (`*.import`, compression 3D) ; recharger les PNG `res://assets/maps/` proprement
 - [ ] **Clarté UI / bugs visuels** — audit dédié : [docs/AUDIT_UI_CLARTE.md](docs/AUDIT_UI_CLARTE.md) *(disponible — base de travail pour AslanUsko)* ; s’appuyer aussi sur [docs/UI_UX.md](docs/UI_UX.md)
 - [ ] **HUD joueur vs session MJ** — divergences de layout, marges carte sous le HUD, messages d’échelle / tooltips lieux
@@ -180,7 +181,7 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 
 ### À faire (priorité)
 
-1. **Carte 2D simple** — compléter les fonctionnalités manquantes (tokens éditeur, fog local, zones/effets, notes/mesure session, filtre joueur) puis finir la direction artistique
+1. **Carte 2D simple** — compléter les fonctionnalités restantes (zones/effets, liens/templates, sélection multiple, import/export, LOS, biblio) puis finir la direction artistique
 2. **Stabiliser le rendu Valbois** (qualité PNG, pas de cache périmé, cadrage village entier hors HUD)
 3. **Passer l’audit clarté UI** et corriger les bugs bloquants listés dedans
 4. **Calibrer Kael** — taille lisible, un token, portrait net en diorama

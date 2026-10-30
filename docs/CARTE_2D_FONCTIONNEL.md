@@ -362,3 +362,38 @@ finition artistique (variantes, rives organiques, police/cadres pixel).
 
 *Audit `audit-2d` — task-3 — document unique écrit : `docs/CARTE_2D_FONCTIONNEL.md`.
 Post-scriptum ajouté par le Lead à la clôture de la branche.*
+
+---
+
+## 8. Post-scriptum Lead — round 2 : manques fonctionnels traités
+
+Le round 2 a comblé les manques les plus bloquants du §4 (les tableaux du §2
+restent le snapshot d'audit initial ; les lignes ci-dessous décrivent l'état
+courant) :
+
+| # top 10 §4 | Traitement round 2 | Preuve |
+|---|---|---|
+| 1. Impossible de poser/voir les PJ/PNJ dans l'éditeur 2D | **Fait** : outil Token (type PNJ/PJ, nom, rôle/classe, couleur, caché MJ), rendu pixel chibi dans l'éditeur et l'aperçu, sérialisation `playDefaults.tokens`, inspecteur/outliner/undo/erase/round-trip | `simple_editor_token_test` (24 checks), capture `carte_2d_final_editeur_tokens.png` |
+| 3. Brouillard local jamais rendu + fog peint ignoré | **Fait** : fog active si carte monde ou locale `fogEnabled` avec état ; union `explored` + `fogRevealed` seedée depuis le document ; révélation rayon 2–3 à la pose/déplacement ; décors et lieux masqués sous brouillard | `simple_fog_test` (83 checks), capture `carte_2d_fog_session.png` |
+| 4. Fog monde non révélé au glisser de token | **Fait** : `apply_map_op MOVE_TOKEN` (et `move_complex_token`) révèlent autour de la destination, avec save/sync | `simple_fog_test` |
+| 5. Notes MJ invisibles en session | **Fait** : overlay `show_notes` pour le MJ uniquement (jamais côté joueur) | `simple_fog_test`, capture fog session |
+| 6. Mesure absente en session | **Fait** : outil Mesure MJ **et** joueur, interaction + overlay distance cases/mètres, nettoyage au changement d'outil | `session_map_input_test` étendu, capture fog session |
+| 7. Liens/templates/groupes, sélection multiple, presse-papiers | **Partiel** : liens monde→local et lieux OK ; liens génériques/templates/copie multiple restent absents | — |
+| 8. Sélection multiple / rectangle / flèches / presse-papiers | **Non traité** ce round | — |
+| 1 (suite). Vue joueur non filtrée | **Fait** : filtre dédié simple `gmOnly`/`hidden` + cases sous brouillard | `simple_fog_test`, `session_map_input_test` |
+| 10. Aucune garde de sauvegarde | **Fait** : dialogue 3 issues sur « Retour au Hub », `has_unsaved_changes()` | `simple_editor_token_test` |
+
+**Nouveaux outils session simple** : `Mesure`, `Voile+` (révéler), `Voile−`
+(masquer) — registre session et barre d'outils.
+
+**Reste (round suivant)** : zones/effets/déclenchement, liens génériques &
+templates, sélection multiple/presse-papiers, import/export JSON, LOS réelle
+par token, biblio simple (import décors), défauts de création de carte,
+multijoueur par deltas, finition artistique.
+
+**Tests concernés** (headless, sans `--quit`) : `simple_editor_token_test`,
+`simple_map_editor_test`, `simple_fog_test`, `session_map_input_test`,
+`simple_pixel_render_test`, `map_editor_test`, `map_mode_test`,
+`map_vision_test`, `map_areas_test`, `session_turn_test`, `semantic_move_test`,
+`scene_load_test` → **PASS** ; suite complète 37 tests / 7 échecs pré-existants
+sur `main` (hors carte 2D).

@@ -40,6 +40,15 @@ automatiquement aux découpes peintes, tri Y + ombres de contact, décors de sol
 semés. Une **carte vitrine** 36×24 (`demo-village-simple`) exerce tout le mode :
 rivière, pont, place pavée, commerces, PNJ, lieux et marqueurs.
 
+**Round 2 (même branche)** : les manques fonctionnels majeurs de l'audit ont été
+traités — **outil Token/PJ/PNJ dans l'éditeur** (pose, nom, rôle, caché MJ,
+inspecteur, undo, sauvegarde), **brouillard local réellement rendu et
+explorable** (révélé autour des pions à la pose/déplacement, fog peint en
+éditeur repris en session), **filtre vue joueur** (tokens gmOnly/hidden non
+envoyés au joueur), **notes MJ visibles du seul MJ**, **outil Mesure en
+session**, **outils Voile+/Voile− (brouillard) pour le MJ**, **garde de
+sauvegarde** avant de quitter l'éditeur.
+
 | Avant (début de branche) | Après (état final) |
 |---|---|
 | ![Avant](../docs/screenshots/carte_2d_avant_village_village.png) | ![Après](../docs/screenshots/carte_2d_final_village.png) |
@@ -48,13 +57,17 @@ rivière, pont, place pavée, commerces, PNJ, lieux et marqueurs.
 
 ![Rendu final](../docs/screenshots/carte_2d_final_render.png)
 
-Session MJ (HUD, panneaux, navigation — carte pixel) :
+Session MJ (HUD, panneaux, navigation — carte pixel, outils Mesure/Voile) :
 
 ![Session finale](../docs/screenshots/carte_2d_final_session.png)
 
-Éditeur 2D (les outils existants fonctionnent sur le rendu pixel) :
+Éditeur 2D (outils existants + nouvel outil Token — ici un PNJ posé) :
 
-![Éditeur final](../docs/screenshots/carte_2d_final_village_editeur.png)
+![Éditeur tokens](../docs/screenshots/carte_2d_final_editeur_tokens.png)
+
+Brouillard local en session (exploration autour du pion, note MJ, mesure) :
+
+![Fog session](../docs/screenshots/carte_2d_fog_session.png)
 
 ---
 
@@ -142,11 +155,17 @@ terrain d'essai pour toutes les fonctionnalités du mode simple.
 ### 4.4 Outillage de vérification
 
 - `game/scripts/tests/simple_2d_shot_test.gd` : captures reproductibles
-  avant/après (rendu moteur, village à 2×, session, éditeur, aperçu) —
+  avant/après (rendu moteur, village à 2×, session, éditeur, outil token) —
   `-- --prefix=carte_2d_avant` / `carte_2d_final` ;
 - `game/scripts/tests/simple_pixel_render_test.gd` : 72 checks headless
   (manifestes, masques, base terrain, décors, 9 persos, fallback, fog,
   `pixelArt:false`, rendu sans crash) ;
+- `game/scripts/tests/simple_editor_token_test.gd` : 24 checks (pose token,
+  sérialisation `playDefaults.tokens`, rendu pixel, undo/redo, erase,
+  round-trip, inspecteur/outliner, gmOnly, garde de sauvegarde) ;
+- `game/scripts/tests/simple_fog_test.gd` : 83 checks (activation fog
+  local/monde, union `explored`+`fogRevealed`, seed, révélation sur
+  déplacement, filtre joueur, notes MJ, mesure) ;
 - `scripts/run_tests.ps1` corrigé : plus de `--quit` (il tronquait les tests
   asynchrones), timeout par test, détection des lignes `FAIL/SKIP` ;
 - `semantic_move_test` réparé (charge sa fixture `data/maps/` au lieu de
@@ -173,19 +192,29 @@ terrain d'essai pour toutes les fonctionnalités du mode simple.
 
 ### 6.1 Priorité 1 — « tout faire en simplifié » (audit fonctionnel)
 
-L'audit [CARTE_2D_FONCTIONNEL.md](./CARTE_2D_FONCTIONNEL.md) chiffre
-**42 OK / 15 partiels / 17 absents** sur 76 fonctions. Top manques à traiter :
+L'audit [CARTE_2D_FONCTIONNEL.md](./CARTE_2D_FONCTIONNEL.md) chiffrait
+**42 OK / 15 partiels / 17 absents** sur 76 fonctions au snapshot initial.
+Le **round 2** a traité les manques bloquants n°1, 3, 4, 6 et 7 :
 
-1. **Poser/voir les PJ et PNJ dans l'éditeur 2D** (outil token absent de
-   `SIMPLE_IDS`, éditeur passant `tokens=[]`).
-2. **Brouillard local jamais rendu** (`fog_enabled = is_world_map(...)`), fog
-   peint dans l'éditeur ignoré en session, fog monde non révélé au glisser.
-3. **Zones / effets / déclenchement** absents du registre session simple.
-4. Notes MJ invisibles en session ; mesure absente en session.
-5. Liens entre éléments / templates / groupes, sélection multiple, presse-papiers.
-6. Vue joueur non filtrée en simple (tokens `gmOnly` visibles côté joueur).
-7. Pas de garde de sauvegarde (quitter l'éditeur peut perdre du travail).
-8. Import/export JSON de carte simple absent.
+| Manque initial | État round 2 |
+|---|---|
+| Poser/voir les PJ-PNJ dans l'éditeur 2D | ✅ outil Token (type PNJ/PJ, nom, rôle/classe, caché MJ), rendu chibi dans l'éditeur et l'aperçu, inspecteur, outliner, undo/redo, sérialisation `playDefaults.tokens` |
+| Brouillard local jamais rendu / fog éditeur ignoré / fog monde non révélé au glisser | ✅ fog local activé par `fogEnabled` + état d'exploration, union `explored`+`fogRevealed` seedée depuis le document, révélation rayon 2–3 à la pose/déplacement, outils Voile+/Voile− MJ en session |
+| Notes MJ invisibles / mesure absente en session | ✅ notes visibles du seul MJ, outil Mesure MJ + joueur avec distance cases/mètres |
+| Vue joueur non filtrée (tokens `gmOnly`/`hidden`) | ✅ filtre joueur dédié simple (tokens/effets/zones + cases sous brouillard) |
+| Pas de garde de sauvegarde | ✅ dialogue « Sauvegarder avant de quitter ? » sur le retour au Hub (`has_unsaved_changes()`) |
+
+Restent à traiter (priorité suivante) :
+
+1. **Zones / effets / déclenchement** absents du registre session simple.
+2. **Liens entre éléments / templates / groupes**, sélection multiple, presse-papiers.
+3. **Import/export JSON** de carte simple absent.
+4. **Création de carte** : défauts discutables (tout `floor`/`grass`, monde 48×32 hors palette).
+5. **LOS / vision par token + portes** en mode simple (le fog est aujourd'hui une
+   exploration par cases, pas une ligne de vue).
+6. **Multijoueur** : sync par deltas et resynchronisation partielle encore
+   incomplètes ; les placements simple rediffusent l'état complet.
+7. **Biblio simple** : pas d'import de décors (contrairement à l'éditeur complexe).
 
 ### 6.2 Priorité 2 — finition graphique
 
@@ -196,6 +225,10 @@ L'audit [CARTE_2D_FONCTIONNEL.md](./CARTE_2D_FONCTIONNEL.md) chiffre
   ou via des tuiles de rive dédiées.
 - **Plus de variantes de bâtiments/arbres** (aujourd'hui 1 sprite par type) et
   variantes saisonnières/nuit.
+- **Marqueurs PNJ** : les marqueurs `npc` utilisent encore le PNG peint ; les
+  brancher sur la feuille chibi pixel comme les tokens.
+- **Brouillard plus « jeu »** : texture de brume/vignette au lieu d'un noir
+  plein, bord de révélation adouci.
 - **Police pixel + cadres d'UI type RPG** (le thème dark fantasy actuel reste
   hors-sujet pour une carte « jeu ») — hors périmètre carte, mais visible.
 - **Zoom pixel strict** : verrouiller aussi le zoom manuel sur les multiples de 16.
@@ -222,14 +255,15 @@ $env:GODOT_BIN = 'C:\...\Godot_v4.7.2-stable_win64_console.exe'
     --script res://scripts/tests/simple_2d_shot_test.gd -- --prefix=carte_2d_final
 ```
 
-**Résultat de la suite complète (30/10, fin de session)** : 35 tests,
-**7 échecs, tous pré-existants sur `main`** (vérifié sur un worktree `main`
+**Résultat de la suite complète (30/10, après round 2)** : **37 tests,
+7 échecs, tous pré-existants sur `main`** (vérifié sur un worktree `main`
 propre) : `map_camera_test`, `map_props_test`, `valbois_diorama_setup`,
 `valbois_screenshot_test` (chemins `/home`), `webrtc_pooling_e2e_test`,
 `webrtc_stun_test` (WebRTC/hôte), `table_poc_screenshot_test` (hang headless :
 test 3D prévu fenêtré). Les tests carte 2D sont verts : `simple_pixel_render_test`
-(72 checks), `simple_map_editor_test`, `map_mode_test`, `map_editor_test`,
-`map_areas_test`, `semantic_move_test` (réparé), `session_map_input_test`,
+(72 checks), `simple_editor_token_test` (24), `simple_fog_test` (83 headless),
+`simple_map_editor_test`, `map_mode_test`, `map_editor_test`, `map_areas_test`,
+`semantic_move_test` (réparé), `session_map_input_test`,
 `session_halfscreen_layout_test`, `simple_2d_shot_test` (headless et fenêtré).
 
 ---

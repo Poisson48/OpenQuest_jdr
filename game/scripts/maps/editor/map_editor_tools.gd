@@ -49,7 +49,7 @@ const DEFS := [
 	},
 	{
 		"id": TOKEN, "icon": "🧍", "label": "Token", "shortcut": "1", "group": "place",
-		"hint": "Clic : poser un token joueur/PNJ. Choisissez la couleur et la taille dans les options.",
+		"hint": "Clic : poser un PJ / PNJ. Choisissez le type, le nom et le rôle (le rôle pilote le sprite pixel). Clic sur un token existant : le sélectionner.",
 	},
 	{
 		"id": MARKER, "icon": "📍", "label": "Marqueur", "shortcut": "2", "group": "place",
@@ -142,7 +142,7 @@ const GROUP_ORDER := ["base", "place", "terrain", "fog", "tools"]
 ## Sous-ensemble 2D : même flux (sélection, palette, inspecteur, undo)
 ## sans murs / lumières / plateformes / effets 3D.
 const SIMPLE_IDS := [
-	SELECT, PAN, MARKER, NOTE, AREA, PROP,
+	SELECT, PAN, TOKEN, MARKER, NOTE, AREA, PROP,
 	PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, ERASE,
 ]
 
