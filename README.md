@@ -6,19 +6,25 @@ Création de personnages, scénarios et cartes, puis session solo ou à plusieur
 
 | Composant | Statut | Lancement (Windows) |
 |-----------|--------|---------------------|
-| **Client Godot** | Jouable (démos Valbois + Crypte) | `.\scripts\play-godot.ps1` |
+| **Client Godot** | Jouable (démos Valbois + Crypte, carte 2D pixel) | `.\scripts\play-godot.ps1` |
 | **Serveur Node (pooling)** | Opérationnel (LAN) | `.\scripts\dev-server.sh` ou `cd server && npm run dev` |
 
 > **État des lieux** : section [TODO](#todo--état-des-lieux) ci-dessous (source de vérité). Audits détaillés dans `docs/`.
+>
+> **Branche `feat/carte-2d-simple`** : refonte pixel-art de la carte 2D simple (cible RPG Maker / Pokémon DS) — voir [docs/AUDIT_CARTE_2D_SIMPLE.md](docs/AUDIT_CARTE_2D_SIMPLE.md). Le chantier carte 2.5D reste sur `feat/carte-2.5d-editeur`.
 
 ---
 
 ## Ce qui marche aujourd’hui
 
 - **Menus / hub / setup / session** — parcours solo et MJ humain
-- **Deux démos catalogue** uniquement : `demo-valbois`, `demo-crypte` (autres JSON sous `game/data/scenarios/` existent mais ne sont plus proposés)
 - **Cartes dual-mode** — simple (tuiles) + complexe 3D (`ComplexMapEngine3D`)
-  - Style **diorama** (défaut) : fond illustré, tokens découpes, navigation lieux
+  - **Simple 2D pixel-art** (cible RPG Maker / Pokémon DS) : atlas 16 px autotilé
+    (47 variantes, transitions douces, eau animée), personnages chibi 4 directions
+    animés, 38 décors pixel substitués aux découpes peintes, tri Y + ombres,
+    décors de sol semés — voir [docs/AUDIT_CARTE_2D_SIMPLE.md](docs/AUDIT_CARTE_2D_SIMPLE.md).
+    Repli automatique sur l'ancien rendu peint si les assets manquent (`pixelArt: false` par carte).
+  - Style **diorama** (défaut complexe) : fond illustré, tokens découpes, navigation lieux
   - Style **VTT** : battlemap tactique (murs, ombres, tokens cylindriques)
 - **Valbois** — cartes illustrées HD (`valbois_village.png`, `place_du_marche.png`), zoom lieu → Place du Marché, personnage **Kael** (voleur + portrait)
 - **HUD joueur immersif** — carte plein écran + overlay (`PlayerSessionHud`) ; vue MJ = panneau de session classique
@@ -33,7 +39,8 @@ Création de personnages, scénarios et cartes, puis session solo ou à plusieur
 | Id | Titre | Carte |
 |----|-------|-------|
 | `demo-valbois` | Retour à Valbois | Complexe / diorama — village + Place du Marché, token Kael |
-| `demo-crypte` | La Crypte Oubliée | Simple / tuiles — Brumeval |
+| `demo-crypte` | La Crypte Oubliée | Simple / pixel-art — Brumeval |
+| `demo-village-simple` | Valbois — Bourg (2D simple) | **Carte vitrine** simple 36×24 : rivière, pont, place pavée, commerces, PNJ, lieux |
 
 Raccourcis de lancement :
 
@@ -53,13 +60,16 @@ Raccourcis de lancement :
 OpenQuest_jdr/
 ├── game/                 # Client Godot 4.7 (Forward+)
 │   ├── assets/maps/      # Illustrations Valbois HD
+│   ├── assets/tiles/simple/ # Atlas pixel-art 2D (terrains, personnages, décors) — généré
 │   ├── assets/portraits/ # Portrait Kael
-│   ├── data/scenarios/   # JSON scénarios (catalogue filtré à 2 démos)
+│   ├── data/scenarios/   # JSON scénarios (catalogue filtré à 2 scénarios)
+│   ├── data/tileset_simple.json / characters_simple.json / props_simple.json # manifestes 2D pixel
 │   ├── scenes/           # Menus, hub, session, boots debug
-│   └── scripts/          # Autoloads, maps 3D, UI, tests headless
+│   └── scripts/          # Autoloads, maps 3D, rendu 2D simple, UI, tests headless
 ├── server/               # Pooling WebSocket (TypeScript)
 ├── data/                 # Jeu de données partagé (scénarios historiques, bots, tiles)
 ├── docs/                 # Audits, architecture, cartes, multijoueur
+├── tools/tileset/        # Générateurs Python des assets pixel-art + palette (idempotents)
 └── scripts/              # play-godot*.ps1 / .sh, setup, captures
 ```
 
@@ -98,15 +108,30 @@ Ou ouvrir `game/` dans l’éditeur Godot → F5 (`scenes/main_menu.tscn`).
 ### Tests headless
 
 ```bash
-# Exemples (Godot dans le PATH ou Flatpak)
-godot --headless --path game -s res://scripts/tests/map_camera_test.gd
+# Runner complet (sans --quit : les tests async appellent quit() eux-mêmes)
+$env:GODOT_BIN = "C:\...\Godot_v4.7.2-stable_win64_console.exe"
+./scripts/run_tests.ps1
+
+# Runs ciblés
+godot --headless --path game -s res://scripts/tests/simple_pixel_render_test.gd
 godot --headless --path game -s res://scripts/tests/map_mode_test.gd
 godot --headless --path game -s res://scripts/tests/quest_navigation_test.gd
-godot --headless --path game -s res://scripts/tests/valbois_player_hud_test.gd
 ```
 
-Suites utiles : `map_*`, `quest_navigation_test`, `scenario_editor_test`, `valbois_*`.  
-`user_flow_test` est connu pour échouer (cherche encore une carte simple là où Valbois est complexe).
+Suites utiles : `simple_*` (carte 2D pixel), `map_*`, `quest_navigation_test`, `scenario_editor_test`, `valbois_*`.
+
+### Captures carte 2D (avant/après)
+
+```powershell
+# SANS --headless : produit docs/screenshots/<prefix>_{render,village,session,editeur}.png
+godot --path game --user-data-dir .test_userdata `
+  --script res://scripts/tests/simple_2d_shot_test.gd -- --prefix=carte_2d_final
+```
+
+Échecs connus de la suite (pré-existants, hors carte 2D) : `map_camera_test`,
+`map_props_test`, `valbois_diorama_setup`, `valbois_screenshot_test`,
+`webrtc_pooling_e2e_test`, `webrtc_stun_test`, `table_poc_screenshot_test`
+(hang en headless, test 3D prévu fenêtré).
 
 ---
 
@@ -132,8 +157,9 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 ### Fait
 
 - [x] Client Godot — menus, hub, persos, setup, session MJ / joueur
-- [x] Catalogue réduit à **2 démos** (`demo-valbois`, `demo-crypte`)
+- [x] Catalogue réduit à **2 scénarios de démo** (`demo-valbois`, `demo-crypte`) + carte vitrine `demo-village-simple`
 - [x] Moteur carte complexe 3D + style diorama / VTT
+- [x] **Carte 2D simple pixel-art** — atlas 16 px autotilé, personnages chibi 4 dir. animés, 38 décors pixel, tri Y + ombres, carte vitrine (voir [AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) et [CARTE_2D_FONCTIONNEL](docs/CARTE_2D_FONCTIONNEL.md))
 - [x] Éditeur battlemap 3D (outils, calques, undo, templates)
 - [x] Cartes Valbois illustrées + navigation village → Place du Marché
 - [x] Portrait / fiche Kael + boot démo Valbois
@@ -144,6 +170,8 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 
 ### En cours / WIP récent
 
+- [ ] **Carte 2D simple — « tout faire en simplifié »** : tokens posables dans l'éditeur, brouillard local réellement rendu, zones/effets, notes/mesure en session, filtre vue joueur (top manques : [CARTE_2D_FONCTIONNEL](docs/CARTE_2D_FONCTIONNEL.md) §4)
+- [ ] **Carte 2D simple — finition graphique** : rives d'eau organiques, variantes de bâtiments/arbres, police/cadres pixel, ambiance jour/nuit ([AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) §6.2)
 - [ ] **Qualité cartes Valbois HD** — fond parfois soft / cache `user://map_assets` + import Godot (`*.import`, compression 3D) ; recharger les PNG `res://assets/maps/` proprement
 - [ ] **Clarté UI / bugs visuels** — audit dédié : [docs/AUDIT_UI_CLARTE.md](docs/AUDIT_UI_CLARTE.md) *(disponible — base de travail pour AslanUsko)* ; s’appuyer aussi sur [docs/UI_UX.md](docs/UI_UX.md)
 - [ ] **HUD joueur vs session MJ** — divergences de layout, marges carte sous le HUD, messages d’échelle / tooltips lieux
@@ -152,15 +180,16 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 
 ### À faire (priorité)
 
-1. **Stabiliser le rendu Valbois** (qualité PNG, pas de cache périmé, cadrage village entier hors HUD)
-2. **Passer l’audit clarté UI** et corriger les bugs bloquants listés dedans
-3. **Calibrer Kael** — taille lisible, un token, portrait net en diorama
-4. **Navigation joueur** — clic lieu en lecture seule / messages d’échelle (P2 audit cartes)
-5. **Multijoueur** — test bout-en-bout 2 PC ; sync deltas carte / fog filtré joueur encore incomplet
-6. **Tests & captures** — réparer `user_flow_test` ; valider Valbois via `valbois_screenshot_test` / `valbois_player_hud_test`
-7. LOS / occlusion fog par vision token + portes
-8. Import UVTT / bibliothèque de décors livrée avec assets
-9. WebRTC (hors LAN) / sauvegardes cloud — plus tard
+1. **Carte 2D simple** — compléter les fonctionnalités manquantes (tokens éditeur, fog local, zones/effets, notes/mesure session, filtre joueur) puis finir la direction artistique
+2. **Stabiliser le rendu Valbois** (qualité PNG, pas de cache périmé, cadrage village entier hors HUD)
+3. **Passer l’audit clarté UI** et corriger les bugs bloquants listés dedans
+4. **Calibrer Kael** — taille lisible, un token, portrait net en diorama
+5. **Navigation joueur** — clic lieu en lecture seule / messages d’échelle (P2 audit cartes)
+6. **Multijoueur** — test bout-en-bout 2 PC ; sync deltas carte / fog filtré joueur encore incomplet
+7. **Tests & captures** — valider Valbois via `valbois_screenshot_test` / `valbois_player_hud_test` ; échecs pré-existants listés en §Tests
+8. LOS / occlusion fog par vision token + portes
+9. Import UVTT / bibliothèque de décors livrée avec assets
+10. WebRTC (hors LAN) / sauvegardes cloud — plus tard
 
 ---
 
@@ -168,6 +197,9 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 
 | Fichier | Contenu |
 |---------|---------|
+| [docs/AUDIT_CARTE_2D_SIMPLE.md](docs/AUDIT_CARTE_2D_SIMPLE.md) | **Carte 2D simple** — état des lieux, cible RPG Maker/DS, résultats, reste à faire |
+| [docs/CARTE_2D_FONCTIONNEL.md](docs/CARTE_2D_FONCTIONNEL.md) | Audit fonctionnel vérifié du mode simple (76 fonctions, top manques) |
+| [docs/CARTE_2D_CONTRAT_ATLAS.md](docs/CARTE_2D_CONTRAT_ATLAS.md) | Contrat technique assets pixel-art ↔ moteur (atlas, sprites, décors) |
 | [docs/AUDIT_CARTES.md](docs/AUDIT_CARTES.md) | Audit moteur diorama / caméra / P1–P3 |
 | [docs/AUDIT_UI_CLARTE.md](docs/AUDIT_UI_CLARTE.md) | Audit clarté UI *(disponible)* |
 | [docs/MAP_DIORAMA_PLAN.md](docs/MAP_DIORAMA_PLAN.md) | Plan diorama 2.5D (appliqué) |

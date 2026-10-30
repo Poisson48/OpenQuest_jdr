@@ -23,6 +23,9 @@ const INTERACT_SELECT := "select"
 const INTERACT_RECT := "rect"
 const INTERACT_MEASURE := "measure"
 const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
+const SimpleTilesetScript := preload("res://scripts/maps/simple/simple_tileset.gd")
+const SimpleCharactersScript := preload("res://scripts/maps/simple/simple_characters.gd")
+const SimplePropsScript := preload("res://scripts/maps/simple/simple_props.gd")
 
 const MIN_CELL := 6
 const MAX_CELL := 64
@@ -61,6 +64,20 @@ var selected_token_id: String = ""
 var always_show_areas: bool = false
 var _hovered_area_id: String = ""
 
+## Rendu pixel-art (atlas 16 px) : actif seulement si l'atlas est disponible.
+var _pixel_active: bool = false
+var _pixel_plan_sig: int = -1
+var _pixel_base_terrain: String = ""
+var _pixel_masks: PackedInt32Array = PackedInt32Array()
+var _pixel_used_terrains: Dictionary = {}
+var _pixel_draw_order: Array = []
+var _pixel_decor_plan: Array = []
+var _pixel_water_frames: int = 0
+var _pixel_has_characters: bool = false
+var _pixel_anim_time: float = 0.0
+var _pixel_anim_accum: float = 0.0
+var _draw_count: int = 0
+
 var _pan_dragging: bool = false
 var _paint_dragging: bool = false
 var _tool_dragging: bool = false
@@ -81,6 +98,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	mouse_exited.connect(_clear_area_hover)
+	set_process(false)
 
 func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: Array, p_quest_format: String, p_readonly: bool = false, p_nav: Dictionary = {}, p_revealed_markers: Array = [], p_revealed_links: Array = [], p_suppressed_markers: Array = [], p_suppressed_areas: Array = [], p_suppressed_links: Array = [], p_suppressed_props: Array = []) -> void:
 	var new_map_id: String = p_map.get("id", "")
@@ -111,6 +129,8 @@ func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: A
 		queue_redraw()
 	else:
 		call_deferred("_fit_to_view")
+	_pixel_plan_sig = -1
+	_refresh_pixel_state()
 
 func set_session_tool(mode: String, extra: Dictionary = {}) -> void:
 	session_tool = { "mode": mode }
@@ -172,6 +192,10 @@ func _recalc_base_cell() -> void:
 	var by_h := int(avail.y / h)
 	var max_fit := 12 if MapData.is_world_map(map_data) else 48
 	_base_cell = maxi(MIN_CELL, mini(max_fit, mini(by_w, by_h)))
+	# Pixel-art : le cadrage complet resterait net en multiples entiers de la
+	# tuile source (16 px). Les zooms manuels restent libres.
+	if _compute_pixel_active():
+		_base_cell = maxi(16, mini(MAX_CELL, (_base_cell / 16) * 16))
 
 ## Borne le déplacement, axe par axe. Quand la carte tient dans le cadre elle
 ## est centrée : la borner entre 0 et 0 la collerait au coin haut-gauche et
@@ -226,6 +250,7 @@ func _notification(what: int) -> void:
 func _draw() -> void:
 	if map_data.is_empty():
 		return
+	_draw_count += 1
 	var w: int = map_data.get("width", 0)
 	var h: int = map_data.get("height", 0)
 	var cs := get_cell_size()
@@ -236,6 +261,21 @@ func _draw() -> void:
 
 	var cluster_info: Dictionary = _build_marker_cluster_info(w, h, cs)
 
+	_refresh_pixel_state()
+	if _pixel_active:
+		_draw_pixel_ground(w, h, cs, explored_set)
+		_draw_areas()
+		_draw_marker_cluster_backgrounds(cluster_info)
+		_draw_pixel_actors(w, h, cs, explored_set, cluster_info)
+	else:
+		_draw_historical(w, h, cs, explored_set, cluster_info)
+
+	_draw_notes()
+	_draw_overlay()
+
+## Rendu historique (couleur + textures peintes + props découpés) : conservé
+## tel quel quand l'atlas pixel n'est pas disponible ou que `pixelArt: false`.
+func _draw_historical(w: int, h: int, cs: int, explored_set: Dictionary, cluster_info: Dictionary) -> void:
 	for y in range(h):
 		for x in range(w):
 			var idx := y * w + x
@@ -279,11 +319,250 @@ func _draw() -> void:
 					draw_rect(rect.grow(-1), ThemeColors.GOLD, false, 2.0)
 					_draw_nameplate(rect, str(token.get("label", token.get("name", ""))))
 
-	_draw_notes()
-	_draw_overlay()
+# ---------------------------------------------------------------------------
+# Rendu pixel-art (atlas 16 px, contrat docs/CARTE_2D_CONTRAT_ATLAS.md)
+# ---------------------------------------------------------------------------
 
-func _draw_props() -> void:
+func is_pixel_art_active() -> bool:
+	_refresh_pixel_state()
+	return _pixel_active
+
+func get_draw_count() -> int:
+	return _draw_count
+
+func _compute_pixel_active() -> bool:
+	if map_data.is_empty():
+		return false
+	if not bool(map_data.get("pixelArt", true)):
+		return false
+	if str(map_data.get("renderMode", MapData.RENDER_MODE_SIMPLE)) == MapData.RENDER_MODE_COMPLEX:
+		return false
+	var w := int(map_data.get("width", 0))
+	var h := int(map_data.get("height", 0))
+	if w <= 0 or h <= 0:
+		return false
+	var tiles: Array = map_data.get("tiles", [])
+	if tiles.size() < w * h:
+		return false
+	return SimpleTilesetScript.is_available()
+
+func _refresh_pixel_state() -> void:
+	var active := _compute_pixel_active()
+	if active != _pixel_active:
+		_pixel_active = active
+		_pixel_plan_sig = -1
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if active else CanvasItem.TEXTURE_FILTER_LINEAR
+		if not active:
+			_pixel_anim_time = 0.0
+			_pixel_anim_accum = 0.0
+	if not _pixel_active:
+		set_process(false)
+		return
+	_ensure_pixel_plan()
+
+func _map_signature() -> int:
+	var w := int(map_data.get("width", 0))
+	var h := int(map_data.get("height", 0))
+	var tiles: Array = map_data.get("tiles", [])
+	return int(tiles.hash()) ^ (w * 73856093) ^ (h * 19349663)
+
+func _cell_key(x: int, y: int) -> String:
+	return "%d,%d" % [x, y]
+
+func _ensure_pixel_plan() -> void:
+	var sig := _map_signature()
+	if sig == _pixel_plan_sig:
+		return
+	_pixel_plan_sig = sig
+	var w := int(map_data.get("width", 0))
+	var h := int(map_data.get("height", 0))
+	var tiles: Array = map_data.get("tiles", [])
+	_pixel_masks = PackedInt32Array()
+	_pixel_masks.resize(w * h)
+	_pixel_decor_plan.clear()
+	_pixel_used_terrains.clear()
+	_pixel_water_frames = 0
+	_pixel_base_terrain = SimpleTilesetScript.base_terrain_for(map_data, tiles)
+	for y in range(h):
+		for x in range(w):
+			var idx := y * w + x
+			var mask := SimpleTilesetScript.neighborhood_mask(tiles, w, h, x, y)
+			_pixel_masks[idx] = mask
+			var terrain_id := ""
+			if idx < tiles.size():
+				terrain_id = str(tiles[idx])
+			_pixel_used_terrains[terrain_id] = true
+			if SimpleTilesetScript.has_terrain(terrain_id):
+				var info := SimpleTilesetScript.terrain_info(terrain_id)
+				_pixel_water_frames = maxi(_pixel_water_frames, int(info.get("frames", 1)))
+			if mask == 255:
+				var decor := SimpleTilesetScript.decor_for_cell(x, y, terrain_id, mask)
+				if not decor.is_empty():
+					decor["x"] = x
+					decor["y"] = y
+					_pixel_decor_plan.append(decor)
+	_pixel_draw_order = _build_terrain_draw_order()
+	_pixel_has_characters = _has_animatable_characters()
+	set_process(_pixel_water_frames > 1 or _pixel_has_characters)
+
+func _build_terrain_draw_order() -> Array:
+	var order: Array = []
+	for terrain_variant in SimpleTilesetScript.priority():
+		var terrain_id := str(terrain_variant)
+		if terrain_id == _pixel_base_terrain:
+			continue
+		if not _pixel_used_terrains.has(terrain_id):
+			continue
+		order.append(terrain_id)
+	for terrain_variant in _pixel_used_terrains.keys():
+		var terrain_id := str(terrain_variant)
+		if terrain_id == _pixel_base_terrain or order.has(terrain_id):
+			continue
+		if not SimpleTilesetScript.has_terrain(terrain_id):
+			continue
+		order.append(terrain_id)
+	return order
+
+func _has_animatable_characters() -> bool:
+	if not SimpleCharactersScript.is_available():
+		return false
+	for token_variant in tokens:
+		if not token_variant is Dictionary:
+			continue
+		var token: Dictionary = token_variant
+		if SimpleCharactersScript.has_sprite(str(token.get("role", "")), str(token.get("label", token.get("name", "")))):
+			return true
+	for marker_variant in map_data.get("markers", []):
+		if not marker_variant is Dictionary:
+			continue
+		var marker: Dictionary = marker_variant
+		if SimpleCharactersScript.has_sprite(str(marker.get("role", "")), str(marker.get("label", marker.get("name", "")))):
+			return true
+	return false
+
+## Animation ~8 im/s (eau 6 im/s côté tuiles) : ne repeint que si visible.
+func _process(delta: float) -> void:
+	if not _pixel_active or not is_visible_in_tree():
+		return
+	_pixel_anim_time = Time.get_ticks_msec() * 0.001
+	_pixel_anim_accum += delta
+	if _pixel_anim_accum < 0.12:
+		return
+	_pixel_anim_accum = 0.0
+	queue_redraw()
+
+func _pixel_now() -> float:
+	if _pixel_anim_time > 0.0:
+		return _pixel_anim_time
+	return Time.get_ticks_msec() * 0.001
+
+func _draw_pixel_ground(w: int, h: int, cs: int, explored_set: Dictionary) -> void:
+	var time := _pixel_now()
+	var tiles: Array = map_data.get("tiles", [])
+	# Passe 1 — fond opaque : variante pleine du terrain de base sous toute la carte.
+	for y in range(h):
+		for x in range(w):
+			SimpleTilesetScript.draw_ground(self, cell_rect(x, y), _pixel_base_terrain, 255, time, cs)
+	# Passe 2 — surcouches par priority (variantes transparentes = transitions douces).
+	for terrain_variant in _pixel_draw_order:
+		var terrain_id := str(terrain_variant)
+		for y in range(h):
+			for x in range(w):
+				var idx := y * w + x
+				if idx >= tiles.size() or str(tiles[idx]) != terrain_id:
+					continue
+				if fog_enabled and not explored_set.has(_cell_key(x, y)):
+					continue
+				var mask := 255
+				if idx < _pixel_masks.size():
+					mask = int(_pixel_masks[idx])
+				SimpleTilesetScript.draw_ground(self, cell_rect(x, y), terrain_id, mask, time, cs)
+	# Passe 3 — décors semés par hash déterministe, jamais sur les bords.
+	for decor_variant in _pixel_decor_plan:
+		var decor: Dictionary = decor_variant
+		var dx := int(decor.get("x", 0))
+		var dy := int(decor.get("y", 0))
+		if fog_enabled and not explored_set.has(_cell_key(dx, dy)):
+			continue
+		SimpleTilesetScript.draw_decor(self, cell_rect(dx, dy), int(decor.get("row", 0)), int(decor.get("variant", 0)), cs)
+	# Props plats (catégorie ground / standing = false) : collés au sol.
+	_draw_flat_props()
+	if fog_enabled:
+		for y in range(h):
+			for x in range(w):
+				if explored_set.has(_cell_key(x, y)):
+					continue
+				var rect := Rect2(pan_offset + Vector2(x * cs, y * cs), Vector2(cs, cs))
+				draw_rect(rect, Color(0.05, 0.04, 0.06, 1.0))
+				draw_rect(rect, Color(0.2, 0.16, 0.1, 0.5), false, 1.0)
+
+func _is_flat_prop(prop: Dictionary) -> bool:
+	if prop.has("standing") and not bool(prop.get("standing")):
+		return true
+	var display = prop.get("display", {})
+	if display is Dictionary:
+		var category := str((display as Dictionary).get("category", "")).strip_edges().to_lower()
+		if category in ["ground", "flat", "decal", "sol"]:
+			return true
+	return false
+
+func _prop_grid_pos(prop: Dictionary) -> Vector2:
+	var px := float(prop.get("x", 0.0))
+	var py := float(prop.get("y", 0.0))
+	if not _prop_dragging.is_empty() and str(prop.get("id", "")) == str(_prop_dragging.get("id", "")) \
+			and _prop_drag_pos.x >= 0.0:
+		px = _prop_drag_pos.x
+		py = _prop_drag_pos.y
+	return Vector2(px, py)
+
+func _prop_rect(prop: Dictionary) -> Rect2:
 	var cs := float(get_cell_size())
+	var grid_pos := _prop_grid_pos(prop)
+	var pw := maxf(0.25, float(prop.get("w", 1.0)))
+	var ph := maxf(0.25, float(prop.get("h", 1.0)))
+	return Rect2(pan_offset + Vector2((grid_pos.x - pw * 0.5) * cs, (grid_pos.y - ph * 0.5) * cs), Vector2(pw * cs, ph * cs))
+
+## Entrée pixel du manifeste de décors ({} si pas de correspondance / mode historique).
+func _prop_pixel_entry(prop: Dictionary) -> Dictionary:
+	if not _pixel_active:
+		return {}
+	return SimplePropsScript.find_entry_for(str(prop.get("asset", "")), str(prop.get("label", "")))
+
+## Ancre bas-centre de l'empreinte du décor pixel, en pixels écran.
+func _prop_pixel_anchor(prop: Dictionary, entry: Dictionary) -> Vector2:
+	var cs := float(get_cell_size())
+	var grid_pos := _prop_grid_pos(prop)
+	var cells: Vector2 = entry.get("cells", Vector2(1, 1))
+	return pan_offset + Vector2(grid_pos.x * cs, (grid_pos.y + cells.y * 0.5) * cs)
+
+func _prop_opacity(prop: Dictionary) -> float:
+	var display = prop.get("display", {})
+	if display is Dictionary:
+		return float((display as Dictionary).get("opacity", 1.0))
+	return 1.0
+
+func _draw_prop(prop: Dictionary, with_shadow: bool = false) -> bool:
+	# Substitution pixel-art prioritaire quand le manifeste fournit un match.
+	if _pixel_active:
+		var entry := _prop_pixel_entry(prop)
+		if not entry.is_empty():
+			var cell := get_cell_size()
+			var anchor := _prop_pixel_anchor(prop, entry)
+			var radius := SimplePropsScript.shadow_radius(entry, cell)
+			if with_shadow and radius > 0.0:
+				_draw_ground_shadow(anchor, radius)
+			if SimplePropsScript.draw_prop(self, entry, anchor, cell):
+				return true
+	var tex: Texture2D = AssetLibraryScript.load_texture(str(prop.get("asset", "")))
+	if tex == null:
+		return false
+	var rect := _prop_rect(prop)
+	if with_shadow:
+		_draw_ground_shadow(Vector2(rect.get_center().x, rect.end.y), maxf(rect.size.x, rect.size.y) * 0.22)
+	draw_texture_rect(tex, rect, false, Color(1, 1, 1, _prop_opacity(prop)))
+	return true
+
+func _draw_flat_props() -> void:
 	for prop_variant in map_data.get("props", []):
 		if not prop_variant is Dictionary:
 			continue
@@ -292,23 +571,92 @@ func _draw_props() -> void:
 			continue
 		if suppressed_props.has(str(prop.get("id", ""))):
 			continue
-		var tex: Texture2D = AssetLibraryScript.load_texture(str(prop.get("asset", "")))
-		if tex == null:
+		if not _is_flat_prop(prop):
 			continue
-		var px := float(prop.get("x", 0.0))
-		var py := float(prop.get("y", 0.0))
-		if not _prop_dragging.is_empty() and str(prop.get("id", "")) == str(_prop_dragging.get("id", "")) \
-				and _prop_drag_pos.x >= 0.0:
-			px = _prop_drag_pos.x
-			py = _prop_drag_pos.y
-		var pw := maxf(0.25, float(prop.get("w", 1.0)))
-		var ph := maxf(0.25, float(prop.get("h", 1.0)))
-		var rect := Rect2(pan_offset + Vector2((px - pw * 0.5) * cs, (py - ph * 0.5) * cs), Vector2(pw * cs, ph * cs))
-		var opacity := 1.0
-		var display = prop.get("display", {})
-		if display is Dictionary:
-			opacity = float(display.get("opacity", 1.0))
-		draw_texture_rect(tex, rect, false, Color(1, 1, 1, opacity))
+		_draw_prop(prop, false)
+
+func _draw_ground_shadow(center: Vector2, radius: float) -> void:
+	if radius <= 0.5:
+		return
+	draw_set_transform(center, 0.0, Vector2(1.0, 0.45))
+	for i in range(3):
+		var r := radius * (1.0 - 0.22 * float(i))
+		draw_circle(Vector2.ZERO, maxf(r, 0.5), Color(0.05, 0.04, 0.07, 0.15))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, cluster_info: Dictionary) -> void:
+	var actors: Array = []
+	for prop_variant in map_data.get("props", []):
+		if not prop_variant is Dictionary:
+			continue
+		var prop: Dictionary = prop_variant
+		if bool(prop.get("hidden", false)):
+			continue
+		if suppressed_props.has(str(prop.get("id", ""))):
+			continue
+		if _is_flat_prop(prop):
+			continue
+		var prop_rect := _prop_rect(prop)
+		var baseline := prop_rect.end.y
+		var pixel_entry := _prop_pixel_entry(prop)
+		if not pixel_entry.is_empty():
+			baseline = _prop_pixel_anchor(prop, pixel_entry).y
+		actors.append({ "baseline": baseline, "type": "prop", "data": prop })
+
+	for y in range(h):
+		for x in range(w):
+			if fog_enabled and not explored_set.has(_cell_key(x, y)):
+				continue
+			var rect := Rect2(pan_offset + Vector2(x * cs, y * cs), Vector2(cs, cs))
+			var static_mk: Dictionary = _static_marker_at(x, y)
+			var link: Dictionary = MapData.get_location_link_at(map_data, x, y) if nav_context.is_empty() and MapData.is_world_map(map_data) else {}
+			var token: Dictionary = _token_at(x, y)
+			var show_link := _should_show_location_link(x, y)
+			var show_marker := static_mk.is_empty() or _should_show_static_marker(static_mk)
+			if show_marker and not static_mk.is_empty() and _marker_replaced_by_token(static_mk):
+				show_marker = false
+			var baseline := rect.end.y
+			var info: Dictionary = cluster_info.get(_marker_key(x, y), {})
+			if not info.is_empty() and info.get("cluster_rect", null) is Rect2:
+				baseline = (info["cluster_rect"] as Rect2).end.y
+			if show_link and token.is_empty() and not _is_suppressed_link(x, y):
+				actors.append({ "baseline": baseline, "type": "link", "rect": rect })
+			elif show_marker and static_mk and token.is_empty() and not _is_suppressed_marker(x, y):
+				actors.append({ "baseline": baseline, "type": "marker", "rect": rect, "marker": static_mk, "key": _marker_key(x, y) })
+			if not token.is_empty():
+				actors.append({ "baseline": rect.end.y, "type": "token", "rect": rect, "token": token })
+
+	actors.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.get("baseline", 0.0)) < float(b.get("baseline", 0.0))
+	)
+	for actor_variant in actors:
+		var actor: Dictionary = actor_variant
+		match str(actor.get("type", "")):
+			"prop":
+				_draw_prop(actor.get("data", {}), true)
+			"link":
+				_draw_marker_sprite(actor.get("rect", Rect2()), "exit", "", "")
+			"marker":
+				_draw_static_marker(actor.get("marker", {}), str(actor.get("key", "")), actor.get("rect", Rect2()), cs, cluster_info)
+			"token":
+				var token: Dictionary = actor.get("token", {})
+				var token_rect: Rect2 = actor.get("rect", Rect2())
+				_draw_token(token_rect, token, cs)
+				if _is_selected_token(token):
+					draw_rect(token_rect.grow(-1), ThemeColors.GOLD, false, 2.0)
+					_draw_nameplate(token_rect, str(token.get("label", token.get("name", ""))))
+
+
+func _draw_props() -> void:
+	for prop_variant in map_data.get("props", []):
+		if not prop_variant is Dictionary:
+			continue
+		var prop: Dictionary = prop_variant
+		if bool(prop.get("hidden", false)):
+			continue
+		if suppressed_props.has(str(prop.get("id", ""))):
+			continue
+		_draw_prop(prop, false)
 
 func _draw_areas() -> void:
 	var cs := float(get_cell_size())
@@ -598,6 +946,15 @@ func _draw_sprite_fitted(rect: Rect2, tex: Texture2D) -> void:
 	draw_texture_rect(tex, dest, false)
 
 func _draw_marker_sprite(rect: Rect2, marker_type: String, role: String, label: String) -> void:
+	if _pixel_active and (marker_type == "npc" or not str(role).is_empty()):
+		var cell := get_cell_size()
+		var feet := Vector2(rect.get_center().x, rect.end.y)
+		_draw_ground_shadow(feet, float(cell) * 0.32)
+		if SimpleCharactersScript.has_sprite(role, label):
+			if SimpleCharactersScript.draw_character(self, feet, cell, role, label, _pixel_now()):
+				return
+		if SimpleCharactersScript.draw_default_character(self, feet, cell, _pixel_now()):
+			return
 	var path := MapData.get_marker_sprite_path(marker_type)
 	if path.is_empty() and (marker_type == "npc" or not role.is_empty()):
 		path = MapData.get_character_sprite_path(role, label)
@@ -645,6 +1002,17 @@ func _draw_token(rect: Rect2, token: Dictionary, cs: int) -> void:
 	var marker_type := str(token.get("markerType", token.get("type", "")))
 	var role := str(token.get("role", ""))
 	var label := str(token.get("label", token.get("name", "")))
+	# Feuille pixel animée prioritaire (correspondance rôle + label du manifeste).
+	if _pixel_active:
+		var feet := Vector2(rect.get_center().x, rect.end.y)
+		_draw_ground_shadow(feet, float(cs) * 0.32)
+		if SimpleCharactersScript.has_sprite(role, label):
+			if SimpleCharactersScript.draw_character(self, feet, cs, role, label, _pixel_now()):
+				return
+		elif kind == "npc" or marker_type == "npc":
+			# PNJ sans correspondance : sprite générique pixel (pas la découpe peinte).
+			if SimpleCharactersScript.draw_default_character(self, feet, cs, _pixel_now()):
+				return
 	if image.is_empty() and kind == "member":
 		var member := _find_member(str(token.get("memberId", "")))
 		image = str(member.get("portrait", member.get("image", ""))).strip_edges()

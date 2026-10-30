@@ -7,7 +7,7 @@ const MAP_ASSETS_DIR := "user://map_assets/"
 const SCHEMA_VERSION := 4
 const RENDER_MODE_SIMPLE := "simple"
 const RENDER_MODE_COMPLEX := "complex"
-const DEMO_MAP_IDS := ["demo-valbois-village", "demo-valbois-place", "demo-crypte-brumeval"]
+const DEMO_MAP_IDS := ["demo-valbois-village", "demo-valbois-place", "demo-crypte-brumeval", "demo-village-simple"]
 const DEFAULT_GRID_CONFIG := {
 	"size": 70,
 	"opacity": 0.22,
@@ -1369,6 +1369,7 @@ const PLACE_NIGHT_PNG := "res://assets/maps/place_du_marche_night.png"
 func _build_demo_catalog() -> Array:
 	var list: Array = []
 	list.append(ensure_map_schema(_brumeval_cemetery_map()))
+	list.append(ensure_map_schema(_village_simple_demo_map()))
 
 	var village_src := ProjectSettings.globalize_path(VILLAGE_PNG)
 	var place_src := ProjectSettings.globalize_path(PLACE_PNG)
@@ -1608,6 +1609,167 @@ func _map_prop(id: String, asset: String, x: float, y: float, pw: float, ph: flo
 		"hidden": false,
 		"display": {"opacity": 1.0},
 	}
+
+# ===========================================================================
+# Démo « Village 2D simple » — vitrine du rendu tuilé (cible RPG Maker/DS)
+# ===========================================================================
+#
+# Une seule carte locale qui exerce tout le mode simple : rivière + berges,
+# pont, place pavée, commerces, bâtiments, décors, PNJ, lieux cliquables et
+# marqueurs. Elle sert de capture de référence et de terrain d'essai visuel.
+
+const SHOWCASE_MAP_ID := "demo-village-simple"
+const SHOWCASE_MAP_W := 36
+const SHOWCASE_MAP_H := 24
+
+func _village_simple_demo_map() -> Dictionary:
+	var w := SHOWCASE_MAP_W
+	var h := SHOWCASE_MAP_H
+	var tokens: Array = []
+	for npc in _village_simple_demo_npcs():
+		tokens.append(_valbois_npc_token(npc))
+	return ensure_map_schema({
+		"id": SHOWCASE_MAP_ID,
+		"title": "Valbois — Bourg (2D simple)",
+		"description": "Carte simple 2D : place pavée, rivière, pont, commerces et PNJ — vitrine du rendu tuilé.",
+		"roster": "general",
+		"mapKind": "local",
+		"renderMode": RENDER_MODE_SIMPLE,
+		"scenarioId": "demo-valbois",
+		"width": w,
+		"height": h,
+		"tiles": _village_simple_demo_tiles(w, h),
+		"markers": [
+			{"x": 34, "y": 21, "type": "exit", "label": "Chemin de la forêt"},
+			{"x": 18, "y": 12, "type": "poi", "label": "Fontaine"},
+			{"x": 27, "y": 18, "type": "poi", "label": "Temple d'Éliandre"},
+			{"x": 32, "y": 3, "type": "danger", "label": "Camp de bandits"},
+			{"x": 10, "y": 4, "type": "treasure", "label": "Réserve du moulin"},
+		],
+		"locationLinks": [],
+		"props": _village_simple_demo_props(),
+		"areas": [
+			{"id": "area-place", "x": 18.5, "y": 12.5, "w": 7.0, "h": 7.0, "shape": "rect", "category": "poi", "label": "Place du Bourg", "showCallout": true, "targetMapId": ""},
+			{"id": "area-auberge", "x": 12.0, "y": 7.0, "w": 4.0, "h": 4.0, "shape": "rect", "category": "building", "label": "Auberge du Cerf", "showCallout": true, "targetMapId": ""},
+			{"id": "area-forge", "x": 26.0, "y": 7.0, "w": 3.5, "h": 3.5, "shape": "rect", "category": "shop", "label": "Forge de Valbois", "showCallout": true, "targetMapId": ""},
+			{"id": "area-temple", "x": 27.0, "y": 18.5, "w": 4.5, "h": 4.5, "shape": "rect", "category": "building", "label": "Temple d'Éliandre", "showCallout": true, "targetMapId": ""},
+			{"id": "area-moulin", "x": 10.5, "y": 4.5, "w": 3.0, "h": 3.0, "shape": "rect", "category": "building", "label": "Moulin de la Brume", "showCallout": true, "targetMapId": ""},
+			{"id": "area-pont", "x": 6.5, "y": 12.5, "w": 4.0, "h": 2.0, "shape": "rect", "category": "nature", "label": "Pont sur la Brume", "showCallout": true, "targetMapId": ""},
+			{"id": "area-sortie", "x": 34.0, "y": 21.5, "w": 2.0, "h": 3.0, "shape": "rect", "category": "exit", "label": "Chemin de la forêt", "showCallout": true, "targetMapId": ""},
+		],
+		"fogEnabled": false,
+		"parentMapId": "",
+		"playDefaults": {
+			"tokens": tokens,
+			"effects": [], "zones": [], "fogRevealed": [], "lightRevealed": [], "viewState": {},
+		},
+		"schemaVersion": SCHEMA_VERSION,
+	})
+
+func _village_simple_demo_tiles(w: int, h: int) -> Array:
+	var tiles: Array = []
+	tiles.resize(w * h)
+	for y in range(h):
+		for x in range(w):
+			var id := "grass"
+			# Lisière de forêt sur tout le pourtour + coins pleins.
+			if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+				id = "forest"
+			elif (x <= 3 and y <= 3) or (x >= w - 4 and y <= 4) \
+					or (x <= 3 and y >= h - 4) or (x >= w - 4 and y >= h - 3):
+				id = "forest"
+			elif x >= 24 and x <= 30 and y >= 2 and y <= 5:
+				id = "forest"  # bosquet où campe la bande de brigands
+			# Rivière verticale et ses berges de sable.
+			if x >= 5 and x <= 8:
+				id = "water"
+			if (x == 4 or x == 9) and y > 0 and y < h - 1:
+				id = "sand"
+			# Routes : grand axe est-ouest (pont sur la rivière) + axe nord-sud.
+			if (y == 12 or y == 13) and x > 0 and x < w - 1:
+				id = "road"
+			if (x == 18 or x == 19) and y > 0 and y < h - 1:
+				id = "road"
+			# Place pavée au centre.
+			if x >= 15 and x <= 22 and y >= 9 and y <= 16:
+				id = "stone"
+			tiles[y * w + x] = id
+	return tiles
+
+func _village_simple_demo_props() -> Array:
+	var nature := "res://data/props/nature/"
+	var objects := "res://data/props/objects/"
+	var buildings := "res://data/props/buildings/"
+	var furniture := "res://data/props/furniture/"
+	var vehicles := "res://data/props/vehicles/"
+	return [
+		# Bâtiments (centre de l'empreinte en cases).
+		_map_prop("prop-auberge", buildings + "auberge.png", 12.0, 7.0, 4.0, 4.0),
+		_map_prop("prop-forge", buildings + "forge_valbois.png", 26.0, 7.0, 3.5, 3.5),
+		_map_prop("prop-temple", buildings + "temple_eliandre.png", 27.0, 18.5, 4.5, 4.5),
+		_map_prop("prop-maison", buildings + "maison.png", 12.0, 18.0, 3.5, 3.5),
+		_map_prop("prop-grange", buildings + "grange.png", 31.5, 18.0, 4.0, 4.0),
+		_map_prop("prop-moulin", buildings + "moulin_valbois.png", 10.5, 4.5, 3.0, 3.0),
+		# Place : fontaine, étals, charrettes.
+		_map_prop("prop-fontaine", objects + "fontaine.png", 18.5, 12.5, 1.4, 1.4),
+		_map_prop("prop-etale-1", vehicles + "etale_marche.png", 17.0, 10.5, 2.0, 1.5),
+		_map_prop("prop-etale-2", vehicles + "etale_marche.png", 21.0, 10.5, 2.0, 1.5),
+		_map_prop("prop-charrette", vehicles + "charrette_valbois.png", 20.5, 14.5, 2.0, 1.4),
+		_map_prop("prop-brouette", vehicles + "brouette.png", 19.2, 16.4, 1.2, 1.0),
+		_map_prop("prop-banc-1", furniture + "banc.png", 16.5, 15.8, 1.3, 0.7),
+		_map_prop("prop-banc-2", furniture + "banc.png", 20.5, 15.8, 1.3, 0.7),
+		_map_prop("prop-puits", objects + "puits.png", 14.5, 15.5, 1.4, 1.5),
+		# Autour de l'auberge.
+		_map_prop("prop-tonneau-1", furniture + "tonneau.png", 14.4, 9.6, 0.9, 1.0),
+		_map_prop("prop-tonneau-2", furniture + "tonneau_valbois.png", 15.4, 9.6, 0.9, 1.0),
+		_map_prop("prop-caisse", objects + "caisse.png", 15.0, 8.4, 0.9, 0.9),
+		_map_prop("prop-panneau-1", objects + "panneau_bois.png", 14.6, 11.2, 1.0, 1.2),
+		_map_prop("prop-panneau-2", objects + "panneau_bois.png", 22.0, 8.6, 1.0, 1.2),
+		# Temple et forgeron.
+		_map_prop("prop-torche-1", objects + "torche.png", 24.5, 15.8, 0.7, 1.0),
+		_map_prop("prop-torche-2", objects + "torche.png", 29.5, 15.8, 0.7, 1.0),
+		_map_prop("prop-coffre", furniture + "coffre_fer.png", 9.5, 16.8, 0.9, 0.9),
+		_map_prop("prop-feu", objects + "feu_camp.png", 31.5, 4.5, 1.3, 1.3),
+		# Végétation.
+		_map_prop("prop-arbre-1", nature + "arbre_valbois.png", 2.6, 7.0, 2.2, 2.2),
+		_map_prop("prop-arbre-2", nature + "arbre_valbois.png", 2.6, 17.5, 2.2, 2.2),
+		_map_prop("prop-arbre-3", nature + "arbre_valbois.png", 16.0, 21.5, 2.2, 2.2),
+		_map_prop("prop-arbre-4", nature + "arbre_valbois.png", 14.0, 3.0, 2.2, 2.2),
+		_map_prop("prop-chene-1", nature + "chene_isole.png", 6.5, 19.5, 2.0, 2.2),
+		_map_prop("prop-chene-2", nature + "chene_isole.png", 23.0, 21.5, 2.0, 2.2),
+		_map_prop("prop-chene-3", nature + "chene_isole.png", 33.0, 12.5, 2.0, 2.2),
+		_map_prop("prop-sapin-1", nature + "sapin.png", 33.5, 21.5, 1.8, 2.4),
+		_map_prop("prop-sapin-2", nature + "sapin.png", 6.0, 2.5, 1.8, 2.4),
+		_map_prop("prop-sapin-3", nature + "sapin.png", 25.0, 2.5, 1.8, 2.4),
+		_map_prop("prop-sapin-4", nature + "sapin.png", 3.5, 12.0, 1.8, 2.4),
+		_map_prop("prop-buisson-1", nature + "buisson.png", 3.5, 9.5, 1.2, 1.1),
+		_map_prop("prop-buisson-2", nature + "buisson.png", 11.0, 8.8, 1.2, 1.1),
+		_map_prop("prop-buisson-3", nature + "buisson.png", 21.0, 18.5, 1.2, 1.1),
+		_map_prop("prop-buisson-4", nature + "buisson.png", 28.5, 8.5, 1.2, 1.1),
+		_map_prop("prop-buisson-5", nature + "buisson.png", 9.0, 7.5, 1.2, 1.1),
+		_map_prop("prop-fleurs-1", nature + "fleurs_sauvages.png", 13.5, 8.8, 1.4, 1.2),
+		_map_prop("prop-fleurs-2", nature + "fleurs_sauvages.png", 22.5, 18.2, 1.4, 1.2),
+		_map_prop("prop-fleurs-3", nature + "fleurs_sauvages.png", 9.5, 9.2, 1.4, 1.2),
+		_map_prop("prop-fleurs-4", nature + "fleurs_sauvages.png", 29.0, 12.5, 1.4, 1.2),
+		_map_prop("prop-fleurs-5", nature + "fleurs_sauvages.png", 16.5, 18.5, 1.4, 1.2),
+		_map_prop("prop-rocher-1", nature + "rocher.png", 4.5, 18.5, 1.1, 1.0),
+		_map_prop("prop-rocher-2", nature + "rocher.png", 8.5, 21.0, 1.1, 1.0),
+		_map_prop("prop-rocher-3", nature + "rocher.png", 31.0, 10.0, 1.1, 1.0),
+		_map_prop("prop-foin-1", nature + "tas_foin.png", 30.0, 14.5, 1.5, 1.3),
+		_map_prop("prop-foin-2", nature + "tas_foin.png", 28.5, 5.5, 1.5, 1.3),
+	]
+
+func _village_simple_demo_npcs() -> Array:
+	return [
+		{"id": "aubin", "name": "Père Aubin", "role": "Informateur", "x": 14, "y": 13},
+		{"id": "berthold", "name": "Garde Berthold", "role": "Garde", "x": 20, "y": 8},
+		{"id": "rosa", "name": "Marchande Rosa", "role": "Marchand", "x": 18, "y": 10},
+		{"id": "gaspard", "name": "Forgeron Gaspard", "role": "Forgeron", "x": 25, "y": 9},
+		{"id": "myrrha", "name": "Sœur Myrrha", "role": "Prêtresse", "x": 27, "y": 16},
+		{"id": "lila", "name": "Lila", "role": "Villageoise", "x": 15, "y": 14},
+		{"id": "rhen", "name": "Chevalier Rhen", "role": "Chevalier", "x": 7, "y": 13},
+		{"id": "brigand", "name": "Brigand masqué", "role": "Bandit", "x": 31, "y": 3},
+	]
 
 ## Personnages visibles sur la carte (le reste du casting reste dans le scénario).
 func _brumeval_on_map_npcs() -> Array:
