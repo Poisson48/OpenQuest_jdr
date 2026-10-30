@@ -17,6 +17,7 @@ const FOG_HIDE := "fog_hide"
 const ZONE := "zone"
 const MEASURE := "measure"
 const ERASE := "erase"
+const DOOR := "door"
 
 ## Outils dont les boutons sont engendrés depuis les données de la partie
 ## (un bouton par personnage, un bouton par type de marqueur).
@@ -69,6 +70,11 @@ const DEFS := [
 		"hint": "Clic : marquer une zone d'effet (sort, piège, aura).",
 	},
 	{
+		"id": DOOR, "label": "Porte", "glyph": "Porte", "group": "gm",
+		"modes": ["simple"], "gm_only": true,
+		"hint": "Clic sur une porte : l'ouvrir ou la fermer. La ligne de vue est recalculée.",
+	},
+	{
 		"id": ERASE, "label": "Gomme", "glyph": "Gomme", "group": "edit",
 		"modes": ["simple", "complex"], "gm_only": true,
 		"hint": "Clic : retirer le token ou le marqueur sous le curseur.",
@@ -84,7 +90,7 @@ const GROUP_LABELS := {
 
 const GROUP_ORDER := ["base", "place", "gm", "edit"]
 
-const PLACE_MODES := [MEMBER, MARKER, EFFECT, FOG, FOG_REVEAL, FOG_HIDE, ZONE, ERASE]
+const PLACE_MODES := [MEMBER, MARKER, EFFECT, FOG, FOG_REVEAL, FOG_HIDE, ZONE, ERASE, DOOR]
 
 const EFFECT_PRESETS := ["fire", "smoke", "magic"]
 
@@ -175,6 +181,8 @@ static func to_simple_tool(tool: Dictionary) -> Dictionary:
 			return { "mode": FOG, "reveal": true }
 		FOG_HIDE:
 			return { "mode": FOG, "reveal": false }
+		DOOR:
+			return { "mode": DOOR }
 		EFFECT:
 			return {
 				"mode": EFFECT,

@@ -22,6 +22,7 @@ signal area_clicked(area: Dictionary)
 signal area_hovered(area: Dictionary)
 signal area_activate_requested(area: Dictionary)
 signal navigation_requested(action: String, data: Dictionary)
+signal door_toggle_requested(door_id: String)
 signal view_changed
 
 ## Insets HUD immersif (gauche, haut, droite, bas) — repli si le HUD n'a pas encore mesuré.
@@ -52,7 +53,7 @@ func _ready() -> void:
 	_bubbles.name = "SpeechBubbles"
 	_bubbles.set_projector(_project_grid)
 	add_child(_bubbles)
-	_simple.cell_clicked.connect(func(x: int, y: int): cell_clicked.emit(x, y))
+	_simple.cell_clicked.connect(_on_simple_cell_clicked)
 	_simple.navigation_requested.connect(func(a: String, d: Dictionary): navigation_requested.emit(a, d))
 	_simple.zoom_changed.connect(func(_z: float): view_changed.emit())
 	if _simple.has_signal("token_selected"):
@@ -147,6 +148,8 @@ func configure(payload: Dictionary) -> void:
 			payload.get("suppressed_props", []),
 			payload.get("effects", []),
 			payload.get("zones", []),
+			payload.get("visible_now", []),
+			payload.get("door_states", {}),
 		)
 		var tool: Dictionary = payload.get("tool", {})
 		_tool_mode = str(tool.get("mode", SessionToolRegistry.SELECT))
@@ -183,6 +186,33 @@ func _apply_simple_interaction() -> void:
 			_simple.set_interaction_mode("paint")
 		_:
 			_simple.set_interaction_mode("click")
+
+## Clic simple : l'outil « Porte » intercepte le clic sur une porte (le moteur
+## reste muet sur l'état de partie : il signale seulement l'id de la porte).
+func _on_simple_cell_clicked(x: int, y: int) -> void:
+	if _tool_mode == SessionToolRegistry.DOOR:
+		var door_id := _door_at_cell(x, y)
+		if not door_id.is_empty():
+			door_toggle_requested.emit(door_id)
+			return
+	cell_clicked.emit(x, y)
+
+## Porte la plus proche d'une case cliquée ("" si aucune).
+func _door_at_cell(x: int, y: int) -> String:
+	var map_def = _simple.get("map_data") if _simple != null else null
+	if not map_def is Dictionary or (map_def as Dictionary).is_empty():
+		return ""
+	var door := MapVision.door_near(map_def, Vector2(float(x) + 0.5, float(y) + 0.5), 1.4)
+	if door.is_empty():
+		door = MapVision.door_near(map_def, Vector2(float(x), float(y)), 1.4)
+	return str(door.get("id", ""))
+
+## Vrai si le moteur simple rend une ligne de vue (payload `visible_now`).
+func is_simple_los_active() -> bool:
+	if _simple == null or MapMode.is_complex(_mode):
+		return false
+	var cells = _simple.get("visible_now")
+	return cells is Array and not (cells as Array).is_empty()
 
 # ---------------------------------------------------------------------------
 # Mesure et brouillard (mode simple)

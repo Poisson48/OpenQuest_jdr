@@ -166,7 +166,8 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 - [x] **Carte 2D simple — zones & effets** : outils éditeur (zone ronde/rect, effet feu/fumée/magie/pluie), rendu pixel animé, pose + déclenchement en session MJ
 - [x] **Carte 2D simple — contenu & échanges** : import/export JSON de carte, import de décors dans la biblio simple, carte monde démo `demo-valbois-monde` (navigation monde ↔ local, brouillard de monde)
 - [x] **Carte 2D simple — finition pixel & édition** : 26 variantes de décors, 11 marqueurs en sprites pixel, brume de brouillard avec lisière, sélection multiple / rectangle / déplacement de groupe / flèches / presse-papiers, gomme zones/effets en session, vue MJ sans brouillard, intérieur démo `demo-auberge-simple`
-- [ ] **Carte 2D simple — reste « tout faire »** : liens génériques/templates/groupes, LOS par token + portes, multijoueur par deltas, finitions éditeur (cartes monde 48×32, undo gomme session)
+- [x] **Carte 2D simple — ligne de vue & blocs réutilisables** : LOS par token (murs + tuiles `wall`), 3 états brume/souvenir/visible, portes pixel ouvrables, groupes d'éléments (Ctrl+G) et templates (enregistrer/reposer une sélection)
+- [ ] **Carte 2D simple — reste « tout faire »** : liens entre éléments, multijoueur par deltas, finitions éditeur (cartes monde 48×32, undo gomme session)
 - [ ] **Carte 2D simple — finition graphique** : rives d'eau organiques, variantes saisonnières/nuit, marqueurs multi-cases à caler, police/cadres pixel, ambiance jour/nuit ([AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) §6.2)
 - [x] Éditeur battlemap 3D (outils, calques, undo, templates)
 - [x] Cartes Valbois illustrées + navigation village → Place du Marché

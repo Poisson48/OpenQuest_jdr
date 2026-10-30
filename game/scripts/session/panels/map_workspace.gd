@@ -43,6 +43,8 @@ func _ready() -> void:
 		stage.prop_moved.connect(_on_prop_moved)
 	stage.fog_revealed.connect(_on_fog_revealed)
 	stage.fog_hidden.connect(_on_fog_hidden)
+	if stage.has_signal("door_toggle_requested"):
+		stage.door_toggle_requested.connect(_on_door_toggle_requested)
 	stage.token_selected.connect(_on_token_selected)
 	stage.effect_trigger_requested.connect(_on_effect_triggered)
 	stage.area_clicked.connect(_on_area_clicked)
@@ -168,6 +170,7 @@ func describe() -> Dictionary:
 		"visible_effects": stage.get_visible_effect_count() if stage else 0,
 		"visible_zones": stage.get_visible_zone_count() if stage else 0,
 		"explored_cells": stage.get_explored_cell_count() if stage else 0,
+		"los_active": stage.is_simple_los_active() if stage else false,
 		"simple_overlay": stage.get_simple_overlay() if stage else {},
 	}
 
@@ -248,6 +251,13 @@ func _configure_stage(state: Dictionary, ctx: Dictionary, map_id: String) -> voi
 		# MJ : toute la carte locale (le brouillard est une vue joueur) ;
 		# joueurs et aperçu « Vue joueur » : cases filtrées par le brouillard.
 		payload["explored"] = GameData.get_session_explored_cells(map_id, _is_gm)
+		# Ligne de vue : la session recalcule les cases éclairées (murs + portes
+		# + murs en tuiles) ; le moteur distingue brume / souvenir / visible.
+		var los_on := GameData.is_los_enabled(map_id)
+		if los_on and not _readonly:
+			GameData.recompute_dynamic_fog(map_id)
+		payload["visible_now"] = [] if _is_gm or not los_on else GameData.get_visible_now_cells(map_id)
+		payload["door_states"] = GameData.get_map_door_states(map_id)
 		payload["revealed_markers"] = GameData.get_revealed_markers(map_id)
 		payload["revealed_links"] = GameData.get_revealed_links(map_id)
 		payload["suppressed_markers"] = GameData.get_suppressed_marker_keys(map_id)
@@ -320,7 +330,12 @@ func _owned_member_id() -> String:
 
 func _on_cell_clicked(x: int, y: int) -> void:
 	var map_id := _current_map_id()
-	if map_id.is_empty() or not SessionToolRegistry.is_place_tool(_tool):
+	if map_id.is_empty():
+		return
+	if str(_tool.get("mode", "")) == SessionToolRegistry.DOOR:
+		notice_requested.emit("Aucune porte ici.")
+		return
+	if not SessionToolRegistry.is_place_tool(_tool):
 		return
 	GameData.apply_map_play_action(map_id, x, y, SessionToolRegistry.to_simple_tool(_tool))
 	refresh()
@@ -378,6 +393,15 @@ func _on_fog_hidden(cells: Array) -> void:
 	if map_id.is_empty():
 		return
 	GameData.submit_map_op(map_id, { "type": GameData.MAP_OP_FOG_HIDE, "cells": cells })
+	refresh()
+
+## Outil « Porte » : bascule l'état, recalcule la ligne de vue, sauvegarde/sync.
+func _on_door_toggle_requested(door_id: String) -> void:
+	var map_id := _current_map_id()
+	if map_id.is_empty() or door_id.is_empty() or not _is_gm:
+		return
+	var now_open := GameData.toggle_map_door(map_id, door_id)
+	notice_requested.emit("Porte %s." % ("ouverte" if now_open else "fermée"))
 	refresh()
 
 func _on_token_selected(token_id: String) -> void:

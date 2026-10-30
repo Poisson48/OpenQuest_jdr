@@ -73,6 +73,19 @@ presse-papiers** (Ctrl+A/C/X/V/D), et une **carte intérieure démo**
 (`demo-auberge-simple`) est reliée au lieu « Auberge du Cerf » du bourg
 (navigation village → auberge → retour, testée).
 
+**Round 5 (même branche)** : **ligne de vue (LOS) par token** en mode simple —
+les murs (`walls` **et** cases de terrain `wall`) bloquent la vue, la session
+affiche trois états (brume inexplorée / voile « souvenir » des cases déjà vues
+mais plus visibles / zone visible nette), les **portes** sont dessinées en
+pixel et **ouvrables** par un outil MJ (recalcul de la LOS) ; côté éditeur,
+**groupes d'éléments** (Ctrl+G / Ctrl+Maj+G, sélection/déplacement de groupe)
+et **templates** (enregistrer une sélection, la reposer, rotation, undo) sont
+branchés. La démo `demo-auberge-simple` sert de terrain LOS/fog/portes.
+
+Vue joueur LOS de l'auberge (visible net / mémoire assombrie / brume au-delà des murs, porte pixel) :
+
+![Vue joueur LOS](../docs/screenshots/carte_2d_los_joueur.png)
+
 Éditeur 2D (outils existants + outil Token — ici un PNJ posé) :
 
 ![Éditeur tokens](../docs/screenshots/carte_2d_final_editeur_tokens.png)
@@ -126,9 +139,10 @@ Barème de réussite (une carte simple est « au niveau » si **tout** est coch�
 | 6 | **Eau / animations** | eau animée 4 frames, écume sur les berges | ✅ 4 frames à 6 im/s, écume sur côtés ouverts, intérieur pur | **P1 fait** |
 | 7 | **Décors & marqueurs** | arbres, buissons, rochers, bâtiments pixel ; marqueurs intégrés au style | ✅ 40 décors + 26 variantes ; **11 types de marqueurs en sprites pixel** (chibi, maison, tour, temple, coffre, panneau, porte, crâne, oriflamme), tri Y + ombre | **P1 fait** |
 | 8 | **Brouillard** | brume de jeu lisible, pas un écran noir | ✅ brume pixel 3 tons, nappes déterministes, lisière halo + dithering, vignettage ; vue MJ sans fog, vue joueur brumée | **P1 fait** |
-| 9 | **Cadrage / lisibilité** | carte entière lisible, zoom crispe (nearest) | ✅ NEAREST, cadrage complet arrondi au multiple de 16 px ; zoom manuel libre (crénelage possible hors cadrage) | **P1 partiel** |
-| 10 | **Tout faire en simplifié** | peindre, décorer, PNJ, lieux, notes, fog, tokens, zones/effets, import/export, navigation, mesure, sélection multiple, undo | ✅ éditeur + session couverts (rounds 2–4) ; restent liens/templates/groupes, LOS, deltas P2P — voir §6.1 | **P1 en cours** |
-| 11 | **Non-régression** | cartes existantes et mode complexe 3D inchangés | ✅ fallback + `pixelArt:false`, tests existants verts (voir §7) | **P0 fait** |
+| 9 | **Ligne de vue / portes** | murs qui bloquent la vue, portes ouvrables, mémoire du brouillard | ✅ LOS par token (`walls` + tuiles `wall`), 3 états brume/souvenir/visible, portes pixel ouvrables en session MJ (recompute + save) | **P1 fait** |
+| 10 | **Cadrage / lisibilité** | carte entière lisible, zoom crispe (nearest) | ✅ NEAREST, cadrage complet arrondi au multiple de 16 px ; zoom manuel libre (crénelage possible hors cadrage) | **P1 partiel** |
+| 11 | **Tout faire en simplifié** | peindre, décorer, PNJ, lieux, notes, fog, tokens, zones/effets, import/export, navigation, mesure, sélection multiple, groupes, templates, undo | ✅ éditeur + session couverts (rounds 2–5) ; restent liens entre éléments, deltas P2P — voir §6.1 | **P1 en cours** |
+| 12 | **Non-régression** | cartes existantes et mode complexe 3D inchangés | ✅ fallback + `pixelArt:false`, tests existants verts (voir §7) | **P0 fait** |
 
 ---
 
@@ -223,6 +237,12 @@ terrain d'essai pour toutes les fonctionnalités du mode simple.
 - `game/scripts/tests/simple_pixel_visual_test.gd` : 69 checks (mapping des 11
   marqueurs pixel + replis, variantes de décors déterministes, brume, fallback
   historique) ;
+- `game/scripts/tests/simple_los_test.gd` : 69 checks (segments/portes, murs en
+  tuiles, `visibleNow`+mémoire, porte fermée/ouverte, toggle + save, filtre
+  joueur LOS, payload session, 3 états de brouillard) ;
+- `game/scripts/tests/simple_editor_groups_templates_test.gd` : ~40 checks
+  (groupes doc/éditeur, undo/redo, reload, outliner, flèches, templates
+  save/list/pose/rotation/round-trip/suppression) ;
 - `scripts/run_tests.ps1` corrigé : plus de `--quit` (il tronquait les tests
   asynchrones), timeout par test, détection des lignes `FAIL/SKIP` ;
 - `semantic_move_test` réparé (charge sa fixture `data/maps/` au lieu de
@@ -279,17 +299,23 @@ Le **round 4** a traité les points suivants :
 | Lieux → cartes enfants sans démo intérieure | ✅ `demo-auberge-simple` (16×12, murs/sol, mobilier, PNJ) reliée au lieu « Auberge du Cerf », navigation village ↔ auberge testée |
 | Répétition des décors / marqueurs peints / brouillard noir | ✅ 26 variantes de décors, 11 types de marqueurs en pixel, brume pixel à lisière douce |
 
+Le **round 5** a traité les points suivants :
+
+| Manque initial | État round 5 |
+|---|---|
+| LOS / vision par token + portes | ✅ LOS par token en mode simple : murs `walls` **et** cases de terrain `wall` bloquent la vue, 3 états (brume / voile souvenir / visible), portes dessinées en pixel et ouvrables par l'outil MJ « Porte » (recompute + save/sync), filtre joueur LOS-aware ; démo auberge |
+| Liens génériques / templates / groupes | ✅ **groupes d'éléments** (Ctrl+G / Ctrl+Maj+G, clic sur un membre = tout le groupe, déplacement/flèches de groupe) et **templates** (enregistrer la sélection, liste biblio, pose au clic, rotation, undo/redo) ; **reste** : liens entre éléments |
+
 Restent à traiter (priorité suivante) :
 
-1. **Liens entre éléments / templates / groupes** (patrouilles, portes liées, blocs réutilisables).
-2. **LOS / vision par token + portes** en mode simple (le fog est aujourd'hui une
-   exploration par cases, pas une ligne de vue).
-3. **Multijoueur** : sync par deltas et resynchronisation partielle encore
+1. **Liens entre éléments** (patrouilles, portes liées, chaînes d'indices) et affichage des arêtes dans l'éditeur/la session.
+2. **Multijoueur** : sync par deltas et resynchronisation partielle encore
    incomplètes ; poses simple (dont zones/effets) rediffusent l'état complet.
-4. **Finitions éditeur** : cartes monde 48×32 par défaut, import d'un id de démo
+3. **Finitions éditeur** : cartes monde 48×32 par défaut, import d'un id de démo
    non persistant au redémarrage, gomme sans undo en session.
-5. **Écarts connus** : marqueurs multi-cases (temple 4×4, tour 2×2) à caler sur
-   des empreintes plus discrètes ; brume non mémoïsée (8 draw/case).
+4. **Écarts connus** : marqueurs multi-cases (temple 4×4, tour 2×2) à caler sur
+   des empreintes plus discrètes ; brume non mémoïsée (8 draw/case) ; portes
+   rendues uniquement en pixel-art ; recompute LOS sans cache.
 
 ### 6.2 Priorité 2 — finition graphique
 
@@ -327,16 +353,17 @@ $env:GODOT_BIN = 'C:\...\Godot_v4.7.2-stable_win64_console.exe'
     --script res://scripts/tests/simple_2d_shot_test.gd -- --prefix=carte_2d_final
 ```
 
-**Résultat de la suite complète (30/10, après round 4)** : **43 tests,
+**Résultat de la suite complète (30/10, après round 5)** : **45 tests,
 7 échecs, tous pré-existants sur `main`** (vérifié sur un worktree `main`
 propre) : `map_camera_test`, `map_props_test`, `valbois_diorama_setup`,
 `valbois_screenshot_test` (chemins `/home`), `webrtc_pooling_e2e_test`,
 `webrtc_stun_test` (WebRTC/hôte), `table_poc_screenshot_test` (hang headless :
 test 3D prévu fenêtré). Les tests carte 2D sont verts : `simple_pixel_render_test`
-(72 checks), `simple_pixel_visual_test` (69), `simple_editor_token_test` (24),
-`simple_fog_test` (103), `simple_zones_effects_test` (146),
-`simple_map_io_test` (~50), `simple_world_navigation_test` (34),
-`simple_area_navigation_test` (24), `simple_editor_selection_test`,
+(72 checks), `simple_pixel_visual_test` (69), `simple_los_test` (69),
+`simple_editor_token_test` (24), `simple_fog_test` (103),
+`simple_zones_effects_test` (146), `simple_map_io_test` (~50),
+`simple_world_navigation_test` (34), `simple_area_navigation_test` (28),
+`simple_editor_selection_test`, `simple_editor_groups_templates_test` (~40),
 `simple_map_editor_test`, `map_mode_test`, `map_editor_test`,
 `map_areas_test`, `semantic_move_test` (réparé), `session_map_input_test`,
 `session_halfscreen_layout_test`, `simple_2d_shot_test` (headless et fenêtré).
@@ -355,6 +382,7 @@ test 3D prévu fenêtré). Les tests carte 2D sont verts : `simple_pixel_render_
 | Décors | `docs/screenshots/carte_2d_props_preview.png` + `_village.png` (40 décors, 26 variantes) |
 | Rendu avant/après | `carte_2d_avant_*.png` / `carte_2d_final_*.png` (dont `_monde`, `_auberge`) |
 | Vue joueur / brume / marqueurs pixel | `carte_2d_vue_joueur.png`, `carte_2d_pixel_brume.png`, `carte_2d_pixel_marqueurs.png` |
+| Ligne de vue + portes (joueur) | `carte_2d_los_joueur.png` |
 | Audit fonctionnel | [CARTE_2D_FONCTIONNEL.md](./CARTE_2D_FONCTIONNEL.md) |
 
 ---

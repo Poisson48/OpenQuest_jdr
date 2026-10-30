@@ -449,3 +449,24 @@ pixel, ambiance jour/nuit.
 `simple_world_navigation_test`, `simple_zones_effects_test`, `scene_load_test` →
 **PASS**. Suite complète : **43 tests / 7 échecs pré-existants sur `main`**
 (hors carte 2D).
+
+---
+
+## 11. Post-scriptum Lead — round 5 : ligne de vue, portes, groupes, templates
+
+| Manque | Traitement round 5 | Preuve |
+|---|---|---|
+| LOS / vision par token + portes (§4 #2) | **Fait** : `losEnabled` par carte → vision par token via `MapVision` (murs `walls` **et** cases de terrain `wall`), payload `visible_now` + mémoire `fogRevealed`, 3 états de rendu (brume / voile souvenir avec lisière dégradée / visible net), filtre joueur LOS-aware ; **portes** en sprite pixel avec outil MJ « Porte » (ouvrir/fermer → recompute + save/sync) ; MJ voit tout, « Vue joueur » = LOS + brouillard ; démo `demo-auberge-simple` (murs, porte, jeton de vision) | `simple_los_test` (69 checks), capture `carte_2d_los_joueur.png` |
+| Groupes d'éléments | **Fait** : Ctrl+G / Ctrl+Maj+G (transaction unique, undo), clic sur un élément groupé = sélection du groupe, Ctrl/Maj+clic additif par groupe, déplacement/flèches/rectangle étendus aux groupes, reload conserve les groupes | `simple_editor_groups_templates_test` |
+| Templates / blocs réutilisables | **Fait** : outil Template dans l'éditeur 2D, bibliothèque (enregistrer la sélection, liste, suppression, rotation), pose au clic avec transaction undo/redo, sélection après pose, remap des ids de groupe, alignement grille | `simple_editor_groups_templates_test` |
+
+**Reste** : liens entre éléments (patrouilles, portes liées), multijoueur par
+deltas, finitions éditeur (cartes monde 48×32, undo gomme session), marqueurs
+multi-cases, rives organiques, police/cadres pixel, ambiance jour/nuit.
+
+**Tests** (headless, sans `--quit`) : `simple_los_test`, `simple_fog_test`
+(103), `simple_editor_groups_templates_test`, `simple_editor_selection_test`,
+`session_map_input_test`, `map_vision_test`, `simple_pixel_render_test`,
+`simple_pixel_visual_test`, `simple_zones_effects_test`, `session_turn_test`,
+`scene_load_test` → **PASS**. Suite complète : **45 tests / 7 échecs
+pré-existants sur `main`** (hors carte 2D).

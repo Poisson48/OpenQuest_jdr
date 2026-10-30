@@ -287,7 +287,8 @@ static func shadow_radius(entry: Dictionary, cell_px: int) -> float:
 # ---------------------------------------------------------------------------
 
 ## `anchor` = bas-centre de l'empreinte au sol, en pixels écran.
-static func draw_prop(canvas: CanvasItem, entry: Dictionary, anchor: Vector2, cell_px: int, variant_index: int = 0) -> bool:
+## `modulate` permet d'atténuer un décor (ex. porte ouverte).
+static func draw_prop(canvas: CanvasItem, entry: Dictionary, anchor: Vector2, cell_px: int, variant_index: int = 0, modulate: Color = Color.WHITE) -> bool:
 	if canvas == null or cell_px <= 0 or not is_available() or entry.is_empty():
 		return false
 	var rect := variant_rect(entry, variant_index)
@@ -297,7 +298,7 @@ static func draw_prop(canvas: CanvasItem, entry: Dictionary, anchor: Vector2, ce
 	var width := float(cell_px) * cells.x
 	var height := width * (rect.size.y / maxf(rect.size.x, 1.0))
 	var dest := Rect2(anchor - Vector2(width * 0.5, height), Vector2(width, height))
-	canvas.draw_texture_rect_region(_texture, dest, rect)
+	canvas.draw_texture_rect_region(_texture, dest, rect, modulate)
 	return true
 
 # ---------------------------------------------------------------------------

@@ -41,7 +41,7 @@ const PAINT_TOOLS := [PAINT, FOG_REVEAL, FOG_HIDE]
 const DEFS := [
 	{
 		"id": SELECT, "icon": "👆", "label": "Sélection", "shortcut": "V", "group": "base",
-		"hint": "Clic : sélectionner (dessus) · glisser la sélection : déplacer même sous d'autres éléments · vide : rectangle · Ctrl/Maj : multi-sélection · Alt : dupliquer.",
+		"hint": "Clic : sélectionner (un élément groupé sélectionne tout le groupe) · glisser la sélection : déplacer · vide : rectangle · Ctrl/Maj : multi-sélection · Ctrl+G / Ctrl+Maj+G : grouper / dégrouper · Alt : dupliquer.",
 	},
 	{
 		"id": PAN, "icon": "✋", "label": "Navigation", "shortcut": "H", "group": "base",
@@ -121,7 +121,7 @@ const DEFS := [
 	},
 	{
 		"id": TEMPLATE, "icon": "🧩", "label": "Template", "shortcut": "K", "group": "tools",
-		"hint": "Clic : poser le template sélectionné. R : le faire pivoter avant de poser.",
+		"hint": "Clic : poser le template sélectionné dans la bibliothèque (bloc réutilisable). Pivotez-le avant de poser si besoin.",
 	},
 	{
 		"id": ERASE, "icon": "🧹", "label": "Gomme", "shortcut": "E", "group": "tools",
@@ -144,7 +144,7 @@ const GROUP_ORDER := ["base", "place", "terrain", "fog", "tools"]
 ## sont rendus en canvas pixel (voir `interactive_map.gd`).
 const SIMPLE_IDS := [
 	SELECT, PAN, TOKEN, MARKER, EFFECT, ZONE, ZONE_RECT, NOTE, AREA, PROP,
-	PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, ERASE,
+	PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, TEMPLATE, ERASE,
 ]
 
 static func get_def(tool_id: String) -> Dictionary:

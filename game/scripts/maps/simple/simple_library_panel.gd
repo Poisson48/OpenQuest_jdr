@@ -1,17 +1,22 @@
 extends VBoxContainer
 
-## Bibliothèque 2D : tuiles, marqueurs, décors sprite.
+## Bibliothèque 2D : tuiles, marqueurs, décors sprite, templates.
 ## Le bouton « Importer un décor… » copie les images choisies dans
 ## `user://map_assets/props/<catégorie>/` via `MapAssetLibrary`, puis rafraîchit
 ## la liste. Même flux que la bibliothèque du mode complexe.
+## La section Templates enregistre/liste/pose des blocs réutilisables.
 
 signal tile_picked(tile_id: String)
 signal marker_picked(marker_id: String)
 signal prop_picked(asset_path: String, size: float)
 signal refresh_assets_pressed
 signal assets_imported(count: int, category_id: String)
+## Templates : l'éditeur (qui possède le document) gère l'enregistrement et la pose.
+signal save_template_pressed
+signal template_picked(template_name: String)
 
 const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
+const TemplatesScript := preload("res://scripts/maps/editor/map_editor_templates.gd")
 const IMAGE_FILTERS := [
 	"*.png ; Images PNG (fond transparent)",
 	"*.webp ; Images WebP",
@@ -26,6 +31,8 @@ var _import_hint: Label
 var _import_size_spin: SpinBox
 var _prop_category: String = "buildings"
 var _import_dialog: FileDialog
+var _template_list: VBoxContainer
+var _template_hint: Label
 
 func _ready() -> void:
 	_tile_host = %TileBox
@@ -34,6 +41,8 @@ func _ready() -> void:
 	_category_row = %PropCategoryRow
 	_import_hint = %LblImportHint
 	_import_size_spin = %PropImportSize
+	_template_list = %TemplateList
+	_template_hint = %LblTemplateHint
 	if _import_size_spin:
 		_import_size_spin.value = AssetLibraryScript.category_default_size(_prop_category)
 	%BtnRefreshProps.pressed.connect(func():
@@ -41,7 +50,10 @@ func _ready() -> void:
 		rebuild_props()
 	)
 	%BtnImportProps.pressed.connect(_open_import_dialog)
+	%BtnSaveTemplate.pressed.connect(func(): save_template_pressed.emit())
+	%BtnRefreshTemplates.pressed.connect(rebuild_templates)
 	_fill_categories()
+	rebuild_templates()
 
 # ===========================================================================
 # Import de décors
@@ -166,6 +178,49 @@ func _fill_categories() -> void:
 			rebuild_props()
 		)
 		_category_row.add_child(btn)
+
+## Templates : liste des blocs réutilisables enregistrés par l'utilisateur.
+func rebuild_templates() -> void:
+	if _template_list == null:
+		return
+	_clear(_template_list)
+	var templates: Array = TemplatesScript.list_templates()
+	if _template_hint:
+		_template_hint.text = "" if templates.is_empty() else \
+			"%d template(s) — cliquez pour armer l'outil, puis cliquez la carte." % templates.size()
+	if templates.is_empty():
+		var empty := Label.new()
+		empty.text = "Aucun template. Sélectionnez des éléments puis « ＋ Enregistrer la sélection… »."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.theme_type_variation = &"CaptionLabel"
+		_template_list.add_child(empty)
+		return
+	for entry_variant in templates:
+		var entry: Dictionary = entry_variant
+		var template_name := str(entry.get("name", ""))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		_template_list.add_child(row)
+
+		var pick := Button.new()
+		pick.text = "🧩 %s (%d)" % [template_name, int(entry.get("elementCount", 0))]
+		pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pick.clip_text = true
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.tooltip_text = "Poser ce template (outil Template armé)"
+		pick.pressed.connect(func(): template_picked.emit(template_name))
+		row.add_child(pick)
+
+		var del := Button.new()
+		del.text = "✕"
+		del.flat = true
+		del.custom_minimum_size = Vector2(24, 24)
+		del.tooltip_text = "Supprimer ce template"
+		del.pressed.connect(func():
+			TemplatesScript.delete_template(template_name)
+			rebuild_templates()
+		)
+		row.add_child(del)
 
 func _clear(host: Node) -> void:
 	if host == null:

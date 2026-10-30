@@ -102,3 +102,44 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 columns = 2
+
+[node name="LblTemplates" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_font_sizes/font_size = 12
+text = "🧩 Templates"
+
+[node name="TemplateActions" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnSaveTemplate" type="Button" parent="TemplateActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Enregistrer la sélection courante comme bloc réutilisable."
+text = "＋ Enregistrer la sélection…"
+
+[node name="BtnRefreshTemplates" type="Button" parent="TemplateActions"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Rafraîchir la liste des templates"
+text = "↺"
+
+[node name="LblTemplateHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 11
+text = ""
+autowrap_mode = 3
+
+[node name="TemplateScroll" type="ScrollContainer" parent="."]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+
+[node name="TemplateList" type="VBoxContainer" parent="TemplateScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2

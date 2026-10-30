@@ -33,7 +33,17 @@ func _run() -> void:
 	_assert("auberge_has_wall", (auberge.get("tiles", []) as Array).has("wall"))
 	_assert("auberge_has_floor", (auberge.get("tiles", []) as Array).has("floor"))
 	_assert("auberge_props", (auberge.get("props", []) as Array).size() >= 15)
-	_assert("auberge_tokens", (auberge.get("playDefaults", {}) as Dictionary).get("tokens", []).size() == 2)
+	_assert("auberge_los", bool(auberge.get("losEnabled", false)))
+	_assert("auberge_fog", bool(auberge.get("fogEnabled", false)))
+	_assert("auberge_walls", (auberge.get("walls", []) as Array).size() >= 6)
+	var auberge_tokens: Array = (auberge.get("playDefaults", {}) as Dictionary).get("tokens", [])
+	_assert("auberge_tokens", auberge_tokens.size() >= 3)
+	var has_vision_token := false
+	for tok_variant in auberge_tokens:
+		var tok: Dictionary = tok_variant
+		if str(tok.get("kind", "")) == "member" and not str(tok.get("memberId", "")).is_empty():
+			has_vision_token = true
+	_assert("auberge_vision_token", has_vision_token)
 
 	var area: Dictionary = md.get_area(village, AREA_AUBERGE)
 	_assert("village_area_auberge", not area.is_empty())

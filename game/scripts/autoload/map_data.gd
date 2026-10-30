@@ -1882,6 +1882,11 @@ func _auberge_simple_demo_map() -> Dictionary:
 		{"id": "rosa", "name": "Marchande Rosa", "role": "Marchande", "x": 11, "y": 7},
 	]:
 		tokens.append(_valbois_npc_token(npc))
+	# Jeton du groupe : fournit la source de vision pour la démo LOS (scénario Valbois).
+	tokens.append({
+		"id": "tok-kael", "x": 8.0, "y": 9.0, "kind": "member", "memberId": "char-kael",
+		"label": "Kael", "scale": 1.0,
+	})
 	return ensure_map_schema({
 		"id": AUBERGE_MAP_ID,
 		"title": "Valbois — Auberge du Cerf (intérieur 2D)",
@@ -1902,7 +1907,17 @@ func _auberge_simple_demo_map() -> Dictionary:
 			{"id": "area-sortie-auberge", "x": 8.0, "y": 10.4, "w": 2.0, "h": 1.8, "shape": "rect", "category": "exit", "label": "Sortie vers le village", "showCallout": true, "targetMapId": "demo-village-simple"},
 			{"id": "area-comptoir", "x": 4.5, "y": 4.0, "w": 4.0, "h": 1.6, "shape": "rect", "category": "poi", "label": "Comptoir", "showCallout": true, "targetMapId": ""},
 		],
-		"fogEnabled": false,
+		"fogEnabled": true,
+		"losEnabled": true,
+		# Murs de ligne de vue (contour de la salle + porte au seuil).
+		"walls": [
+			{"id": "mur-haut", "x": 7.5, "y": 0.5, "w": 16.0, "blocksSight": true, "display": {"rotation": 0.0}},
+			{"id": "mur-bas-g", "x": 3.5, "y": 10.5, "w": 7.0, "blocksSight": true, "display": {"rotation": 0.0}},
+			{"id": "mur-bas-d", "x": 12.5, "y": 10.5, "w": 7.0, "blocksSight": true, "display": {"rotation": 0.0}},
+			{"id": "mur-gauche", "x": 0.5, "y": 5.5, "w": 11.0, "blocksSight": true, "display": {"rotation": 90.0}},
+			{"id": "mur-droit", "x": 15.5, "y": 5.5, "w": 11.0, "blocksSight": true, "display": {"rotation": 90.0}},
+			{"id": "porte-auberge", "x": 8.0, "y": 10.5, "w": 2.0, "blocksSight": true, "isDoor": true, "open": false, "display": {"rotation": 0.0}},
+		],
 		"parentMapId": "demo-village-simple",
 		"playDefaults": {
 			"tokens": tokens,

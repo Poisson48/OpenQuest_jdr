@@ -2757,7 +2757,14 @@ func filter_simple_map_entries_for_player(map_id: String, viewer_is_gm: bool) ->
 			visible[str(key)] = true
 	elif is_simple_fog_active(map_id):
 		fog_on = true
-		for key in get_simple_visible_cells(map_id):
+		# Ligne de vue : un joueur ne voit les PNJ que dans les cases éclairées
+		# à l'instant (pas dans le simple souvenir de brouillard).
+		var seen_cells: Array = []
+		if is_los_enabled(map_id):
+			seen_cells = ensure_dynamic_fog(map_id)
+		else:
+			seen_cells = get_simple_visible_cells(map_id)
+		for key in seen_cells:
 			visible[str(key)] = true
 	filtered["tokens"] = (entry.get("tokens", []) as Array).filter(func(token):
 		if typeof(token) != TYPE_DICTIONARY:
@@ -2817,17 +2824,90 @@ func get_map_with_door_states(map_id: String) -> Dictionary:
 	var states: Dictionary = entry.get("doorStates", {})
 	return MapVision.apply_door_states(map_def, states if states is Dictionary else {})
 
+## États d'ouverture des portes (id → booléen) de la partie.
+func get_map_door_states(map_id: String) -> Dictionary:
+	var entry := get_map_play_entry(map_id)
+	var states = entry.get("doorStates", {})
+	return (states as Dictionary).duplicate() if states is Dictionary else {}
+
+## Une carte complexe garde sa ligne de vue historique (background 3D/illustré).
+func _is_complex_map_def(map_def: Dictionary) -> bool:
+	return str(map_def.get("renderMode", "simple")) == "complex"
+
+## Murs implicites des tuiles de terrain `wall` (cartes simples uniquement).
+## Le mode complexe ne change pas : ses murs sont ceux de `walls`.
+##
+## Les arêtes situées sous l'emprise d'une porte sont retirées : c'est le
+## segment de porte (`walls`, bloquant ou non selon `open`) qui fait foi. Sinon
+## une rangée de tuiles `wall` reboucherait la porte ouverte.
+func get_los_tile_segments(map_id: String) -> Array:
+	var map_def := MapData.get_by_id(map_id)
+	if map_def.is_empty() or _is_complex_map_def(map_def):
+		return []
+	var segments: Array = MapVision.tile_wall_segments(map_def)
+	var doors: Array = MapVision.doors(map_def)
+	if doors.is_empty():
+		return segments
+	var filtered: Array = []
+	for segment_variant in segments:
+		var segment: Dictionary = segment_variant
+		if _segment_under_door(segment, doors):
+			continue
+		filtered.append(segment)
+	return filtered
+
+## Vrai si le milieu d'un segment de tuile tombe sous l'emprise d'une porte.
+func _segment_under_door(segment: Dictionary, doors: Array) -> bool:
+	var mid: Vector2 = ((segment.get("a", Vector2.ZERO) as Vector2) + (segment.get("b", Vector2.ZERO) as Vector2)) * 0.5
+	for door_variant in doors:
+		var door: Dictionary = door_variant
+		var door_segment := MapVision.segment_of(door)
+		if door_segment.is_empty():
+			continue
+		var center: Vector2 = ((door_segment["a"] as Vector2) + (door_segment["b"] as Vector2)) * 0.5
+		var half_length: float = (door_segment["a"] as Vector2).distance_to(door_segment["b"] as Vector2) * 0.5
+		var direction: Vector2 = ((door_segment["b"] as Vector2) - (door_segment["a"] as Vector2)).normalized()
+		var offset := mid - center
+		var along := absf(offset.dot(direction))
+		var perpendicular := absf(offset.dot(Vector2(-direction.y, direction.x)))
+		if perpendicular <= 0.75 and along <= half_length + 0.6:
+			return true
+	return false
+
 func is_los_enabled(map_id: String) -> bool:
 	var map_def := MapData.get_by_id(map_id)
 	if map_def.is_empty():
 		return false
 	return bool(map_def.get("losEnabled", false))
 
+## Carte prête pour le calcul de vision : ouverture des portes appliquée et
+## murs implicites en tuiles exposés pour les tests/outils.
+func build_los_map(map_id: String) -> Dictionary:
+	var map_def := get_map_with_door_states(map_id)
+	if map_def.is_empty():
+		return {}
+	var copy: Dictionary = map_def
+	var tile_segments := get_los_tile_segments(map_id)
+	if not tile_segments.is_empty():
+		copy = map_def.duplicate(true)
+		copy["losTileSegments"] = tile_segments
+	return copy
+
 ## Cases actuellement dans le champ de vision des tokens de la partie.
 func get_visible_now_cells(map_id: String) -> Array:
 	var entry := get_map_play_entry(map_id)
 	var cells = entry.get("visibleNow", [])
 	return cells if cells is Array else []
+
+## Recalcule la vision si elle n'a jamais été calculée (arrivée sur la carte,
+## chargement de partie). Ne fait rien pour une carte sans LOS.
+func ensure_dynamic_fog(map_id: String) -> Array:
+	if not is_los_enabled(map_id):
+		return []
+	var cells := get_visible_now_cells(map_id)
+	if cells.is_empty():
+		return recompute_dynamic_fog(map_id)
+	return cells
 
 ## Recalcule le champ de vision et l'ajoute au brouillard déjà révélé.
 ##
@@ -2840,10 +2920,11 @@ func recompute_dynamic_fog(map_id: String) -> Array:
 	var map_def := get_map_with_door_states(map_id)
 	if map_def.is_empty():
 		return []
+	var extra_segments := get_los_tile_segments(map_id)
 	var entry := get_map_play_entry(map_id)
 	var sources: Array = MapVision.vision_sources_from_tokens(entry.get("tokens", []))
 	sources.append_array(MapVision.vision_sources_from_lights(map_def))
-	var visible: Array = MapVision.visible_cells_multi(map_def, sources)
+	var visible: Array = MapVision.visible_cells_multi(map_def, sources, extra_segments)
 	entry["visibleNow"] = visible
 	var fog: Array = entry["fogRevealed"]
 	for key in visible:
@@ -2889,7 +2970,18 @@ func has_line_of_sight(map_id: String, from: Vector2, to: Vector2) -> bool:
 	var map_def := get_map_with_door_states(map_id)
 	if map_def.is_empty():
 		return true
-	return MapVision.has_line_of_sight(map_def, from, to)
+	return MapVision.has_line_of_sight(map_def, from, to, get_los_tile_segments(map_id))
+
+## Id de la porte la plus proche d'une case cliquée ("" si aucune).
+## Tolère les deux conventions de coordonnées (case = coin ou centre).
+func find_door_near_cell(map_id: String, cx: int, cy: int) -> String:
+	var map_def := get_map_with_door_states(map_id)
+	if map_def.is_empty():
+		return ""
+	var door := MapVision.door_near(map_def, Vector2(float(cx) + 0.5, float(cy) + 0.5), 1.4)
+	if door.is_empty():
+		door = MapVision.door_near(map_def, Vector2(float(cx), float(cy)), 1.4)
+	return str(door.get("id", ""))
 
 func apply_complex_map_click(map_id: String, gx: float, gy: float, tool: Dictionary) -> void:
 	if active_game.is_empty() or active_game.get("status") == "completed":

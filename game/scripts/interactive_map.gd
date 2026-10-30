@@ -59,6 +59,9 @@ const FOG_TONES := [
 ]
 const FOG_EDGE_TONE := Color(0.46, 0.47, 0.56, 0.55)
 const FOG_VIGNETTE := Color(0.02, 0.02, 0.035, 0.55)
+## Voile « souvenir » de la ligne de vue : le déjà-vu non éclairé reste visible
+## mais assombri (3e état entre le rendu normal et la brume des cases inconnues).
+const LOS_MEMORY_VEIL := Color(0.02, 0.03, 0.06, 0.42)
 
 const MIN_CELL := 6
 const MAX_CELL := 64
@@ -87,6 +90,12 @@ var interaction_mode: String = INTERACT_CLICK
 var overlay: Dictionary = {}
 var suppress_navigation: bool = false
 var nav_context: Dictionary = {}
+
+## Ligne de vue (LOS) fournie par la session : cases éclairées à l'instant
+## (`visible_now`) et état d'ouverture des portes (`door_states`). Vide = mode
+## historique/fog simple sans LOS (comportement inchangé).
+var visible_now: Array = []
+var door_states: Dictionary = {}
 
 var session_tool: Dictionary = { "mode": "select" }
 var zoom: float = 1.0
@@ -139,7 +148,7 @@ func _ready() -> void:
 	mouse_exited.connect(_clear_area_hover)
 	set_process(false)
 
-func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: Array, p_quest_format: String, p_readonly: bool = false, p_nav: Dictionary = {}, p_revealed_markers: Array = [], p_revealed_links: Array = [], p_suppressed_markers: Array = [], p_suppressed_areas: Array = [], p_suppressed_links: Array = [], p_suppressed_props: Array = [], p_effects: Array = [], p_zones: Array = []) -> void:
+func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: Array, p_quest_format: String, p_readonly: bool = false, p_nav: Dictionary = {}, p_revealed_markers: Array = [], p_revealed_links: Array = [], p_suppressed_markers: Array = [], p_suppressed_areas: Array = [], p_suppressed_links: Array = [], p_suppressed_props: Array = [], p_effects: Array = [], p_zones: Array = [], p_visible_now: Array = [], p_door_states: Dictionary = {}) -> void:
 	var new_map_id: String = p_map.get("id", "")
 	var same_map := not new_map_id.is_empty() and new_map_id == _loaded_map_id
 
@@ -158,6 +167,8 @@ func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: A
 	suppressed_areas = p_suppressed_areas
 	suppressed_links = p_suppressed_links
 	suppressed_props = p_suppressed_props
+	visible_now = p_visible_now
+	door_states = p_door_states
 	_loaded_map_id = new_map_id
 	if not same_map:
 		_hovered_area_id = ""
@@ -244,7 +255,23 @@ func set_selected_token(token_id: String) -> void:
 	queue_redraw()
 
 func _is_place_tool() -> bool:
-	return str(session_tool.get("mode", "select")) in ["member", "marker", "erase", "effect", "zone", "fog"]
+	return str(session_tool.get("mode", "select")) in ["member", "marker", "erase", "effect", "zone", "fog", "door"]
+
+## Ligne de vue active : la session a fourni les cases éclairées à l'instant.
+func is_los_active() -> bool:
+	return not visible_now.is_empty()
+
+func _visible_now_set() -> Dictionary:
+	var seen := {}
+	for key in visible_now:
+		seen[str(key)] = true
+	return seen
+
+func _door_is_open(wall: Dictionary) -> bool:
+	var door_id := str(wall.get("id", ""))
+	if not door_id.is_empty() and door_states.has(door_id):
+		return bool(door_states[door_id])
+	return bool(wall.get("open", false))
 
 func set_interaction_mode(mode: String) -> void:
 	interaction_mode = mode
@@ -375,6 +402,10 @@ func _draw() -> void:
 
 	# Effets MJ : au-dessus du sol et des acteurs (pulsation / flash).
 	_draw_effects(explored_set)
+	# Ligne de vue : voile « souvenir » sur le déjà-vu qui n'est plus éclairé
+	# (3e état entre le rendu normal et la brume des cases jamais vues).
+	if is_los_active():
+		_draw_los_memory(w, h, cs, explored_set)
 	_draw_notes()
 	_draw_overlay()
 
@@ -757,6 +788,88 @@ func _draw_pixel_vignette(w: int, h: int, cs: int) -> void:
 		draw_rect(Rect2(map_rect.position, Vector2(d, map_rect.size.y)), col)
 		draw_rect(Rect2(Vector2(map_rect.end.x - d, map_rect.position.y), Vector2(d, map_rect.size.y)), col)
 
+# ---------------------------------------------------------------------------
+# Ligne de vue (LOS) : voile « souvenir » + portes ouvrables
+# ---------------------------------------------------------------------------
+
+## Voile sombre sur le déjà-vu qui n'est plus éclairé. Dessiné au-dessus des
+## acteurs (la mémoire assombrit aussi PNJ/décors) ; motif déterministe, aucune
+## animation. Les cases jamais vues restent couvertes par la brume.
+func _draw_los_memory(w: int, h: int, cs: int, explored_set: Dictionary) -> void:
+	var visible := _visible_now_set()
+	for y in range(h):
+		for x in range(w):
+			var key := _cell_key(x, y)
+			if visible.has(key):
+				continue
+			if fog_enabled and not explored_set.has(key):
+				continue
+			var rect := Rect2(pan_offset + Vector2(x * cs, y * cs), Vector2(cs, cs))
+			draw_rect(rect, LOS_MEMORY_VEIL)
+			_draw_los_memory_edges(rect, x, y, visible)
+
+## Lisière adoucie du voile : 2 bandes dégradées sur la case encore visible.
+func _draw_los_memory_edges(rect: Rect2, x: int, y: int, visible: Dictionary) -> void:
+	var cell := float(get_cell_size())
+	var depth := maxf(2.0, floor(cell * 0.16))
+	var sides := [
+		[Vector2i(1, 0), Rect2(rect.end.x, rect.position.y, depth, rect.size.y)],
+		[Vector2i(-1, 0), Rect2(rect.position.x - depth, rect.position.y, depth, rect.size.y)],
+		[Vector2i(0, 1), Rect2(rect.position.x, rect.end.y, rect.size.x, depth)],
+		[Vector2i(0, -1), Rect2(rect.position.x, rect.position.y - depth, rect.size.x, depth)],
+	]
+	for side in sides:
+		var dir: Vector2i = side[0]
+		if not visible.has(_cell_key(x + dir.x, y + dir.y)):
+			continue
+		var strip: Rect2 = side[1]
+		for i in range(2):
+			var inset := float(i) * depth * 0.5
+			var a := LOS_MEMORY_VEIL.a * (0.55 - 0.22 * float(i))
+			draw_rect(
+				Rect2(strip.position + Vector2(inset, inset), strip.size - Vector2(inset, inset) * 2.0),
+				Color(LOS_MEMORY_VEIL.r, LOS_MEMORY_VEIL.g, LOS_MEMORY_VEIL.b, a)
+			)
+
+## Portes de `walls` (isDoor) : acteurs triés Y, dessinées en sprite pixel.
+func _collect_door_actors(actors: Array, w: int, h: int, cs: int, explored_set: Dictionary) -> void:
+	if not _pixel_active:
+		return
+	var walls = map_data.get("walls", [])
+	if not walls is Array:
+		return
+	for wall_variant in walls:
+		if not wall_variant is Dictionary:
+			continue
+		var wall: Dictionary = wall_variant
+		if not bool(wall.get("isDoor", false)) or bool(wall.get("hidden", false)):
+			continue
+		var wx := int(floor(float(wall.get("x", 0.0))))
+		var wy := int(floor(float(wall.get("y", 0.0))))
+		if wx < 0 or wy < 0 or wx >= w or wy >= h:
+			continue
+		if fog_enabled and not explored_set.has(_cell_key(wx, wy)):
+			continue
+		var baseline := pan_offset.y + (float(wall.get("y", 0.0)) + 0.5) * float(cs)
+		actors.append({ "baseline": baseline, "type": "door", "data": wall })
+
+## Fermée = sprite plein ; ouverte = sprite atténué et légèrement coulissé.
+func _draw_door(wall: Dictionary) -> void:
+	var entry := SimplePropsScript.find_entry_by_id("porte_bois")
+	if entry.is_empty():
+		return
+	var cell := get_cell_size()
+	var cs := float(cell)
+	var is_open := _door_is_open(wall)
+	var anchor := pan_offset + Vector2(float(wall.get("x", 0.0)) * cs, (float(wall.get("y", 0.0)) + 0.5) * cs)
+	var display: Dictionary = wall.get("display", {}) if wall.get("display") is Dictionary else {}
+	var angle := deg_to_rad(float(display.get("rotation", 0.0)))
+	var slide := Vector2(cos(angle), sin(angle)) * cs * (0.30 if is_open else 0.0)
+	if not is_open:
+		_draw_ground_shadow(anchor, float(cell) * 0.24)
+	var modulate := Color(1, 1, 1, 0.45) if is_open else Color.WHITE
+	SimplePropsScript.draw_prop(self, entry, anchor + slide, cell, 0, modulate)
+
 
 func _is_flat_prop(prop: Dictionary) -> bool:
 	if prop.has("standing") and not bool(prop.get("standing")):
@@ -849,8 +962,33 @@ func _draw_ground_shadow(center: Vector2, radius: float) -> void:
 		draw_circle(Vector2.ZERO, maxf(r, 0.5), Color(0.05, 0.04, 0.07, 0.15))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+## Un décor `porte_bois` posé à l'emplacement d'une porte `walls` ferait double
+## emploi avec le sprite de porte du moteur : on le saute.
+func _prop_is_door_duplicate(prop: Dictionary) -> bool:
+	if not _pixel_active:
+		return false
+	var entry := _prop_pixel_entry(prop)
+	if entry.is_empty() or str(entry.get("id", "")) != "porte_bois":
+		return false
+	var walls = map_data.get("walls", [])
+	if not walls is Array:
+		return false
+	var pos := _prop_grid_pos(prop)
+	for wall_variant in walls:
+		if not wall_variant is Dictionary:
+			continue
+		var wall: Dictionary = wall_variant
+		if not bool(wall.get("isDoor", false)):
+			continue
+		var door_pos := Vector2(float(wall.get("x", 0.0)), float(wall.get("y", 0.0)))
+		if pos.distance_to(door_pos) <= 1.4:
+			return true
+	return false
+
 func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, cluster_info: Dictionary) -> void:
 	var actors: Array = []
+	var los_on := is_los_active()
+	var visible_set := _visible_now_set() if los_on else {}
 	for prop_variant in map_data.get("props", []):
 		if not prop_variant is Dictionary:
 			continue
@@ -861,6 +999,8 @@ func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, clust
 			continue
 		if _is_flat_prop(prop):
 			continue
+		if _prop_is_door_duplicate(prop):
+			continue
 		if fog_enabled and not _prop_visible_under_fog(prop, explored_set):
 			continue
 		var prop_rect := _prop_rect(prop)
@@ -869,12 +1009,16 @@ func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, clust
 		if not pixel_entry.is_empty():
 			baseline = _prop_pixel_anchor(prop, pixel_entry).y
 		actors.append({ "baseline": baseline, "type": "prop", "data": prop })
+	# Portes : acteurs debout triés Y comme les tokens.
+	_collect_door_actors(actors, w, h, cs, explored_set)
 
 	for y in range(h):
 		for x in range(w):
 			if fog_enabled and not explored_set.has(_cell_key(x, y)):
 				continue
 			var rect := Rect2(pan_offset + Vector2(x * cs, y * cs), Vector2(cs, cs))
+			# LOS : une case « souvenir » ne montre ni repères ni PNJ non-membres.
+			var memory_cell := los_on and not visible_set.has(_cell_key(x, y))
 			var static_mk: Dictionary = _static_marker_at(x, y)
 			var link: Dictionary = MapData.get_location_link_at(map_data, x, y) if nav_context.is_empty() and MapData.is_world_map(map_data) else {}
 			var token: Dictionary = _token_at(x, y)
@@ -886,6 +1030,10 @@ func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, clust
 			var info: Dictionary = cluster_info.get(_marker_key(x, y), {})
 			if not info.is_empty() and info.get("cluster_rect", null) is Rect2:
 				baseline = (info["cluster_rect"] as Rect2).end.y
+			if memory_cell:
+				if not token.is_empty() and str(token.get("kind", "")) == "member":
+					actors.append({ "baseline": rect.end.y, "type": "token", "rect": rect, "token": token })
+				continue
 			if show_link and token.is_empty() and not _is_suppressed_link(x, y):
 				actors.append({ "baseline": baseline, "type": "link", "rect": rect })
 			elif show_marker and static_mk and token.is_empty() and not _is_suppressed_marker(x, y):
@@ -901,6 +1049,8 @@ func _draw_pixel_actors(w: int, h: int, cs: int, explored_set: Dictionary, clust
 		match str(actor.get("type", "")):
 			"prop":
 				_draw_prop(actor.get("data", {}), true)
+			"door":
+				_draw_door(actor.get("data", {}))
 			"link":
 				_draw_marker_sprite(actor.get("rect", Rect2()), "exit", "", "")
 			"marker":
@@ -1428,7 +1578,22 @@ func _draw_marker_pixel_visual(anchor: Vector2, marker_type: String, entry: Dict
 	)
 	return SimplePropsScript.draw_prop(self, entry, anchor, cell, variant)
 
+## Porte `walls` la plus proche du centre d'un rect écran (grille), ou {}.
+func _door_near_rect(rect: Rect2) -> Dictionary:
+	var walls = map_data.get("walls", [])
+	if not walls is Array:
+		return {}
+	var cs := float(get_cell_size())
+	if cs <= 0.0:
+		return {}
+	var grid_pos := (rect.get_center() - pan_offset) / cs
+	return MapVision.door_near(map_data, grid_pos, 1.5)
+
 func _draw_marker_sprite(rect: Rect2, marker_type: String, role: String, label: String) -> void:
+	# Une sortie déjà matérialisée par une porte `walls` ne double pas le sprite
+	# (uniquement en rendu pixel : en historique la porte n'est pas dessinée).
+	if _pixel_active and marker_type.strip_edges().to_lower() in ["exit", "link"] and not _door_near_rect(rect).is_empty():
+		return
 	var feet := Vector2(rect.get_center().x, rect.end.y)
 	if _pixel_active:
 		# PNJ : feuille chibi (rôle + label), sinon chibi générique.
@@ -1498,8 +1663,10 @@ func _draw_token(rect: Rect2, token: Dictionary, cs: int) -> void:
 		if SimpleCharactersScript.has_sprite(role, label):
 			if SimpleCharactersScript.draw_character(self, feet, cs, role, label, _pixel_now()):
 				return
-		elif kind == "npc" or marker_type == "npc":
-			# PNJ sans correspondance : sprite générique pixel (pas la découpe peinte).
+		elif kind == "member" or kind == "npc" or marker_type == "npc":
+			# Sans correspondance rôle/label : chibi générique pixel plutôt que la
+			# découpe peinte (illisible à 1 case). Le portrait reste le fallback
+			# quand la feuille pixel n'est pas disponible.
 			if SimpleCharactersScript.draw_default_character(self, feet, cs, _pixel_now()):
 				return
 	if image.is_empty() and kind == "member":

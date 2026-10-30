@@ -49,7 +49,7 @@ func rebuild(context: Dictionary) -> void:
 			_add_gm_tools(context, tool)
 		elif not MapMode.is_complex(mode):
 			_add_separator()
-			_add_simple_gm_tools(tool)
+			_add_simple_gm_tools(context, tool)
 			_add_separator()
 			_add_simple_fog_tools(tool)
 		_add_separator()
@@ -133,11 +133,23 @@ func _add_gm_tools(context: Dictionary, current: Dictionary) -> void:
 	snap.toggled.connect(func(on: bool): snap_toggled.emit(on))
 	_row.add_child(snap)
 
-## Outils MJ du mode simple (plan 2D) : effets + zones + déclenchement.
-func _add_simple_gm_tools(current: Dictionary) -> void:
+## Outils MJ du mode simple (plan 2D) : effets + zones + portes + déclenchement.
+func _add_simple_gm_tools(context: Dictionary, current: Dictionary) -> void:
 	_add_effect_tools(current)
 	_add_trigger_button()
 	_add_tool(SessionToolRegistry.ZONE, SessionToolRegistry.make(SessionToolRegistry.ZONE), current)
+	var display_map: Dictionary = context.get("display_map", {})
+	if _map_has_doors(display_map):
+		_add_tool(SessionToolRegistry.DOOR, SessionToolRegistry.make(SessionToolRegistry.DOOR), current)
+
+func _map_has_doors(display_map: Dictionary) -> bool:
+	var walls = display_map.get("walls", [])
+	if not walls is Array:
+		return false
+	for wall_variant in walls:
+		if wall_variant is Dictionary and bool((wall_variant as Dictionary).get("isDoor", false)):
+			return true
+	return false
 
 func _add_effect_tools(current: Dictionary) -> void:
 	for preset_id in SessionToolRegistry.EFFECT_PRESETS:

@@ -12,6 +12,7 @@ const DocumentScript := preload("res://scripts/maps/editor/map_edit_document.gd"
 const ToolsScript := preload("res://scripts/maps/editor/map_editor_tools.gd")
 const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
 const EffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
+const TemplatesScript := preload("res://scripts/maps/editor/map_editor_templates.gd")
 
 var doc = DocumentScript.new()
 var _editable: bool = true
@@ -45,6 +46,11 @@ var _note_text: String = "Note MJ"
 var _moving: bool = false
 var _move_origin: Vector2 = Vector2.ZERO
 var _move_start: Vector2 = Vector2.ZERO
+# --- Templates (blocs réutilisables) ---------------------------------------
+var _selected_template: String = ""
+var _template_rotation: int = 0
+var _template_dialog: AcceptDialog
+var _template_name_input: LineEdit
 ## Sélection multiple : déplacement de groupe, rectangle de sélection, presse-papiers.
 var _drag_elements: Array = []
 var _drag_starts: Dictionary = {}
@@ -182,7 +188,7 @@ func _bind_ui() -> void:
 	_inspector.child_map_requested.connect(_create_child_map)
 	_inspector.open_map_requested.connect(func(map_id): open_map_requested.emit(map_id))
 	_outliner.focus_requested.connect(func(id):
-		doc.select_only(id)
+		_select_group_or_element(id)
 		_focus_selection()
 	)
 
@@ -213,6 +219,13 @@ func _bind_ui() -> void:
 		_set_status("Décor armé — cliquez la grille.")
 	)
 	_library.refresh_assets_pressed.connect(func(): _library.rebuild_props())
+	_library.save_template_pressed.connect(_prompt_save_template)
+	_library.template_picked.connect(func(template_name):
+		_selected_template = template_name
+		_template_rotation = 0
+		_set_tool(ToolsScript.TEMPLATE)
+		_set_status("Template « %s » armé — cliquez la grille." % template_name)
+	)
 
 	_history.undo_pressed.connect(func(): doc.undo())
 	_history.redo_pressed.connect(func(): doc.redo())
@@ -280,7 +293,7 @@ func _rebuild_tool_options() -> void:
 			var select_hint := Label.new()
 			select_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			select_hint.theme_type_variation = &"CaptionLabel"
-			select_hint.text = ("Clic : sélectionner · Ctrl/Maj+clic : ajouter/retirer · glisser dans le vide : rectangle de sélection · glisser un élément : déplacer toute la sélection · flèches : décaler (Maj = 1 case) · Ctrl+A/C/X/V/D.")
+			select_hint.text = ("Clic : sélectionner un élément (un élément groupé sélectionne tout le groupe) · Ctrl/Maj+clic : ajouter/retirer · glisser dans le vide : rectangle de sélection · glisser un élément : déplacer toute la sélection · Ctrl+G / Ctrl+Maj+G : grouper / dégrouper · flèches : décaler (Maj = 1 case) · Ctrl+A/C/X/V/D.")
 			_tool_options.add_child(select_hint)
 		ToolsScript.PAINT, ToolsScript.BUCKET:
 			_add_option_label("Tuile")
@@ -334,6 +347,8 @@ func _rebuild_tool_options() -> void:
 			_build_link_options()
 		ToolsScript.FOG_REVEAL, ToolsScript.FOG_HIDE:
 			_add_brush_spin()
+		ToolsScript.TEMPLATE:
+			_build_template_options()
 		_:
 			if not MapData.is_world_map(doc.map_data) and _editable:
 				_build_integration_options()
@@ -550,6 +565,42 @@ func _add_brush_spin() -> void:
 	spin.value_changed.connect(func(v): _brush_size = int(v))
 	_tool_options.add_child(spin)
 
+func _build_template_options() -> void:
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.theme_type_variation = &"CaptionLabel"
+	hint.text = "Choisissez un template dans l'onglet Biblio, puis cliquez la grille. Le bouton ⟳ pivote le bloc de 90°."
+	_tool_options.add_child(hint)
+
+	var name_lbl := Label.new()
+	name_lbl.theme_type_variation = &"HeadingLabel"
+	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.text = "Template : %s" % (_selected_template if not _selected_template.is_empty() else "— aucun —")
+	_tool_options.add_child(name_lbl)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	_tool_options.add_child(row)
+	var rotate_btn := Button.new()
+	rotate_btn.text = "⟳ Pivoter 90°"
+	rotate_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rotate_btn.pressed.connect(func():
+		_template_rotation = posmod(_template_rotation + 1, 4)
+		_rebuild_tool_options()
+		_set_status("Rotation du template : %d°" % (_template_rotation * 90))
+	)
+	row.add_child(rotate_btn)
+	var biblio_btn := Button.new()
+	biblio_btn.text = "🧩 Biblio"
+	biblio_btn.tooltip_text = "Ouvrir l'onglet Biblio"
+	biblio_btn.pressed.connect(func():
+		if _right_tabs:
+			_right_tabs.current_tab = 3
+	)
+	row.add_child(biblio_btn)
+
+
 func _build_link_options() -> void:
 	var hint := Label.new()
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -641,6 +692,7 @@ func _rebuild_library() -> void:
 	_library.rebuild_tiles(doc.map_data, _paint_tile)
 	_library.rebuild_markers(doc.map_data, _marker_type)
 	_library.rebuild_props()
+	_library.rebuild_templates()
 
 # ===========================================================================
 # Outils
@@ -812,6 +864,177 @@ func _focus_selection() -> void:
 	_imap.queue_redraw()
 
 # ===========================================================================
+# Templates (blocs réutilisables) & groupes
+# ===========================================================================
+
+## Boîte de dialogue « nom du template » (créée à la demande).
+func _prompt_save_template() -> void:
+	if doc.selection().is_empty():
+		_set_status("Sélectionnez d'abord des éléments à enregistrer en template.")
+		return
+	var dialog := _ensure_template_dialog()
+	_template_name_input.text = ""
+	dialog.popup_centered(Vector2i(440, 170))
+
+func _ensure_template_dialog() -> AcceptDialog:
+	if _template_dialog != null:
+		return _template_dialog
+	_template_dialog = AcceptDialog.new()
+	_template_dialog.title = "Enregistrer un template"
+	_template_dialog.ok_button_text = "Enregistrer"
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var lbl := Label.new()
+	lbl.text = "Nom du bloc réutilisable :"
+	box.add_child(lbl)
+	_template_name_input = LineEdit.new()
+	_template_name_input.placeholder_text = "Ex. : trio de sapins, camp de bandits…"
+	_template_name_input.custom_minimum_size = Vector2(320, 0)
+	box.add_child(_template_name_input)
+	_template_dialog.add_child(box)
+	_template_dialog.confirmed.connect(_on_template_name_confirmed)
+	add_child(_template_dialog)
+	return _template_dialog
+
+func _on_template_name_confirmed() -> void:
+	if _template_name_input == null:
+		return
+	save_selection_as_template(_template_name_input.text)
+
+## Enregistre la sélection courante comme template réutilisable.
+## Renvoie true si le fichier template a été écrit.
+func save_selection_as_template(template_name: String) -> bool:
+	var name := template_name.strip_edges()
+	if name.is_empty():
+		_set_status("Nom de template vide.")
+		return false
+	if doc.selection().is_empty():
+		_set_status("Sélectionnez d'abord des éléments à enregistrer.")
+		return false
+	var elements: Array = []
+	for id_variant in doc.selection():
+		var elem: Dictionary = doc.get_element(str(id_variant))
+		if not elem.is_empty():
+			elements.append(elem)
+	if not TemplatesScript.save_template(name, elements):
+		_set_status("Échec de l'enregistrement du template.")
+		return false
+	if _library:
+		_library.rebuild_templates()
+	_set_status("Template « %s » enregistré (%d éléments)." % [name, elements.size()])
+	return true
+
+## Pose le template armé au clic (bounding box alignée sur la case cliquée).
+func _place_template(x: int, y: int) -> void:
+	if _selected_template.is_empty():
+		_set_status("Choisissez un template dans l'onglet Biblio.")
+		if _right_tabs:
+			_right_tabs.current_tab = 3
+		return
+	var elements: Array = TemplatesScript.elements_for_placement(
+		_selected_template, float(x), float(y), _template_rotation)
+	if elements.is_empty():
+		_set_status("Template introuvable ou vide : « %s »." % _selected_template)
+		return
+	_remap_template_groups(elements)
+	_align_template_cell_elements(elements)
+	doc.begin_transaction()
+	var new_ids: Array = []
+	for elem_variant in elements:
+		var elem: Dictionary = elem_variant
+		new_ids.append(doc.add_element(elem, str(elem.get("kind", DocumentScript.KIND_TOKEN)), "Template"))
+	doc.commit_transaction()
+	doc.set_selection(new_ids)
+	_sync_view()
+	_refresh_panels()
+	_set_status("Template « %s » posé (%d éléments)." % [_selected_template, new_ids.size()])
+
+## Chaque pose de template crée ses propres identifiants de groupe (sinon les
+## blocs posés appartiendraient tous au même groupe).
+func _remap_template_groups(elements: Array) -> void:
+	var group_remap: Dictionary = {}
+	for elem_variant in elements:
+		var elem: Dictionary = elem_variant
+		var group := str(elem.get("group", ""))
+		if group.is_empty():
+			continue
+		if not group_remap.has(group):
+			group_remap[group] = MapData.generate_id("grp")
+		elem["group"] = group_remap[group]
+
+## Les éléments posés à la case utilisent x/y = coin de case : le template
+## travaille sur les centres de la bounding box, on réaligne donc sur la grille.
+func _align_template_cell_elements(elements: Array) -> void:
+	for elem_variant in elements:
+		var elem: Dictionary = elem_variant
+		var kind := str(elem.get("kind", ""))
+		if kind in [DocumentScript.KIND_TOKEN, DocumentScript.KIND_MARKER,
+				DocumentScript.KIND_NOTE, DocumentScript.KIND_LINK,
+				DocumentScript.KIND_ZONE, DocumentScript.KIND_EFFECT]:
+			elem["x"] = float(int(floor(float(elem.get("x", 0.0)))))
+			elem["y"] = float(int(floor(float(elem.get("y", 0.0)))))
+
+## Identifiants des membres sélectionnables du groupe d'un élément.
+func _group_member_ids(element_id: String) -> Array:
+	var elem: Dictionary = doc.get_element(element_id)
+	if elem.is_empty():
+		return []
+	var group := str(elem.get("group", ""))
+	if group.is_empty():
+		return []
+	var ids: Array = []
+	for other_variant in doc.elements():
+		var other: Dictionary = other_variant
+		if str(other.get("group", "")) == group and doc.is_element_selectable(other):
+			ids.append(str(other.get("id", "")))
+	return ids
+
+## Clic simple : un élément groupé sélectionne tout son groupe.
+func _select_group_or_element(element_id: String) -> void:
+	var ids := _group_member_ids(element_id)
+	if ids.size() > 1:
+		doc.set_selection(ids)
+	else:
+		doc.select_only(element_id)
+
+## Ctrl/Maj+clic : ajoute ou retire le groupe entier quand l'élément en a un.
+func _toggle_group_or_element(element_id: String) -> void:
+	var ids := _group_member_ids(element_id)
+	if ids.is_empty():
+		ids = [element_id]
+	var all_selected := true
+	for id_variant in ids:
+		if not doc.is_selected(str(id_variant)):
+			all_selected = false
+			break
+	var current: Array = doc.selection()
+	if all_selected:
+		current = current.filter(func(id): return not ids.has(str(id)))
+	else:
+		for id_variant in ids:
+			if not current.has(str(id_variant)):
+				current.append(str(id_variant))
+	doc.set_selection(current)
+
+## Raccourci « fichier » commun aux groupes (Ctrl+G / Ctrl+Maj+G).
+func _toggle_group_from_selection(ungroup: bool) -> void:
+	if ungroup:
+		if doc.selection().is_empty():
+			_set_status("Aucun élément sélectionné à dégrouper.")
+		else:
+			doc.ungroup_selection()
+			_set_status("Sélection dégroupée.")
+	else:
+		var count := doc.selection_size()
+		if count < 2:
+			_set_status("Sélectionnez au moins deux éléments pour créer un groupe.")
+		else:
+			doc.group_selection()
+			_set_status("%d élément(s) groupés." % count)
+	_sync_view()
+	_refresh_panels()
+
+# ===========================================================================
 # Souris
 # ===========================================================================
 
@@ -890,12 +1113,14 @@ func _on_cell_clicked(x: int, y: int) -> void:
 			_sync_view()
 		ToolsScript.ERASE:
 			_erase_at(x, y, true)
+		ToolsScript.TEMPLATE:
+			_place_template(x, y)
 		ToolsScript.SELECT:
 			var id: String = _pick_element_at(x, y)
 			if id.is_empty():
 				doc.clear_selection()
 			else:
-				doc.select_only(id)
+				_select_group_or_element(id)
 
 func _on_drag_started(x: int, y: int) -> void:
 	if not _editable:
@@ -913,13 +1138,14 @@ func _on_drag_started(x: int, y: int) -> void:
 			if not additive:
 				doc.clear_selection()
 		elif additive:
-			# Ctrl/Maj + clic : ajoute/retire l'élément de la sélection.
-			doc.toggle_selection(id)
+			# Ctrl/Maj + clic : ajoute/retire l'élément (ou son groupe).
+			_toggle_group_or_element(id)
 			_moving = false
 			_marquee_active = false
 		else:
-			if not doc.selection().has(id):
-				doc.select_only(id)
+			var group_ids := _group_member_ids(id)
+			if not doc.selection().has(id) or (group_ids.size() > 1 and doc.selection_size() <= 1):
+				_select_group_or_element(id)
 			_begin_move(Vector2i(x, y))
 			_marquee_active = false
 	_refresh_overlay()
@@ -968,6 +1194,8 @@ func _on_drag_ended(x: int, y: int) -> void:
 		else:
 			doc.clear_selection()
 			doc.add_to_selection(ids)
+		# Un rectangle qui touche un membre de groupe prend tout le groupe.
+		doc.expand_selection_to_groups()
 		_marquee_active = false
 		_set_status("%d élément(s) sélectionné(s)." % doc.selection_size())
 	elif _tool == ToolsScript.AREA:
@@ -1003,10 +1231,12 @@ func _elements_in_rect(from: Vector2i, to: Vector2i) -> Array:
 			ids.append(id)
 	return ids
 
-## Flèches : décale la sélection. Pas fin par défaut, 1 case avec Maj.
+## Flèches : décale la sélection (un membre de groupe déplace tout le groupe).
+## Pas fin par défaut, 1 case avec Maj.
 func nudge_selection(dx: float, dy: float) -> void:
 	if doc.selection().is_empty():
 		return
+	doc.expand_selection_to_groups()
 	doc.move_elements_by(doc.selection(), dx, dy, "Décalage")
 	_sync_view()
 	_refresh_panels()
@@ -1384,6 +1614,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			doc.duplicate_selection()
 			_sync_view()
 			_refresh_panels()
+			accept_event()
+		elif key.ctrl_pressed and key.keycode == KEY_G:
+			_toggle_group_from_selection(key.shift_pressed)
 			accept_event()
 		elif key.keycode in [KEY_DELETE, KEY_BACKSPACE] and not doc.selection().is_empty():
 			doc.remove_elements(doc.selection())
