@@ -68,6 +68,20 @@ visible = false
 layout_mode = 2
 text = "💾 Enregistrer"
 
+[node name="BtnImportJson" type="Button" parent="VBox/TopBar"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+tooltip_text = "Importer une carte depuis un fichier JSON (remplace la carte si même id)."
+text = "⬇ Importer JSON…"
+
+[node name="BtnExportJson" type="Button" parent="VBox/TopBar"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+tooltip_text = "Exporter la carte courante dans un fichier JSON lisible."
+text = "⬆ Exporter JSON…"
+
 [node name="BtnEdit" type="Button" parent="VBox/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -99,6 +113,14 @@ unique_name_in_owner = true
 
 [node name="LblModeHint" parent="VBox/EditorPanel/ModeRow" index="3"]
 unique_name_in_owner = true
+
+[node name="LblIoStatus" type="Label" parent="VBox/EditorPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 12
+text = ""
+autowrap_mode = 3
 
 [node name="LblHint" type="Label" parent="VBox/EditorPanel"]
 unique_name_in_owner = true

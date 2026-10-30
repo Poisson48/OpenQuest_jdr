@@ -397,3 +397,32 @@ multijoueur par deltas, finition artistique.
 `map_vision_test`, `map_areas_test`, `session_turn_test`, `semantic_move_test`,
 `scene_load_test` → **PASS** ; suite complète 37 tests / 7 échecs pré-existants
 sur `main` (hors carte 2D).
+
+---
+
+## 9. Post-scriptum Lead — round 3 : zones/effets, import/export, carte monde
+
+| Manque | Traitement round 3 | Preuve |
+|---|---|---|
+| Zones / effets / déclenchement (top 10 §4 #2) | **Fait** : outils Zone ronde / Zone rect / Effet dans l'éditeur 2D (label, couleur, rayon, presets feu/fumée/magie/pluie, caché MJ), rendu canvas pixel (zones au sol translucides + libellé, effets animés au-dessus avec pulsation/lueur, flash de déclenchement), pose + déclenchement en session MJ (bouton ▶ et clic sur l'effet), payload filtré pour les joueurs | `simple_zones_effects_test` (146 checks), capture `carte_2d_zones_session.png` |
+| Import/export JSON de carte (§2.2) | **Fait** : boutons « Importer JSON… » / « Exporter JSON… » dans l'éditeur 2D (FileDialog, JSON indenté, upsert id existant, erreurs gérées), API testable `export_map_to_path` / `import_map_from_path` / `last_io_error` | `simple_map_io_test` (~50 checks) |
+| Biblio simple sans import de décors | **Fait** : bouton « Importer un décor… » (multi-images, catégorie, taille), copie `user://map_assets/props/`, rafraîchissement + signaux ; correctif de suppression réelle des fichiers importés | `simple_map_io_test` |
+| Défauts de création de carte | **Fait** : monde en `plains`, local en `grass` (rue en enquête), `fogEnabled` explicite (monde oui, local non) | `map_data.gd`, tests carte |
+| Pas de démo monde pixel | **Fait** : `demo-valbois-monde` 36×24 (océan/côtes/plaines/collines/montagnes/neige/marais/désert/ville), 2 liens monde→local (Valbois, Brumeval), brouillard de monde, cadrage pixel monde 32 px ; navigation aller-retour testée | `simple_world_navigation_test` (34 checks), capture `carte_2d_final_monde.png` |
+
+**Barre d'outils session** : la rangée s'enroule désormais (HFlowContainer) et
+les marqueurs deviennent des pictogrammes en mode simple — plus de boutons
+coupés, la carte garde son échelle de confort (75 %).
+
+**Limites restantes** : liens génériques/templates/groupes, sélection
+multiple/presse-papiers, LOS par token + portes, gomme de session pour
+zones/effets, fog « MJ global », multijoueur par deltas, finition artistique
+(marqueurs PNJ pixel, rives organiques, brume de brouillard, police/cadres).
+
+**Tests** (headless, sans `--quit`) : `simple_zones_effects_test`,
+`simple_map_io_test`, `simple_world_navigation_test`, `simple_fog_test`,
+`simple_editor_token_test`, `simple_map_editor_test`,
+`simple_pixel_render_test`, `session_map_input_test`, `session_turn_test`,
+`scene_load_test`, `map_editor_test`, `map_mode_test`, `map_vision_test`,
+`map_areas_test` → **PASS**. Suite complète : **40 tests / 7 échecs
+pré-existants sur `main`** (hors carte 2D).

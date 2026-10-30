@@ -11,6 +11,7 @@ const InteractiveMapScript := preload("res://scripts/interactive_map.gd")
 const DocumentScript := preload("res://scripts/maps/editor/map_edit_document.gd")
 const ToolsScript := preload("res://scripts/maps/editor/map_editor_tools.gd")
 const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
+const EffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
 
 var doc = DocumentScript.new()
 var _editable: bool = true
@@ -24,6 +25,15 @@ var _token_label: String = "PNJ"
 var _token_role: String = ""
 var _token_color: String = "#7fb0d9"
 var _token_gm_only: bool = false
+# --- Outils Zone / Effet ----------------------------------------------------
+var _zone_label: String = "Zone"
+var _zone_color: String = "#c9a227"
+var _zone_radius: float = 1.5
+var _zone_gm_only: bool = false
+var _effect_preset: String = "fire"
+var _effect_radius: float = 1.0
+var _effect_label: String = ""
+var _effect_gm_only: bool = false
 var _area_label: String = ""
 var _area_category: String = "building"
 var _prop_asset: String = ""
@@ -222,8 +232,9 @@ func _populate_tools(host: VBoxContainer) -> void:
 		lbl.theme_type_variation = &"HeadingLabel"
 		lbl.add_theme_font_size_override("font_size", 12)
 		host.add_child(lbl)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 4)
+		row.add_theme_constant_override("v_separation", 4)
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		host.add_child(row)
 		for def_variant in defs:
@@ -270,6 +281,12 @@ func _rebuild_tool_options() -> void:
 			_add_marker_buttons()
 		ToolsScript.TOKEN:
 			_build_token_options()
+		ToolsScript.EFFECT:
+			_build_effect_options()
+		ToolsScript.ZONE:
+			_build_zone_options()
+		ToolsScript.ZONE_RECT:
+			_build_zone_options()
 		ToolsScript.AREA:
 			_add_option_label("Nom du lieu")
 			var edit := LineEdit.new()
@@ -422,6 +439,97 @@ func _set_token_kind(kind_id: String) -> void:
 			_token_label = "PNJ"
 	_rebuild_tool_options()
 
+func _build_effect_options() -> void:
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.theme_type_variation = &"CaptionLabel"
+	hint.text = "Clic : poser un effet animé. Le preset pilote le glyphe pixel (flamme, volutes, éclats)."
+	_tool_options.add_child(hint)
+
+	_add_option_label("Preset")
+	var preset_box := HFlowContainer.new()
+	preset_box.add_theme_constant_override("h_separation", 4)
+	preset_box.add_theme_constant_override("v_separation", 4)
+	_tool_options.add_child(preset_box)
+	for preset_id in EffectPresetsScript.PRESET_IDS:
+		var preset: Dictionary = EffectPresetsScript.get_preset(str(preset_id))
+		var btn := Button.new()
+		btn.text = str(preset.get("label", preset_id))
+		btn.toggle_mode = true
+		btn.button_pressed = str(preset_id) == _effect_preset
+		btn.custom_minimum_size = Vector2(0, 26)
+		var pid := str(preset_id)
+		btn.pressed.connect(func():
+			_effect_preset = pid
+			_effect_label = ""
+			_rebuild_tool_options()
+		)
+		preset_box.add_child(btn)
+
+	_add_option_label("Libellé (facultatif)")
+	var label_edit := LineEdit.new()
+	label_edit.placeholder_text = str(EffectPresetsScript.get_preset(_effect_preset).get("label", _effect_preset))
+	label_edit.text = _effect_label
+	label_edit.text_changed.connect(func(text): _effect_label = text)
+	_tool_options.add_child(label_edit)
+
+	_add_option_label("Rayon (cases)")
+	var radius_spin := SpinBox.new()
+	radius_spin.min_value = 0.25
+	radius_spin.max_value = 8.0
+	radius_spin.step = 0.25
+	radius_spin.value = _effect_radius
+	radius_spin.value_changed.connect(func(v): _effect_radius = float(v))
+	_tool_options.add_child(radius_spin)
+
+	var gm_check := CheckBox.new()
+	gm_check.text = "Caché aux joueurs (MJ)"
+	gm_check.tooltip_text = "L'effet reste visible dans l'éditeur et pour le MJ, mais filtré de la vue des joueurs."
+	gm_check.button_pressed = _effect_gm_only
+	gm_check.toggled.connect(func(on): _effect_gm_only = on)
+	_tool_options.add_child(gm_check)
+
+func _build_zone_options() -> void:
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.theme_type_variation = &"CaptionLabel"
+	if _tool == ToolsScript.ZONE_RECT:
+		hint.text = "Clic-glisser : tracer une zone rectangulaire au sol (piège, terrain difficile, aire de sort)."
+	else:
+		hint.text = "Clic : poser une zone circulaire au sol (sort, piège, aura)."
+	_tool_options.add_child(hint)
+
+	_add_option_label("Nom")
+	var label_edit := LineEdit.new()
+	label_edit.placeholder_text = "Zone de sort, piège…"
+	label_edit.text = _zone_label
+	label_edit.text_changed.connect(func(text): _zone_label = text)
+	_tool_options.add_child(label_edit)
+
+	_add_option_label("Couleur")
+	var color_btn := ColorPickerButton.new()
+	color_btn.color = Color.html(_zone_color)
+	color_btn.custom_minimum_size = Vector2(0, 26)
+	color_btn.color_changed.connect(func(color): _zone_color = color.to_html(false))
+	_tool_options.add_child(color_btn)
+
+	if _tool == ToolsScript.ZONE:
+		_add_option_label("Rayon (cases)")
+		var radius_spin := SpinBox.new()
+		radius_spin.min_value = 0.5
+		radius_spin.max_value = 12.0
+		radius_spin.step = 0.25
+		radius_spin.value = _zone_radius
+		radius_spin.value_changed.connect(func(v): _zone_radius = float(v))
+		_tool_options.add_child(radius_spin)
+
+	var gm_check := CheckBox.new()
+	gm_check.text = "Caché aux joueurs (MJ)"
+	gm_check.tooltip_text = "La zone reste visible dans l'éditeur et pour le MJ, mais filtrée de la vue des joueurs."
+	gm_check.button_pressed = _zone_gm_only
+	gm_check.toggled.connect(func(on): _zone_gm_only = on)
+	_tool_options.add_child(gm_check)
+
 func _add_brush_spin() -> void:
 	_add_option_label("Taille de pinceau")
 	var spin := SpinBox.new()
@@ -558,6 +666,8 @@ func _apply_interaction_mode() -> void:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_SELECT)
 		ToolsScript.AREA:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_RECT)
+		ToolsScript.ZONE_RECT:
+			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_RECT)
 		ToolsScript.MEASURE:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_MEASURE)
 		_:
@@ -612,6 +722,17 @@ func _view_tokens(snapshot: Dictionary) -> Array:
 		out.append(token_variant)
 	return out
 
+## Zones et effets du document à dessiner par InteractiveMap (canvas pixel).
+func _view_zone_effects(snapshot: Dictionary) -> Dictionary:
+	var play_defaults = snapshot.get("playDefaults", {})
+	if not play_defaults is Dictionary:
+		return { "zones": [], "effects": [] }
+	var pd: Dictionary = play_defaults
+	return {
+		"zones": (pd.get("zones", []) as Array).duplicate(),
+		"effects": (pd.get("effects", []) as Array).duplicate(),
+	}
+
 func _sync_view(reset_view: bool = false) -> void:
 	if _imap == null or doc.map_data.is_empty():
 		return
@@ -626,7 +747,8 @@ func _sync_view(reset_view: bool = false) -> void:
 		for y in range(h):
 			for x in range(w):
 				explored.append("%d,%d" % [x, y])
-	_imap.configure(snapshot, _view_tokens(snapshot), [], explored, "oneshot", not _editable, {})
+	var zones_effects := _view_zone_effects(snapshot)
+	_imap.configure(snapshot, _view_tokens(snapshot), [], explored, "oneshot", not _editable, {}, [], [], [], [], [], [], zones_effects.get("effects", []), zones_effects.get("zones", []))
 	_imap.suppress_navigation = true
 	_imap.fog_enabled = show_fog
 	_apply_interaction_mode()
@@ -646,9 +768,15 @@ func _refresh_overlay() -> void:
 		if elem.is_empty():
 			continue
 		var kind := str(elem.get("kind", ""))
+		var center_x := float(elem.get("x", 0))
+		var center_y := float(elem.get("y", 0))
+		if kind == DocumentScript.KIND_ZONE or kind == DocumentScript.KIND_EFFECT:
+			# Convention grille (centre de case x = x) → pixels (x + 0.5).
+			center_x += 0.5
+			center_y += 0.5
 		var info := {
-			"x": float(elem.get("x", 0)),
-			"y": float(elem.get("y", 0)),
+			"x": center_x,
+			"y": center_y,
 			"w": float(elem.get("w", 1)),
 			"h": float(elem.get("h", 1)),
 			"cell": kind in [DocumentScript.KIND_MARKER, DocumentScript.KIND_NOTE, DocumentScript.KIND_LINK, DocumentScript.KIND_TOKEN],
@@ -740,6 +868,10 @@ func _on_cell_clicked(x: int, y: int) -> void:
 			_place_note(x, y)
 		ToolsScript.PROP:
 			_place_prop(x, y)
+		ToolsScript.EFFECT:
+			_place_effect(x, y)
+		ToolsScript.ZONE:
+			_place_zone(x, y)
 		ToolsScript.LINK:
 			_place_link(x, y)
 		ToolsScript.BUCKET:
@@ -748,7 +880,7 @@ func _on_cell_clicked(x: int, y: int) -> void:
 		ToolsScript.ERASE:
 			_erase_at(x, y, true)
 		ToolsScript.SELECT:
-			var id: String = doc.hit_element_at(float(x) + 0.5, float(y) + 0.5)
+			var id: String = _pick_element_at(x, y)
 			if id.is_empty():
 				doc.clear_selection()
 			else:
@@ -761,7 +893,7 @@ func _on_drag_started(x: int, y: int) -> void:
 	_preview_from = Vector2i(x, y)
 	_preview_to = Vector2i(x, y)
 	if _tool == ToolsScript.SELECT:
-		var id: String = doc.hit_element_at(float(x) + 0.5, float(y) + 0.5)
+		var id: String = _pick_element_at(x, y)
 		if id.is_empty():
 			doc.clear_selection()
 			_moving = false
@@ -793,6 +925,8 @@ func _on_drag_ended(x: int, y: int) -> void:
 		_moving = false
 	elif _tool == ToolsScript.AREA:
 		_create_area(_rect_from, Vector2i(x, y))
+	elif _tool == ToolsScript.ZONE_RECT:
+		_create_zone_rect(_rect_from, Vector2i(x, y))
 	_preview_from = Vector2i(-1, -1)
 	_preview_to = Vector2i(-1, -1)
 	_refresh_overlay()
@@ -927,8 +1061,110 @@ func _create_area(from: Vector2i, to: Vector2i) -> void:
 		_right_tabs.current_tab = 0
 	_sync_view()
 
+## Pose un effet animé (KIND_EFFECT) à la case cliquée.
+func _place_effect(x: int, y: int) -> void:
+	var preset: Dictionary = EffectPresetsScript.get_preset(_effect_preset)
+	var label := _effect_label.strip_edges()
+	if label.is_empty():
+		label = str(preset.get("label", _effect_preset))
+	var id: String = doc.add_element({
+		"x": float(x), "y": float(y),
+		"w": _effect_radius * 2.0, "h": _effect_radius * 2.0,
+		"type": "particles",
+		"preset": _effect_preset,
+		"radius": _effect_radius,
+		"triggered": true,
+		"color": "#" + (preset.get("color", Color.WHITE) as Color).to_html(false),
+		"label": label,
+		"gmOnly": _effect_gm_only,
+		"layer": 3,
+	}, DocumentScript.KIND_EFFECT, "Effet")
+	doc.select_only(id)
+	_sync_view()
+	_refresh_panels()
+	_set_status("Effet « %s » posé." % label)
+
+## Pose une zone circulaire (KIND_ZONE) à la case cliquée.
+func _place_zone(x: int, y: int) -> void:
+	var label := _zone_label.strip_edges()
+	if label.is_empty():
+		label = "Zone"
+	var id: String = doc.add_element({
+		"x": float(x), "y": float(y),
+		"shape": "circle",
+		"radius": _zone_radius,
+		"w": _zone_radius * 2.0, "h": _zone_radius * 2.0,
+		"label": label,
+		"color": _zone_color,
+		"gmOnly": _zone_gm_only,
+		"layer": 3,
+	}, DocumentScript.KIND_ZONE, "Zone")
+	doc.select_only(id)
+	_sync_view()
+	_refresh_panels()
+	_set_status("Zone « %s » posée." % label)
+
+## Trace une zone rectangulaire au glisser (KIND_ZONE, shape rect).
+func _create_zone_rect(from: Vector2i, to: Vector2i) -> void:
+	var min_x := mini(from.x, to.x)
+	var min_y := mini(from.y, to.y)
+	var max_x := maxi(from.x, to.x)
+	var max_y := maxi(from.y, to.y)
+	var w := float(max_x - min_x + 1)
+	var h := float(max_y - min_y + 1)
+	var label := _zone_label.strip_edges()
+	if label.is_empty():
+		label = "Zone"
+	var id: String = doc.add_element({
+		# Convention grille : le centre d'une case x est x (comme la 3D).
+		"x": float(min_x) + w * 0.5 - 0.5,
+		"y": float(min_y) + h * 0.5 - 0.5,
+		"shape": "rect",
+		"w": w, "h": h,
+		"radius": maxf(w, h) * 0.5,
+		"label": label,
+		"color": _zone_color,
+		"gmOnly": _zone_gm_only,
+		"layer": 3,
+	}, DocumentScript.KIND_ZONE, "Zone rect.")
+	doc.select_only(id)
+	_sync_view()
+	_refresh_panels()
+	_set_status("Zone rectangulaire « %s » posée." % label)
+
+## Picking simple : les éléments « case » du document d'abord (tokens, notes,
+## décors…), puis les zones et effets que `map_edit_document` ne picke pas.
+func _pick_element_at(x: int, y: int) -> String:
+	var id: String = doc.hit_element_at(float(x) + 0.5, float(y) + 0.5)
+	if not id.is_empty():
+		return id
+	return _pick_zone_effect_at(x, y)
+
+## Zone / effet le plus au premier plan sous la case (effets au-dessus du sol).
+func _pick_zone_effect_at(x: int, y: int) -> String:
+	var point := Vector2(float(x) + 0.5, float(y) + 0.5)
+	var found := ""
+	for elem_variant in doc.elements_sorted():
+		var elem: Dictionary = elem_variant
+		var kind := str(elem.get("kind", ""))
+		if kind != DocumentScript.KIND_EFFECT and kind != DocumentScript.KIND_ZONE:
+			continue
+		if not doc.is_element_selectable(elem):
+			continue
+		if not DocumentScript.element_contains(elem, point.x, point.y):
+			continue
+		# Un effet passe devant une zone ; sinon l'ordre d'empilement décide.
+		if kind == DocumentScript.KIND_EFFECT:
+			return str(elem.get("id", ""))
+		found = str(elem.get("id", ""))
+	return found
+
 func _erase_at(x: int, y: int, refresh: bool) -> void:
 	var stack: Array = doc.hit_stack_at(float(x) + 0.5, float(y) + 0.5)
+	if stack.is_empty():
+		var extra := _pick_zone_effect_at(x, y)
+		if not extra.is_empty():
+			stack = [extra]
 	if not stack.is_empty():
 		doc.remove_elements(stack)
 	else:

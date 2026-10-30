@@ -41,6 +41,7 @@ Création de personnages, scénarios et cartes, puis session solo ou à plusieur
 | `demo-valbois` | Retour à Valbois | Complexe / diorama — village + Place du Marché, token Kael |
 | `demo-crypte` | La Crypte Oubliée | Simple / pixel-art — Brumeval |
 | `demo-village-simple` | Valbois — Bourg (2D simple) | **Carte vitrine** simple 36×24 : rivière, pont, place pavée, commerces, PNJ, lieux |
+| `demo-valbois-monde` | Valbois — Carte du monde (2D simple) | **Monde** simple 36×24 : biomes autotilés, liens monde → bourg/Brumeval, brouillard de monde |
 
 Raccourcis de lancement :
 
@@ -160,8 +161,10 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 - [x] Catalogue réduit à **2 scénarios de démo** (`demo-valbois`, `demo-crypte`) + carte vitrine `demo-village-simple`
 - [x] Moteur carte complexe 3D + style diorama / VTT
 - [x] **Carte 2D simple pixel-art** — atlas 16 px autotilé, personnages chibi 4 dir. animés, 38 décors pixel, tri Y + ombres, carte vitrine (voir [AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) et [CARTE_2D_FONCTIONNEL](docs/CARTE_2D_FONCTIONNEL.md))
-- [x] **Carte 2D simple — fonctionnel session/éditeur** : outil Token PJ/PNJ dans l'éditeur, brouillard local explorable (révélation à la pose/déplacement, fog éditeur repris), filtre vue joueur (gmOnly), notes MJ, outil Mesure, outils Voile ±, garde de sauvegarde
-- [ ] **Carte 2D simple — reste « tout faire »** : zones/effets/déclenchement, liens génériques/templates, sélection multiple/presse-papiers, import/export JSON, LOS par token, biblio simple (import décors), défauts de création de carte (top manques : [CARTE_2D_FONCTIONNEL](docs/CARTE_2D_FONCTIONNEL.md) §4)
+- [x] **Carte 2D simple — fonctionnel session/éditeur** : outil Token PJ/PNJ, brouillard local explorable, filtre vue joueur (gmOnly), notes MJ, outil Mesure, outils Voile ±, garde de sauvegarde
+- [x] **Carte 2D simple — zones & effets** : outils éditeur (zone ronde/rect, effet feu/fumée/magie/pluie), rendu pixel animé, pose + déclenchement en session MJ
+- [x] **Carte 2D simple — contenu & échanges** : import/export JSON de carte, import de décors dans la biblio simple, carte monde démo `demo-valbois-monde` (navigation monde ↔ local, brouillard de monde)
+- [ ] **Carte 2D simple — reste « tout faire »** : liens génériques/templates, sélection multiple/presse-papiers, LOS par token + portes, gomme de session zones/effets, multijoueur par deltas
 - [ ] **Carte 2D simple — finition graphique** : rives d'eau organiques, variantes de bâtiments/arbres, marqueurs PNJ pixel, brume de brouillard, police/cadres pixel, ambiance jour/nuit ([AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) §6.2)
 - [x] Éditeur battlemap 3D (outils, calques, undo, templates)
 - [x] Cartes Valbois illustrées + navigation village → Place du Marché
@@ -181,7 +184,7 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 
 ### À faire (priorité)
 
-1. **Carte 2D simple** — compléter les fonctionnalités restantes (zones/effets, liens/templates, sélection multiple, import/export, LOS, biblio) puis finir la direction artistique
+1. **Carte 2D simple** — compléter les fonctionnalités restantes (liens/templates, sélection multiple, LOS, deltas P2P) puis finir la direction artistique
 2. **Stabiliser le rendu Valbois** (qualité PNG, pas de cache périmé, cadrage village entier hors HUD)
 3. **Passer l’audit clarté UI** et corriger les bugs bloquants listés dedans
 4. **Calibrer Kael** — taille lisible, un token, portrait net en diorama

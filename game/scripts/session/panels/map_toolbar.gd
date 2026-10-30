@@ -15,7 +15,7 @@ signal enter_requested
 
 const MapEffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
 
-@onready var _row: HBoxContainer = %ToolRow
+@onready var _row: HFlowContainer = %ToolRow
 @onready var _hint: Label = %LblHint
 
 func rebuild(context: Dictionary) -> void:
@@ -48,6 +48,8 @@ func rebuild(context: Dictionary) -> void:
 			_add_separator()
 			_add_gm_tools(context, tool)
 		elif not MapMode.is_complex(mode):
+			_add_separator()
+			_add_simple_gm_tools(tool)
 			_add_separator()
 			_add_simple_fog_tools(tool)
 		_add_separator()
@@ -102,12 +104,16 @@ func _add_marker_tools(context: Dictionary, current: Dictionary) -> void:
 	)
 	if types.is_empty():
 		return
+	# Sur la carte simple (barre déjà dense : PJ, effets, zones, brouillard…),
+	# les marqueurs sont réduits à leur pictogramme — le libellé reste en infobulle.
+	var compact := not MapMode.is_complex(str(context.get("mode", MapMode.SIMPLE)))
 	_add_separator()
 	for marker_type_variant in types:
 		var marker_type := str(marker_type_variant)
 		var label := MapData.get_marker_label(marker_type)
+		var glyph := "%s %s" % [MapData.get_marker_emoji(marker_type), label]
 		var btn := SessionStyle.tool_button(
-			"%s %s" % [MapData.get_marker_emoji(marker_type), label],
+			MapData.get_marker_emoji(marker_type) if compact else glyph,
 			"Poser un repère « %s »" % label
 		)
 		var tool := SessionToolRegistry.make(SessionToolRegistry.MARKER, { "marker_type": marker_type })
@@ -116,6 +122,24 @@ func _add_marker_tools(context: Dictionary, current: Dictionary) -> void:
 		_row.add_child(btn)
 
 func _add_gm_tools(context: Dictionary, current: Dictionary) -> void:
+	_add_effect_tools(current)
+	_add_trigger_button()
+
+	_add_tool(SessionToolRegistry.FOG, SessionToolRegistry.make(SessionToolRegistry.FOG), current)
+	_add_tool(SessionToolRegistry.ZONE, SessionToolRegistry.make(SessionToolRegistry.ZONE), current)
+
+	var snap := SessionStyle.tool_button("Grille", "Aimanter les tokens à la grille")
+	snap.set_pressed_no_signal(bool(context.get("snap", true)))
+	snap.toggled.connect(func(on: bool): snap_toggled.emit(on))
+	_row.add_child(snap)
+
+## Outils MJ du mode simple (plan 2D) : effets + zones + déclenchement.
+func _add_simple_gm_tools(current: Dictionary) -> void:
+	_add_effect_tools(current)
+	_add_trigger_button()
+	_add_tool(SessionToolRegistry.ZONE, SessionToolRegistry.make(SessionToolRegistry.ZONE), current)
+
+func _add_effect_tools(current: Dictionary) -> void:
 	for preset_id in SessionToolRegistry.EFFECT_PRESETS:
 		var preset := MapEffectPresetsScript.get_preset(preset_id)
 		var label := str(preset.get("label", preset_id))
@@ -125,17 +149,10 @@ func _add_gm_tools(context: Dictionary, current: Dictionary) -> void:
 		btn.pressed.connect(func(): tool_selected.emit(tool))
 		_row.add_child(btn)
 
+func _add_trigger_button() -> void:
 	var trigger := SessionStyle.tool_button("▶", "Déclencher les effets posés", false)
 	trigger.pressed.connect(func(): trigger_requested.emit())
 	_row.add_child(trigger)
-
-	_add_tool(SessionToolRegistry.FOG, SessionToolRegistry.make(SessionToolRegistry.FOG), current)
-	_add_tool(SessionToolRegistry.ZONE, SessionToolRegistry.make(SessionToolRegistry.ZONE), current)
-
-	var snap := SessionStyle.tool_button("Grille", "Aimanter les tokens à la grille")
-	snap.set_pressed_no_signal(bool(context.get("snap", true)))
-	snap.toggled.connect(func(on: bool): snap_toggled.emit(on))
-	_row.add_child(snap)
 
 func _add_simple_fog_tools(current: Dictionary) -> void:
 	_add_tool(SessionToolRegistry.FOG_REVEAL, SessionToolRegistry.make(SessionToolRegistry.FOG_REVEAL), current)
@@ -159,7 +176,11 @@ func _add_pending_enter(context: Dictionary) -> void:
 	btn.pressed.connect(func(): enter_requested.emit())
 	_row.add_child(btn)
 
+## Séparateur « souple » : en HFlow, un VSeparator casserait le retour à la
+## ligne ; un petit espace suffit à aérer les groupes (la rangée s'enroule).
 func _add_separator() -> void:
 	if _row.get_child_count() == 0:
 		return
-	_row.add_child(VSeparator.new())
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(8, 0)
+	_row.add_child(spacer)

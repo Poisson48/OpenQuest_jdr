@@ -18,6 +18,14 @@ var _quit_dialog: ConfirmationDialog
 ## on garde le drapeau pour continuer à protéger le retour au Hub.
 var _unsaved_before_preview: bool = false
 
+# --- Import / export JSON de la carte --------------------------------------
+var _io_status_lbl: Label
+var _json_import_dialog: FileDialog
+var _json_export_dialog: FileDialog
+var _import_confirm_dialog: ConfirmationDialog
+var _pending_import_path: String = ""
+var _last_io_error: String = ""
+
 func _ready() -> void:
 	%BtnBack.pressed.connect(_request_back_to_hub)
 	_edit_mode = MapData.editor_mode == "edit"
@@ -86,6 +94,202 @@ func _on_quit_dialog_custom_action(action: StringName) -> void:
 func _go_to_hub() -> void:
 	get_tree().change_scene_to_file("res://scenes/hub.tscn")
 
+# ===========================================================================
+# Import / export JSON de la carte
+# ===========================================================================
+
+## Dernière erreur d'import/export (chaîne vide si l'opération a réussi).
+func last_io_error() -> String:
+	return _last_io_error
+
+func _set_io_status(text: String, is_error: bool = false) -> void:
+	if _io_status_lbl == null:
+		if not text.is_empty():
+			print("[carte JSON] ", text)
+		return
+	_io_status_lbl.text = text
+	var color := Color(0.92, 0.42, 0.36) if is_error else Color(0.86, 0.76, 0.42)
+	_io_status_lbl.add_theme_color_override("font_color", color)
+
+## Écrit une carte en JSON indenté. Renvoie OK ou une erreur Godot.
+func export_map_to_path(map_data: Dictionary, path: String) -> Error:
+	_last_io_error = ""
+	if map_data.is_empty():
+		_last_io_error = "Aucune carte à exporter."
+		return ERR_INVALID_DATA
+	var target := path.strip_edges()
+	if target.is_empty():
+		_last_io_error = "Chemin d'export vide."
+		return ERR_INVALID_PARAMETER
+	var payload: Dictionary = MapData.ensure_map_schema(map_data.duplicate(true))
+	var file := FileAccess.open(target, FileAccess.WRITE)
+	if file == null:
+		_last_io_error = "Impossible d'écrire « %s » (erreur %d)." % [target, FileAccess.get_open_error()]
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify(payload, "\t"))
+	file = null
+	return OK
+
+## Exporte la carte courante (après pull de l'éditeur actif) sans la marquer
+## comme sauvegardée : la garde de sortie reste armée.
+func export_current_map(path: String) -> Error:
+	if _map_data.is_empty():
+		_last_io_error = "Aucune carte ouverte."
+		return ERR_INVALID_DATA
+	_pull_active_editor()
+	var payload: Dictionary = _map_data.duplicate(true)
+	payload["title"] = _current_title()
+	return export_map_to_path(payload, path)
+
+func _current_title() -> String:
+	var title := _title_input.text.strip_edges() if _title_input else str(_map_data.get("title", ""))
+	if title.is_empty():
+		title = "Carte sans titre"
+	return title
+
+## Lit un fichier JSON de carte et le valide (sans l'enregistrer).
+func read_map_from_path(path: String) -> Dictionary:
+	_last_io_error = ""
+	var source := path.strip_edges()
+	if source.is_empty():
+		_last_io_error = "Chemin d'import vide."
+		return {}
+	if not FileAccess.file_exists(source):
+		_last_io_error = "Fichier introuvable : « %s »." % source
+		return {}
+	var text := FileAccess.get_file_as_string(source)
+	if text.strip_edges().is_empty():
+		_last_io_error = "Fichier JSON vide : « %s »." % source
+		return {}
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		_last_io_error = "JSON invalide (ligne %d) : %s" % [
+			json.get_error_line(), json.get_error_message()]
+		return {}
+	if typeof(json.data) != TYPE_DICTIONARY:
+		_last_io_error = "JSON invalide : un objet carte (Dictionary) est attendu."
+		return {}
+	var map: Dictionary = MapData.ensure_map_schema((json.data as Dictionary).duplicate(true))
+	var width := int(map.get("width", 0))
+	var height := int(map.get("height", 0))
+	if width <= 0 or height <= 0:
+		_last_io_error = "Carte invalide : dimensions (width/height) absentes ou nulles."
+		return {}
+	if width > 512 or height > 512:
+		_last_io_error = "Carte invalide : dimensions trop grandes (%d × %d)." % [width, height]
+		return {}
+	if str(map.get("id", "")).strip_edges().is_empty():
+		map["id"] = MapData.generate_id("map")
+	if str(map.get("title", "")).strip_edges().is_empty():
+		map["title"] = "Carte importée"
+	return map
+
+## Enregistre une carte importée : mise à jour si l'id existe, ajout sinon.
+func apply_imported_map(map_data: Dictionary) -> Dictionary:
+	if map_data.is_empty():
+		return {}
+	var map: Dictionary = MapData.ensure_map_schema(map_data.duplicate(true))
+	var map_id := str(map.get("id", "")).strip_edges()
+	if map_id.is_empty():
+		map["id"] = MapData.generate_id("map")
+		map_id = str(map["id"])
+	var existing: Dictionary = MapData.get_by_id(map_id)
+	if existing.is_empty():
+		MapData.maps.append(map)
+		MapData.save_maps()
+	else:
+		MapData.update_map(map)
+	var stored: Dictionary = MapData.get_by_id(map_id)
+	return stored.duplicate(true) if not stored.is_empty() else map.duplicate(true)
+
+## Lit puis enregistre. Renvoie la carte appliquée, ou {} en cas d'erreur.
+func import_map_from_path(path: String) -> Dictionary:
+	var map := read_map_from_path(path)
+	if map.is_empty():
+		return {}
+	return apply_imported_map(map)
+
+func _make_file_dialog(title: String, mode: int, filters: Array) -> FileDialog:
+	var dialog := FileDialog.new()
+	dialog.title = title
+	dialog.file_mode = mode
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.filters = PackedStringArray(filters)
+	add_child(dialog)
+	return dialog
+
+func _open_json_import_dialog() -> void:
+	if not _edit_mode:
+		_set_io_status("Passez en mode édition pour importer une carte.", true)
+		return
+	_json_import_dialog.popup_centered(Vector2i(760, 500))
+
+func _open_json_export_dialog() -> void:
+	if not _edit_mode:
+		_set_io_status("Passez en mode édition pour exporter la carte.", true)
+		return
+	if _map_data.is_empty():
+		_set_io_status("Aucune carte ouverte à exporter.", true)
+		return
+	_json_export_dialog.current_file = "%s.json" % str(_map_data.get("id", "carte"))
+	_json_export_dialog.popup_centered(Vector2i(760, 500))
+
+func _on_json_export_selected(path: String) -> void:
+	var target := path
+	if target.get_extension().to_lower() != "json":
+		target += ".json"
+	var err := export_current_map(target)
+	if err != OK:
+		_set_io_status("Export impossible : %s" % _last_io_error, true)
+		return
+	_set_io_status("Carte exportée : %s" % target, false)
+
+func _on_json_import_selected(path: String) -> void:
+	if _active_editor_has_unsaved_changes():
+		_pending_import_path = path
+		_ensure_import_confirm_dialog().popup_centered(Vector2i(500, 210))
+		return
+	_import_json_now(path)
+
+func _import_json_now(path: String) -> void:
+	var imported := import_map_from_path(path)
+	if imported.is_empty():
+		_set_io_status("Import impossible : %s" % _last_io_error, true)
+		return
+	_open_imported_map(imported)
+	_set_io_status("Carte « %s » importée depuis %s" % [str(imported.get("title", "")), path], false)
+
+## Recharge la vue sur la carte importée (mode édition, garde désarmée car la
+## carte vient d'être écrite dans MapData).
+func _open_imported_map(map_data: Dictionary) -> void:
+	MapData.preview_map_id = str(map_data.get("id", ""))
+	_map_data = map_data.duplicate(true)
+	_unsaved_before_preview = false
+	_edit_mode = true
+	MapData.editor_mode = "edit"
+	_sync_chrome()
+	_sync_title_from_map()
+	_sync_render_mode_ui()
+	_sync_editor_mode()
+	_update_hint()
+	_refresh_map_view(true)
+
+func _ensure_import_confirm_dialog() -> ConfirmationDialog:
+	if _import_confirm_dialog != null:
+		return _import_confirm_dialog
+	_import_confirm_dialog = ConfirmationDialog.new()
+	_import_confirm_dialog.title = "Importer une carte"
+	_import_confirm_dialog.dialog_text = "La carte courante a des modifications non enregistrées.\nLes remplacer par la carte importée ?"
+	_import_confirm_dialog.ok_button_text = "Importer"
+	_import_confirm_dialog.cancel_button_text = "Annuler"
+	_import_confirm_dialog.confirmed.connect(func():
+		if not _pending_import_path.is_empty():
+			_import_json_now(_pending_import_path)
+		_pending_import_path = ""
+	)
+	add_child(_import_confirm_dialog)
+	return _import_confirm_dialog
+
 func _bind_ui() -> void:
 	_title_input = %TitleInput
 	_hint_lbl = %LblHint
@@ -94,8 +298,17 @@ func _bind_ui() -> void:
 	_mode_hint_lbl = %ModeRow.get_node("%LblModeHint")
 	_simple_editor = %SimpleEditor
 	_complex_editor = %MapEditor
+	_io_status_lbl = %LblIoStatus
 
 	%BtnSave.pressed.connect(_save_map)
+	%BtnImportJson.pressed.connect(_open_json_import_dialog)
+	%BtnExportJson.pressed.connect(_open_json_export_dialog)
+	_json_import_dialog = _make_file_dialog("Importer une carte", FileDialog.FILE_MODE_OPEN_FILE,
+		["*.json ; Carte JSON"])
+	_json_import_dialog.file_selected.connect(_on_json_import_selected)
+	_json_export_dialog = _make_file_dialog("Exporter la carte", FileDialog.FILE_MODE_SAVE_FILE,
+		["*.json ; Carte JSON"])
+	_json_export_dialog.file_selected.connect(_on_json_export_selected)
 	%BtnEdit.pressed.connect(func():
 		_edit_mode = true
 		MapData.editor_mode = "edit"
@@ -118,8 +331,20 @@ func _bind_ui() -> void:
 			_map_data = _simple_editor.apply_to_map_data()
 			_sync_title_from_map()
 		)
+		_wire_simple_esc_menu()
 	if _complex_editor:
 		_complex_editor.open_map_requested.connect(_on_editor_open_map)
+
+## L'éditeur simple réutilise le menu Échap du mode complexe : ses boutons
+## Importer/Exporter JSON sont déjà présents mais non branchés côté simple.
+func _wire_simple_esc_menu() -> void:
+	var esc := _simple_editor.get_node_or_null("EscMenu")
+	if esc == null:
+		return
+	if esc.has_signal("import_json_pressed") and not esc.is_connected("import_json_pressed", _open_json_import_dialog):
+		esc.connect("import_json_pressed", _open_json_import_dialog)
+	if esc.has_signal("export_json_pressed") and not esc.is_connected("export_json_pressed", _open_json_export_dialog):
+		esc.connect("export_json_pressed", _open_json_export_dialog)
 
 func _sync_chrome() -> void:
 	_title_input.visible = _edit_mode
@@ -127,6 +352,8 @@ func _sync_chrome() -> void:
 	%BtnSave.visible = _edit_mode
 	%BtnEdit.visible = not _edit_mode
 	%BtnPreview.visible = _edit_mode
+	%BtnImportJson.visible = _edit_mode
+	%BtnExportJson.visible = _edit_mode
 
 func _sync_render_mode_ui() -> void:
 	if _btn_mode_simple == null or _map_data.is_empty():
@@ -201,6 +428,7 @@ func _load_map() -> void:
 		title_lbl.text = "🗺️ Aucune carte"
 		return
 
+	_set_io_status("", false)
 	_sync_title_from_map()
 	_apply_pending_link_target()
 	_sync_render_mode_ui()

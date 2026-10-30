@@ -7,7 +7,7 @@ const MAP_ASSETS_DIR := "user://map_assets/"
 const SCHEMA_VERSION := 4
 const RENDER_MODE_SIMPLE := "simple"
 const RENDER_MODE_COMPLEX := "complex"
-const DEMO_MAP_IDS := ["demo-valbois-village", "demo-valbois-place", "demo-crypte-brumeval", "demo-village-simple"]
+const DEMO_MAP_IDS := ["demo-valbois-village", "demo-valbois-place", "demo-crypte-brumeval", "demo-village-simple", "demo-valbois-monde"]
 const DEFAULT_GRID_CONFIG := {
 	"size": 70,
 	"opacity": 0.22,
@@ -1242,9 +1242,12 @@ func create_blank_map(title: String, roster: String, map_kind: String) -> Dictio
 	var is_world := map_kind == "world"
 	var w: int = 48 if is_world else 16
 	var h: int = 32 if is_world else 12
-	var fill_tile := "grass" if is_world else "floor"
-	if roster == "investigation" and not is_world:
-		fill_tile = "floor"
+	# Terrain de départ cohérent avec la palette : plaines pour le monde,
+	# herbe pour un extérieur, rue pour l'enquête. (L'ancien défaut remplissait
+	# le monde d'herbe — terrain local — et les intérieurs de « floor ».)
+	var fill_tile := "plains"
+	if not is_world:
+		fill_tile = "street" if roster == "investigation" else "grass"
 	var tiles: Array = []
 	tiles.resize(w * h)
 	tiles.fill(fill_tile)
@@ -1262,6 +1265,9 @@ func create_blank_map(title: String, roster: String, map_kind: String) -> Dictio
 		"tiles": tiles,
 		"markers": [],
 		"locationLinks": [],
+		# Une carte locale neuve n'est pas noircie par le brouillard par défaut ;
+		# le monde, lui, se découvre (fog activé explicitement).
+		"fogEnabled": is_world,
 	})
 	maps.append(map)
 	save_maps()
@@ -1370,6 +1376,7 @@ func _build_demo_catalog() -> Array:
 	var list: Array = []
 	list.append(ensure_map_schema(_brumeval_cemetery_map()))
 	list.append(ensure_map_schema(_village_simple_demo_map()))
+	list.append(ensure_map_schema(_simple_world_demo_map()))
 
 	var village_src := ProjectSettings.globalize_path(VILLAGE_PNG)
 	var place_src := ProjectSettings.globalize_path(PLACE_PNG)
@@ -1770,6 +1777,92 @@ func _village_simple_demo_npcs() -> Array:
 		{"id": "rhen", "name": "Chevalier Rhen", "role": "Chevalier", "x": 7, "y": 13},
 		{"id": "brigand", "name": "Brigand masqué", "role": "Bandit", "x": 31, "y": 3},
 	]
+
+# ===========================================================================
+# Démo « Carte du monde 2D simple » — navigation monde ↔ local + fog
+# ===========================================================================
+
+const SHOWCASE_WORLD_ID := "demo-valbois-monde"
+const SHOWCASE_WORLD_W := 36
+const SHOWCASE_WORLD_H := 24
+
+func _simple_world_demo_map() -> Dictionary:
+	var w := SHOWCASE_WORLD_W
+	var h := SHOWCASE_WORLD_H
+	return ensure_map_schema({
+		"id": SHOWCASE_WORLD_ID,
+		"title": "Valbois — Carte du monde (2D simple)",
+		"description": "Carte monde tuilée : océan, côtes, plaines, collines, montagnes, marais, désert — double-clic sur Valbois pour entrer dans le bourg.",
+		"roster": "general",
+		"mapKind": "world",
+		"renderMode": RENDER_MODE_SIMPLE,
+		"scenarioId": "demo-valbois",
+		"width": w,
+		"height": h,
+		"tiles": _simple_world_demo_tiles(w, h),
+		"markers": [
+			{"x": 14, "y": 12, "type": "party", "label": "Groupe"},
+			{"x": 10, "y": 10, "type": "city", "label": "Valbois"},
+			{"x": 18, "y": 6, "type": "dungeon", "label": "Pics du Nord"},
+			{"x": 27, "y": 6, "type": "camp", "label": "Camp des marais"},
+			{"x": 9, "y": 17, "type": "ruin", "label": "Ruines du Lac"},
+			{"x": 30, "y": 19, "type": "danger", "label": "Désert des Murmures"},
+			{"x": 13, "y": 15, "type": "quest", "label": "Quête de la Couronne"},
+		],
+		"locationLinks": [
+			{"x": 10, "y": 10, "targetMapId": "demo-village-simple", "label": "Valbois"},
+			{"x": 30, "y": 18, "targetMapId": "demo-crypte-brumeval", "label": "Brumeval"},
+		],
+		"props": [],
+		"areas": [],
+		# Carte monde : le brouillard se découvre autour du groupe.
+		"fogEnabled": true,
+		"parentMapId": "",
+		"playDefaults": {
+			"tokens": [],
+			"effects": [], "zones": [], "fogRevealed": [], "lightRevealed": [], "viewState": {},
+		},
+		"schemaVersion": SCHEMA_VERSION,
+	})
+
+func _simple_world_demo_tiles(w: int, h: int) -> Array:
+	var tiles: Array = []
+	tiles.resize(w * h)
+	var lake := Vector2i(9, 17)
+	for y in range(h):
+		for x in range(w):
+			var id := "plains"
+			# Océan en bordure, anneau de côte juste à l'intérieur.
+			if x < 2 or y < 2 or x >= w - 2 or y >= h - 2:
+				id = "ocean"
+			elif x < 3 or y < 3 or x >= w - 3 or y >= h - 3:
+				id = "coast"
+			# Lac des Ruines.
+			var lake_dist := Vector2(x - lake.x, y - lake.y).length()
+			if lake_dist <= 1.6:
+				id = "ocean"
+			elif lake_dist <= 2.6:
+				id = "coast"
+			# Collines de l'ouest et du sud-est.
+			if (x >= 5 and x <= 12 and y >= 5 and y <= 9) \
+					or (x >= 22 and x <= 31 and y >= 12 and y <= 16):
+				id = "hills"
+			# Chaîne de montagnes au nord, neiges au sommet.
+			if x >= 15 and x <= 20 and y >= 3 and y <= 8:
+				id = "mountain"
+			if x >= 16 and x <= 19 and y >= 3 and y <= 4:
+				id = "snow"
+			# Marais de l'est.
+			if x >= 26 and x <= 31 and y >= 4 and y <= 8:
+				id = "swamp"
+			# Désert du sud-est.
+			if x >= 26 and x <= 32 and y >= 18 and y <= 20:
+				id = "desert"
+			# Bourg de Valbois (nœud de navigation).
+			if x >= 9 and x <= 11 and y >= 9 and y <= 11:
+				id = "city"
+			tiles[y * w + x] = id
+	return tiles
 
 ## Personnages visibles sur la carte (le reste du casting reste dans le scénario).
 func _brumeval_on_map_npcs() -> Array:

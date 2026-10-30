@@ -14,6 +14,7 @@ signal token_selected(token_id: String)
 signal token_moved(token_id: String, gx: float, gy: float)
 signal prop_moved(prop_id: String, gx: float, gy: float)
 signal inspect_requested(info: Dictionary)
+signal effect_trigger_requested(effect_id: String)
 signal area_hovered(area: Dictionary)
 
 const INTERACT_CLICK := "click"
@@ -26,6 +27,7 @@ const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
 const SimpleTilesetScript := preload("res://scripts/maps/simple/simple_tileset.gd")
 const SimpleCharactersScript := preload("res://scripts/maps/simple/simple_characters.gd")
 const SimplePropsScript := preload("res://scripts/maps/simple/simple_props.gd")
+const EffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
 
 const MIN_CELL := 6
 const MAX_CELL := 64
@@ -35,6 +37,8 @@ const DRAG_THRESHOLD := 5.0
 
 var map_data: Dictionary = {}
 var tokens: Array = []
+var effects: Array = []
+var zones: Array = []
 var explored: Array = []
 var revealed_markers: Array = []
 var revealed_links: Array = []
@@ -77,6 +81,10 @@ var _pixel_has_characters: bool = false
 var _pixel_anim_time: float = 0.0
 var _pixel_anim_accum: float = 0.0
 var _draw_count: int = 0
+## Effets : flash de déclenchement (id → temps) et suivi des passages à
+## l'état « déclenché » reçus par `configure`.
+var _effect_flash: Dictionary = {}
+var _effect_triggered_seen: Dictionary = {}
 
 var _pan_dragging: bool = false
 var _paint_dragging: bool = false
@@ -100,12 +108,14 @@ func _ready() -> void:
 	mouse_exited.connect(_clear_area_hover)
 	set_process(false)
 
-func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: Array, p_quest_format: String, p_readonly: bool = false, p_nav: Dictionary = {}, p_revealed_markers: Array = [], p_revealed_links: Array = [], p_suppressed_markers: Array = [], p_suppressed_areas: Array = [], p_suppressed_links: Array = [], p_suppressed_props: Array = []) -> void:
+func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: Array, p_quest_format: String, p_readonly: bool = false, p_nav: Dictionary = {}, p_revealed_markers: Array = [], p_revealed_links: Array = [], p_suppressed_markers: Array = [], p_suppressed_areas: Array = [], p_suppressed_links: Array = [], p_suppressed_props: Array = [], p_effects: Array = [], p_zones: Array = []) -> void:
 	var new_map_id: String = p_map.get("id", "")
 	var same_map := not new_map_id.is_empty() and new_map_id == _loaded_map_id
 
 	map_data = p_map
 	tokens = p_tokens
+	effects = p_effects
+	zones = p_zones
 	party = p_party
 	explored = p_explored
 	quest_format = p_quest_format
@@ -139,6 +149,55 @@ func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: A
 		call_deferred("_fit_to_view")
 	_pixel_plan_sig = -1
 	_refresh_pixel_state()
+	_sync_triggered_effects()
+	_refresh_anim_process()
+
+## Un effet passé à `triggered=true` (session, autre client, presse-papiers)
+## démarre son flash local une seule fois.
+func _sync_triggered_effects() -> void:
+	for effect_variant in effects:
+		if not effect_variant is Dictionary:
+			continue
+		var effect: Dictionary = effect_variant
+		var eid := str(effect.get("id", ""))
+		if eid.is_empty():
+			continue
+		var triggered := bool(effect.get("triggered", false))
+		if triggered and not _effect_triggered_seen.has(eid):
+			_effect_triggered_seen[eid] = true
+			_effect_flash[eid] = _pixel_now()
+		elif not triggered:
+			_effect_triggered_seen.erase(eid)
+			_effect_flash.erase(eid)
+
+## Anime (pulsation des effets) même sur une carte sans eau ni personnages.
+func _refresh_anim_process() -> void:
+	if not is_inside_tree():
+		return
+	var animated := _pixel_active and (_pixel_water_frames > 1 or _pixel_has_characters)
+	set_process(animated or _has_animated_effects())
+
+func _has_animated_effects() -> bool:
+	for effect_variant in effects:
+		if effect_variant is Dictionary and not bool((effect_variant as Dictionary).get("hidden", false)):
+			return true
+	return not _effect_flash.is_empty()
+
+## Déclenche visuellement un effet (flash + anneau). Appelé par la session.
+func trigger_effect(effect_id: String) -> void:
+	if effect_id.is_empty():
+		return
+	_effect_flash[effect_id] = _pixel_now()
+	_refresh_anim_process()
+	queue_redraw()
+
+## Déclenche tous les effets visibles (bouton ▶ de la barre d'outils).
+func trigger_all_effects() -> void:
+	for effect_variant in effects:
+		if effect_variant is Dictionary:
+			_effect_flash[str((effect_variant as Dictionary).get("id", ""))] = _pixel_now()
+	_refresh_anim_process()
+	queue_redraw()
 
 func set_session_tool(mode: String, extra: Dictionary = {}) -> void:
 	session_tool = { "mode": mode }
@@ -198,7 +257,11 @@ func _recalc_base_cell() -> void:
 	var avail := _get_viewport_size()
 	var by_w := int(avail.x / w)
 	var by_h := int(avail.y / h)
-	var max_fit := 12 if MapData.is_world_map(map_data) else 48
+	# Cartes monde : plafond relevé en pixel-art pour que l'atlas 16 px reste
+	# lisible (2×) ; le rendu historique peint garde son cadrage compact.
+	var max_fit := 48
+	if MapData.is_world_map(map_data):
+		max_fit = 32 if _compute_pixel_active() else 12
 	_base_cell = maxi(MIN_CELL, mini(max_fit, mini(by_w, by_h)))
 	# Pixel-art : le cadrage complet resterait net en multiples entiers de la
 	# tuile source (16 px). Les zooms manuels restent libres.
@@ -273,11 +336,14 @@ func _draw() -> void:
 	if _pixel_active:
 		_draw_pixel_ground(w, h, cs, explored_set)
 		_draw_areas()
+		_draw_zones(explored_set)
 		_draw_marker_cluster_backgrounds(cluster_info)
 		_draw_pixel_actors(w, h, cs, explored_set, cluster_info)
 	else:
 		_draw_historical(w, h, cs, explored_set, cluster_info)
 
+	# Effets MJ : au-dessus du sol et des acteurs (pulsation / flash).
+	_draw_effects(explored_set)
 	_draw_notes()
 	_draw_overlay()
 
@@ -300,6 +366,7 @@ func _draw_historical(w: int, h: int, cs: int, explored_set: Dictionary, cluster
 
 	_draw_props(explored_set)
 	_draw_areas()
+	_draw_zones(explored_set)
 	_draw_marker_cluster_backgrounds(cluster_info)
 
 	for y in range(h):
@@ -364,7 +431,7 @@ func _refresh_pixel_state() -> void:
 			_pixel_anim_time = 0.0
 			_pixel_anim_accum = 0.0
 	if not _pixel_active:
-		set_process(false)
+		_refresh_anim_process()
 		return
 	_ensure_pixel_plan()
 
@@ -411,7 +478,7 @@ func _ensure_pixel_plan() -> void:
 					_pixel_decor_plan.append(decor)
 	_pixel_draw_order = _build_terrain_draw_order()
 	_pixel_has_characters = _has_animatable_characters()
-	set_process(_pixel_water_frames > 1 or _pixel_has_characters)
+	_refresh_anim_process()
 
 func _build_terrain_draw_order() -> Array:
 	var order: Array = []
@@ -448,9 +515,10 @@ func _has_animatable_characters() -> bool:
 			return true
 	return false
 
-## Animation ~8 im/s (eau 6 im/s côté tuiles) : ne repeint que si visible.
+## Animation ~8 im/s (eau 6 im/s côté tuiles, effets MJ en pulsation) : ne
+## repeint que si visible.
 func _process(delta: float) -> void:
-	if not _pixel_active or not is_visible_in_tree():
+	if not is_visible_in_tree():
 		return
 	_pixel_anim_time = Time.get_ticks_msec() * 0.001
 	_pixel_anim_accum += delta
@@ -720,6 +788,176 @@ func _draw_areas() -> void:
 				draw_rect(box, Color(0.96, 0.92, 0.80, 0.96), true)
 				draw_string(font, Vector2(box.position.x + 8.0, box.position.y + tw.y + 2.0),
 					label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.16, 0.12, 0.08))
+
+# ---------------------------------------------------------------------------
+# Zones et effets MJ (canvas pixel, éditeur + session simple)
+# ---------------------------------------------------------------------------
+
+## Centre d'une zone / d'un effet en pixels locaux. Convention de grille du
+## document et de la session : le centre de la case x est x (comme la 3D).
+func _zone_effect_center(elem: Dictionary, cs: float) -> Vector2:
+	return pan_offset + Vector2(
+		(float(elem.get("x", 0.0)) + 0.5) * cs,
+		(float(elem.get("y", 0.0)) + 0.5) * cs
+	)
+
+## Cellule d'ancrage sous brouillard : une zone/effet n'apparaît que si sa
+## case centrale a été révélée.
+func _zone_effect_visible_under_fog(elem: Dictionary, explored_set: Dictionary) -> bool:
+	if not fog_enabled:
+		return true
+	var cx := int(floor(float(elem.get("x", 0.0))))
+	var cy := int(floor(float(elem.get("y", 0.0))))
+	return explored_set.has(_cell_key(cx, cy))
+
+func _zone_color(zone: Dictionary) -> Color:
+	var hex := str(zone.get("color", "#c9a227")).strip_edges()
+	if hex.is_empty() or not Color.html_is_valid(hex):
+		return Color(0.79, 0.64, 0.15)
+	var col := Color.html(hex)
+	col.a = 1.0
+	return col
+
+## Zones au sol : sous les acteurs, translucides, bordure + libellé.
+func _draw_zones(explored_set: Dictionary) -> void:
+	var cs := float(get_cell_size())
+	for zone_variant in zones:
+		if not zone_variant is Dictionary:
+			continue
+		var zone: Dictionary = zone_variant
+		if bool(zone.get("hidden", false)):
+			continue
+		if not _zone_effect_visible_under_fog(zone, explored_set):
+			continue
+		var color := _zone_color(zone)
+		var center := _zone_effect_center(zone, cs)
+		var radius := maxf(0.5, float(zone.get("radius", 1.5)))
+		var shape := str(zone.get("shape", "circle"))
+		var rect := Rect2()
+		if shape == "rect":
+			var zw := maxf(0.5, float(zone.get("w", zone.get("width", radius * 2.0))))
+			var zh := maxf(0.5, float(zone.get("h", zone.get("height", radius * 2.0))))
+			rect = Rect2(center - Vector2(zw, zh) * cs * 0.5, Vector2(zw, zh) * cs)
+			draw_rect(rect, Color(color.r, color.g, color.b, 0.16))
+			draw_rect(rect, Color(color.r, color.g, color.b, 0.72), false, maxf(1.0, cs * 0.08))
+			# Repères de coin pixel (lisibilité sans texture).
+			var mark := maxf(2.0, cs * 0.12)
+			for corner in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
+				draw_rect(Rect2(corner - Vector2(mark, mark) * 0.5, Vector2(mark, mark)), Color(color.r, color.g, color.b, 0.9))
+		else:
+			var r := radius * cs
+			rect = Rect2(center - Vector2(r, r), Vector2(r, r) * 2.0)
+			draw_circle(center, r, Color(color.r, color.g, color.b, 0.14))
+			draw_arc(center, r, 0.0, TAU, 40, Color(color.r, color.g, color.b, 0.72), maxf(1.0, cs * 0.08))
+			# Pointillés intérieurs : disque lisible sans aplat lourd.
+			draw_arc(center, r * 0.55, 0.0, TAU, 28, Color(color.r, color.g, color.b, 0.35), 1.0)
+		var label := str(zone.get("label", "")).strip_edges()
+		if not label.is_empty() and cs >= 16.0:
+			_draw_zone_label(center + Vector2(0, -radius * cs - 4.0), label, color, cs)
+		elif not label.is_empty():
+			_draw_nameplate(rect, label)
+
+func _draw_zone_label(anchor: Vector2, text: String, color: Color, cs: float) -> void:
+	var font := ThemeDB.fallback_font
+	var fs := maxi(10, int(cs * 0.30))
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var box := Rect2(anchor - Vector2(tw.x * 0.5 + 6.0, tw.y + 4.0), tw + Vector2(12.0, 8.0))
+	draw_rect(box.grow(1.0), Color(0.08, 0.06, 0.05, 0.85), true)
+	draw_rect(box, Color(color.r, color.g, color.b, 0.85), false, 1.0)
+	draw_string(font, box.position + Vector2(6.0, tw.y + 1.0), text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.96, 0.92, 0.82))
+
+## Effets au-dessus des acteurs : glyphe pixel pulsé + lueur ; à l'état
+## déclenché, flash et anneau brefs.
+func _draw_effects(explored_set: Dictionary) -> void:
+	if effects.is_empty():
+		return
+	var cs := float(get_cell_size())
+	var now := _pixel_now()
+	for effect_variant in effects:
+		if not effect_variant is Dictionary:
+			continue
+		var effect: Dictionary = effect_variant
+		if bool(effect.get("hidden", false)):
+			continue
+		if not _zone_effect_visible_under_fog(effect, explored_set):
+			continue
+		var eid := str(effect.get("id", ""))
+		var preset_id := str(effect.get("preset", effect.get("type", "fire")))
+		var preset: Dictionary = EffectPresetsScript.get_preset(preset_id)
+		var color: Color = preset.get("color", Color(1.0, 0.5, 0.1, 0.9))
+		if effect.get("color") is String and Color.html_is_valid(str(effect.get("color"))):
+			color = Color.html(str(effect.get("color")))
+			color.a = 1.0
+		var center := _zone_effect_center(effect, cs)
+		var radius := maxf(0.25, float(effect.get("radius", 1.0))) * cs
+		var pulse := 0.5 + 0.5 * sin(now * 3.0 + float(absi(eid.hash()) % 17))
+		var flash_start := float(_effect_flash.get(eid, -1000.0))
+		var since := now - flash_start
+		var flashing := since >= 0.0 and since < 0.9
+		var triggered := bool(effect.get("triggered", false))
+		# Lueur de sol.
+		var glow_alpha := 0.10 + 0.10 * pulse
+		if triggered:
+			glow_alpha += 0.12
+		if flashing:
+			glow_alpha += 0.30 * (1.0 - since / 0.9)
+		draw_circle(center, radius * (0.85 + 0.12 * pulse), Color(color.r, color.g, color.b, clampf(glow_alpha, 0.0, 0.65)))
+		# Glyphe pixel selon le preset.
+		var glyph := radius * (0.55 + 0.08 * pulse)
+		_draw_effect_glyph(preset_id, center, glyph, color)
+		# Anneau + flash de déclenchement.
+		if flashing:
+			var t := since / 0.9
+			draw_arc(center, radius * (0.7 + t * 1.1), 0.0, TAU, 40, Color(1, 1, 1, 0.85 * (1.0 - t)), maxf(1.5, cs * 0.10))
+			draw_circle(center, radius * (1.0 - t) * 0.9, Color(1, 1, 0.92, 0.35 * (1.0 - t)))
+		if triggered and not flashing:
+			var ring := 0.5 + 0.5 * sin(now * 2.2)
+			draw_arc(center, radius * (0.95 + 0.15 * ring), 0.0, TAU, 36, Color(color.r, color.g, color.b, 0.35 + 0.3 * ring), maxf(1.0, cs * 0.07))
+		# Libellé du preset (petit, lisible en session comme en éditeur).
+		var label := str(effect.get("label", preset.get("label", preset_id))).strip_edges()
+		if cs >= 20.0 and not label.is_empty():
+			_draw_nameplate(Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0), label)
+
+## Glyphes pixel-art simples, sans emoji : flamme, volutes, éclats, pluie.
+func _draw_effect_glyph(preset_id: String, center: Vector2, size: float, color: Color) -> void:
+	var bright := Color(minf(color.r + 0.25, 1.0), minf(color.g + 0.2, 1.0), minf(color.b + 0.15, 1.0), 0.95)
+	var dim := Color(color.r, color.g, color.b, 0.8)
+	match preset_id:
+		"fire":
+			# Flamme : trois triangles empilés (corps, cœur, étincelle).
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(0, -size), center + Vector2(size * 0.55, size * 0.5),
+				center + Vector2(-size * 0.55, size * 0.5),
+			]), dim)
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(0, -size * 0.45), center + Vector2(size * 0.3, size * 0.45),
+				center + Vector2(-size * 0.3, size * 0.45),
+			]), bright)
+			draw_rect(Rect2(center + Vector2(size * 0.2, -size * 0.9), Vector2(maxf(1.0, size * 0.14), maxf(1.0, size * 0.14))), bright)
+		"smoke":
+			for i in range(3):
+				var offset := Vector2(sin(float(i) * 2.1) * size * 0.35, -size * 0.30 * float(i))
+				draw_circle(center + offset, size * (0.5 - 0.09 * float(i)), Color(color.r, color.g, color.b, 0.30))
+			draw_circle(center + Vector2(0, -size * 0.7), size * 0.22, Color(color.r, color.g, color.b, 0.5))
+		"magic":
+			# Éclat en losange + petites étoiles.
+			var diamond := PackedVector2Array([
+				center + Vector2(0, -size), center + Vector2(size * 0.5, 0),
+				center + Vector2(0, size), center + Vector2(-size * 0.5, 0),
+			])
+			draw_colored_polygon(diamond, dim)
+			draw_circle(center, size * 0.22, bright)
+			for angle in [0.0, 2.0, 4.0]:
+				var p := center + Vector2(cos(angle), sin(angle)) * size * 0.85
+				draw_rect(Rect2(p - Vector2.ONE, Vector2(2, 2) * maxf(1.0, size * 0.10)), bright)
+		"rain":
+			for i in range(4):
+				var x := center.x - size * 0.6 + float(i) * size * 0.38
+				draw_line(Vector2(x, center.y - size * 0.8), Vector2(x - size * 0.12, center.y + size * 0.35), Color(color.r, color.g, color.b, 0.55), maxf(1.0, size * 0.10))
+		_:
+			draw_circle(center, size * 0.6, dim)
+			draw_circle(center, size * 0.28, bright)
 
 func _draw_notes() -> void:
 	if not bool(overlay.get("show_notes", false)):
@@ -1053,6 +1291,18 @@ func _draw_token(rect: Rect2, token: Dictionary, cs: int) -> void:
 		draw_arc(inner.get_center(), mini(inner.size.x, inner.size.y) * 0.38, 0.0, TAU, 24, Color(0, 0, 0, 0.45), 1.5)
 		return
 	_draw_quiet_pin(inner, marker_type)
+
+## Effet dont la case d'ancrage correspond au clic (déclenchement au clic).
+func _effect_at(x: int, y: int) -> Dictionary:
+	for effect_variant in effects:
+		if not effect_variant is Dictionary:
+			continue
+		var effect: Dictionary = effect_variant
+		if bool(effect.get("hidden", false)):
+			continue
+		if int(round(float(effect.get("x", -999)))) == x and int(round(float(effect.get("y", -999)))) == y:
+			return effect
+	return {}
 
 func _static_marker_at(x: int, y: int) -> Dictionary:
 	for mk in map_data.get("markers", []):
@@ -1457,6 +1707,12 @@ func _handle_cell_click(x: int, y: int, double_click: bool = false) -> void:
 
 	if _is_place_tool():
 		cell_clicked.emit(x, y)
+		return
+
+	# Clic sur un effet (outil Sélection, session MJ) : le déclencher visuellement.
+	var effect := _effect_at(x, y)
+	if is_gm and not effect.is_empty() and _token_at(x, y).is_empty():
+		effect_trigger_requested.emit(str(effect.get("id", "")))
 		return
 
 	var info := _inspect_payload(x, y)

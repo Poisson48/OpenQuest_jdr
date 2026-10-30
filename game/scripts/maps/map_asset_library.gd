@@ -164,8 +164,9 @@ static func get_asset(asset_path: String) -> Dictionary:
 # ===========================================================================
 
 ## Copie une image dans la bibliothèque et l'ajoute à l'index.
+## `default_size` > 0 impose la taille en cases (sinon taille de la catégorie).
 ## Renvoie l'entrée créée, ou {} en cas d'échec.
-static func import_asset(source_path: String, category_id: String, display_name: String = "") -> Dictionary:
+static func import_asset(source_path: String, category_id: String, display_name: String = "", default_size: float = 0.0) -> Dictionary:
 	if source_path.is_empty() or not FileAccess.file_exists(source_path):
 		return {}
 	if SUPPORTED_EXTENSIONS.find(source_path.get_extension().to_lower()) < 0:
@@ -188,11 +189,13 @@ static func import_asset(source_path: String, category_id: String, display_name:
 	var entry := _make_entry(dest, category_id)
 	if not display_name.is_empty():
 		entry["name"] = display_name
+	if default_size > 0.0:
+		entry["size"] = default_size
 	# La taille naturelle suit les proportions de l'image.
 	var pixels := image_size(dest)
 	if pixels != Vector2i.ZERO:
-		var base := category_default_size(category_id)
-		entry["size"] = base
+		if default_size <= 0.0:
+			entry["size"] = category_default_size(category_id)
 		entry["ratio"] = float(pixels.x) / maxf(float(pixels.y), 1.0)
 	var entries := load_index()
 	entries.append(entry)
@@ -211,7 +214,7 @@ static func remove_asset(asset_path: String) -> bool:
 	if removed:
 		save_index(kept)
 	if asset_path.begins_with("user://") and FileAccess.file_exists(asset_path):
-		DirAccess.remove_absolute(asset_path)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(asset_path))
 	_texture_cache.erase(asset_path)
 	_thumbnail_cache.erase(asset_path)
 	return removed

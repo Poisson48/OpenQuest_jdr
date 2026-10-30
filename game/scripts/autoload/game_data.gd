@@ -2339,7 +2339,7 @@ func reveal_fog_cells(map_id: String, cells: Array) -> void:
 			entry["fogRevealed"].append(k)
 	save_map_play_and_sync()
 
-func place_map_effect(map_id: String, preset: String, gx: float, gy: float, radius: float = 1.0) -> Dictionary:
+func place_map_effect(map_id: String, preset: String, gx: float, gy: float, radius: float = 1.0, gm_only: bool = false, label: String = "") -> Dictionary:
 	var entry := get_map_play_entry(map_id)
 	var effect := {
 		"id": generate_id("fx"),
@@ -2348,7 +2348,8 @@ func place_map_effect(map_id: String, preset: String, gx: float, gy: float, radi
 		"x": gx, "y": gy,
 		"radius": radius,
 		"triggered": false,
-		"label": preset,
+		"label": label if not label.is_empty() else preset,
+		"gmOnly": gm_only,
 	}
 	entry["effects"].append(effect)
 	save_map_play_and_sync()
@@ -2370,7 +2371,7 @@ func stop_map_effect(map_id: String, effect_id: String) -> void:
 			break
 	save_map_play_and_sync()
 
-func place_map_zone(map_id: String, gx: float, gy: float, shape: String = "circle", radius: float = 1.5, label: String = "") -> Dictionary:
+func place_map_zone(map_id: String, gx: float, gy: float, shape: String = "circle", radius: float = 1.5, label: String = "", color: String = "#c9a227", gm_only: bool = false) -> Dictionary:
 	var entry := get_map_play_entry(map_id)
 	var zone := {
 		"id": generate_id("zone"),
@@ -2379,8 +2380,11 @@ func place_map_zone(map_id: String, gx: float, gy: float, shape: String = "circl
 		"radius": radius,
 		"width": radius * 2,
 		"height": radius * 2,
+		"w": radius * 2,
+		"h": radius * 2,
 		"label": label,
-		"color": "#c9a227",
+		"color": color,
+		"gmOnly": gm_only,
 	}
 	entry["zones"].append(zone)
 	save_map_play_and_sync()
@@ -4130,6 +4134,18 @@ func apply_map_play_action(map_id: String, x: int, y: int, tool: Dictionary) -> 
 		place_member_token(map_id, x, y, mid)
 	elif mode == "marker":
 		place_marker_token(map_id, x, y, tool.get("markerType", ""))
+	elif mode == "effect":
+		place_map_effect(
+			map_id, str(tool.get("preset", "fire")), float(x), float(y),
+			float(tool.get("radius", 1.0)), bool(tool.get("gmOnly", false)),
+			str(tool.get("label", ""))
+		)
+	elif mode == "zone":
+		place_map_zone(
+			map_id, float(x), float(y), str(tool.get("shape", "circle")),
+			float(tool.get("radius", 1.5)), str(tool.get("label", "")),
+			str(tool.get("color", "#c9a227")), bool(tool.get("gmOnly", false))
+		)
 	save_map_play_and_sync()
 
 func _find_party_member(member_id: String) -> Dictionary:

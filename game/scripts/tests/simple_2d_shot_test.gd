@@ -22,6 +22,7 @@ extends SceneTree
 const OUT_DOCS := "res://../docs/screenshots"
 const MAP_ID := "demo-crypte-brumeval"
 const SHOWCASE_ID := "demo-village-simple"
+const WORLD_ID := "demo-valbois-monde"
 const RENDER_SIZE := Vector2i(960, 600)
 
 var _failed := false
@@ -45,6 +46,8 @@ func _run() -> void:
 	_assert("map_simple", str(map.get("renderMode", "simple")) == "simple")
 	var showcase: Dictionary = md.get_by_id(SHOWCASE_ID)
 	_assert("showcase_present_%s" % SHOWCASE_ID, not showcase.is_empty())
+	var world: Dictionary = md.get_by_id(WORLD_ID)
+	_assert("world_present_%s" % WORLD_ID, not world.is_empty())
 
 	await _shot_render(map, "_render")
 	if not showcase.is_empty():
@@ -53,6 +56,10 @@ func _run() -> void:
 		# que le cadrage complet qui réduit les tuiles 16 px à 1,5x.
 		await _shot_render(showcase, "_village", 32, Vector2(18.5, 12.5))
 		await _shot_render(showcase, "_village_fit")
+	if not world.is_empty():
+		_assert("world_simple", str(world.get("renderMode", "simple")) == "simple")
+		_assert("world_kind", str(world.get("mapKind", "")) == "world")
+		await _shot_render(world, "_monde", 32, Vector2(18, 12))
 	await _shot_session(gd)
 	await _shot_editor(md, MAP_ID, "_editeur")
 	if not showcase.is_empty():

@@ -49,9 +49,27 @@ envoyés au joueur), **notes MJ visibles du seul MJ**, **outil Mesure en
 session**, **outils Voile+/Voile− (brouillard) pour le MJ**, **garde de
 sauvegarde** avant de quitter l'éditeur.
 
+**Round 3 (même branche)** : **zones et effets** arrivent dans le mode simple
+(outils éditeur rond/rect/effet, rendu 2D pixel animé au sol et au-dessus des
+acteurs, pose en session MJ, filtrage joueur, déclenchement visuel), l'**import/
+export JSON de carte** et l'**import de décors dans la biblio simple** sont
+livrés, une **carte monde démo** (`demo-valbois-monde`, 36×24, biomes + liens
+monde → local + brouillard de monde) exerce la navigation entre échelles, et
+les défauts de création de carte sont corrigés (plaines en monde, herbe/rue en
+local, fog explicite). La barre d'outils session s'enroule proprement et les
+marqueurs y deviennent des pictogrammes pour rester sur une rangée.
+
 | Avant (début de branche) | Après (état final) |
 |---|---|
 | ![Avant](../docs/screenshots/carte_2d_avant_village_village.png) | ![Après](../docs/screenshots/carte_2d_final_village.png) |
+
+Carte monde 2D simple (navigation monde ↔ local, biomes autotilés) :
+
+![Carte monde](../docs/screenshots/carte_2d_final_monde.png)
+
+Zones et effets en session simple (zone « Aura », piège rectangulaire, effets feu/magie) :
+
+![Zones et effets](../docs/screenshots/carte_2d_zones_session.png)
 
 État final du rendu du moteur (Brumeval, 48 px/case = 3× pixel-art) :
 
@@ -85,7 +103,7 @@ Barème de réussite (une carte simple est « au niveau » si **tout** est coch�
 | 6 | **Eau / animations** | eau animée 4 frames, écume sur les berges | ✅ 4 frames à 6 im/s, écume sur côtés ouverts, intérieur pur | **P1 fait** |
 | 7 | **Décors** | arbres, buissons, rochers, bâtiments pixel intégrés à l'échelle | ✅ 38 sprites, ancrage bas-centre, substitution par correspondance de noms | **P1 fait** |
 | 8 | **Cadrage / lisibilité** | carte entière lisible, zoom crispe (nearest) | ✅ NEAREST, cadrage complet arrondi au multiple de 16 px ; zoom manuel libre (crénelage possible hors cadrage) | **P1 partiel** |
-| 9 | **Tout faire en simplifié** | peindre, décorer, PNJ, lieux, notes, fog, tokens, navigation, mesure, undo — mêmes rendu session/édition | ⚠️ 42 OK / 15 partiels / 17 absents (audit) — voir §6.1 | **P0 en cours** |
+| 9 | **Tout faire en simplifié** | peindre, décorer, PNJ, lieux, notes, fog, tokens, zones/effets, import/export, navigation, mesure, undo — mêmes rendu session/édition | ✅ éditeur + session couverts (rounds 2–3) ; restent liens/templates, sélection multiple, LOS, deltas P2P — voir §6.1 | **P1 en cours** |
 | 10 | **Non-régression** | cartes existantes et mode complexe 3D inchangés | ✅ fallback + `pixelArt:false`, tests existants verts (voir §7) | **P0 fait** |
 
 ---
@@ -166,6 +184,13 @@ terrain d'essai pour toutes les fonctionnalités du mode simple.
 - `game/scripts/tests/simple_fog_test.gd` : 83 checks (activation fog
   local/monde, union `explored`+`fogRevealed`, seed, révélation sur
   déplacement, filtre joueur, notes MJ, mesure) ;
+- `game/scripts/tests/simple_zones_effects_test.gd` : 146 checks (outils
+  zone/effet éditeur, sérialisation `playDefaults.zones/effects`, round-trip,
+  undo/gomme, rendu canvas, déclenchement, filtre joueur, cadrage monde) ;
+- `game/scripts/tests/simple_map_io_test.gd` : ~50 checks (export/import JSON
+  de carte, upsert, erreurs, import de décors biblio) ;
+- `game/scripts/tests/simple_world_navigation_test.gd` : carte monde démo
+  (données, liens monde↔local, brouillard de monde, rendu pixel, aller-retour) ;
 - `scripts/run_tests.ps1` corrigé : plus de `--quit` (il tronquait les tests
   asynchrones), timeout par test, détection des lignes `FAIL/SKIP` ;
 - `semantic_move_test` réparé (charge sa fixture `data/maps/` au lieu de
@@ -204,17 +229,26 @@ Le **round 2** a traité les manques bloquants n°1, 3, 4, 6 et 7 :
 | Vue joueur non filtrée (tokens `gmOnly`/`hidden`) | ✅ filtre joueur dédié simple (tokens/effets/zones + cases sous brouillard) |
 | Pas de garde de sauvegarde | ✅ dialogue « Sauvegarder avant de quitter ? » sur le retour au Hub (`has_unsaved_changes()`) |
 
+Le **round 3** a traité les points suivants :
+
+| Manque initial | État round 3 |
+|---|---|
+| Zones / effets / déclenchement absents du simple | ✅ outils Zone ronde / Zone rect / Effet dans l'éditeur (label, couleur, rayon, presets feu/fumée/magie/pluie, caché MJ), rendu 2D pixel (zones au sol, effets animés + flash de déclenchement), pose et déclenchement en session MJ, filtre joueur |
+| Import/export JSON absent | ✅ export/import JSON depuis l'éditeur 2D (FileDialog, API testable, JSON indenté, upsert, erreurs gérées) + import de décors dans la biblio simple |
+| Défauts de création de carte | ✅ monde rempli de plaines, local herbe (rue en enquête), `fogEnabled` explicite (monde oui, local non) |
+| Pas de démo monde / navigation monde↔local à l'échelle pixel | ✅ carte monde `demo-valbois-monde` 36×24 (9 biomes, 2 liens monde→local, brouillard de monde, cadrage pixel 32) + test de navigation aller-retour |
+
 Restent à traiter (priorité suivante) :
 
-1. **Zones / effets / déclenchement** absents du registre session simple.
-2. **Liens entre éléments / templates / groupes**, sélection multiple, presse-papiers.
-3. **Import/export JSON** de carte simple absent.
-4. **Création de carte** : défauts discutables (tout `floor`/`grass`, monde 48×32 hors palette).
-5. **LOS / vision par token + portes** en mode simple (le fog est aujourd'hui une
+1. **Liens entre éléments / templates / groupes**, sélection multiple, presse-papiers.
+2. **LOS / vision par token + portes** en mode simple (le fog est aujourd'hui une
    exploration par cases, pas une ligne de vue).
-6. **Multijoueur** : sync par deltas et resynchronisation partielle encore
-   incomplètes ; les placements simple rediffusent l'état complet.
-7. **Biblio simple** : pas d'import de décors (contrairement à l'éditeur complexe).
+3. **Gomme de session** ne retire pas encore zones/effets ; fog MJ global
+   (les zones/effets d'une case non révélée restent masqués aussi pour le MJ).
+4. **Multijoueur** : sync par deltas et resynchronisation partielle encore
+   incomplètes ; poses simple (dont zones/effets) rediffusent l'état complet.
+5. **Éditeur** : sélection multiple/rectangle/flèches/presse-papiers, défauts de
+   carte monde (taille 48×32), import d'un id de démo non persistant au redémarrage.
 
 ### 6.2 Priorité 2 — finition graphique
 
@@ -255,16 +289,18 @@ $env:GODOT_BIN = 'C:\...\Godot_v4.7.2-stable_win64_console.exe'
     --script res://scripts/tests/simple_2d_shot_test.gd -- --prefix=carte_2d_final
 ```
 
-**Résultat de la suite complète (30/10, après round 2)** : **37 tests,
+**Résultat de la suite complète (30/10, après round 3)** : **40 tests,
 7 échecs, tous pré-existants sur `main`** (vérifié sur un worktree `main`
 propre) : `map_camera_test`, `map_props_test`, `valbois_diorama_setup`,
 `valbois_screenshot_test` (chemins `/home`), `webrtc_pooling_e2e_test`,
 `webrtc_stun_test` (WebRTC/hôte), `table_poc_screenshot_test` (hang headless :
 test 3D prévu fenêtré). Les tests carte 2D sont verts : `simple_pixel_render_test`
-(72 checks), `simple_editor_token_test` (24), `simple_fog_test` (83 headless),
-`simple_map_editor_test`, `map_mode_test`, `map_editor_test`, `map_areas_test`,
-`semantic_move_test` (réparé), `session_map_input_test`,
-`session_halfscreen_layout_test`, `simple_2d_shot_test` (headless et fenêtré).
+(72 checks), `simple_editor_token_test` (24), `simple_fog_test` (83),
+`simple_zones_effects_test` (146), `simple_map_io_test` (~50),
+`simple_world_navigation_test` (34), `simple_map_editor_test`, `map_mode_test`,
+`map_editor_test`, `map_areas_test`, `semantic_move_test` (réparé),
+`session_map_input_test`, `session_halfscreen_layout_test`,
+`simple_2d_shot_test` (headless et fenêtré).
 
 ---
 

@@ -45,7 +45,7 @@ const DEFS := [
 	},
 	{
 		"id": EFFECT, "label": "Effet", "glyph": "Effet", "group": "gm",
-		"modes": ["complex"], "gm_only": true,
+		"modes": ["simple", "complex"], "gm_only": true,
 		"hint": "Clic : poser un effet (feu, fumée, magie). ▶ le déclenche.",
 	},
 	{
@@ -65,7 +65,7 @@ const DEFS := [
 	},
 	{
 		"id": ZONE, "label": "Zone", "glyph": "Zone", "group": "gm",
-		"modes": ["complex"], "gm_only": true,
+		"modes": ["simple", "complex"], "gm_only": true,
 		"hint": "Clic : marquer une zone d'effet (sort, piège, aura).",
 	},
 	{
@@ -175,6 +175,21 @@ static func to_simple_tool(tool: Dictionary) -> Dictionary:
 			return { "mode": FOG, "reveal": true }
 		FOG_HIDE:
 			return { "mode": FOG, "reveal": false }
+		EFFECT:
+			return {
+				"mode": EFFECT,
+				"preset": str(tool.get("preset", EFFECT_PRESETS[0])),
+				"radius": float(tool.get("radius", 1.0)),
+				"label": str(tool.get("label", "")),
+			}
+		ZONE:
+			return {
+				"mode": ZONE,
+				"shape": str(tool.get("shape", "circle")),
+				"radius": float(tool.get("radius", 1.5)),
+				"label": str(tool.get("label", "Zone")),
+				"color": str(tool.get("color", "#c9a227")),
+			}
 		_:
 			return { "mode": SELECT }
 

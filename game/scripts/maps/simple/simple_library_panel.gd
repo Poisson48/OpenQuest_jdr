@@ -1,30 +1,101 @@
 extends VBoxContainer
 
 ## Bibliothèque 2D : tuiles, marqueurs, décors sprite.
+## Le bouton « Importer un décor… » copie les images choisies dans
+## `user://map_assets/props/<catégorie>/` via `MapAssetLibrary`, puis rafraîchit
+## la liste. Même flux que la bibliothèque du mode complexe.
 
 signal tile_picked(tile_id: String)
 signal marker_picked(marker_id: String)
 signal prop_picked(asset_path: String, size: float)
 signal refresh_assets_pressed
+signal assets_imported(count: int, category_id: String)
 
 const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
+const IMAGE_FILTERS := [
+	"*.png ; Images PNG (fond transparent)",
+	"*.webp ; Images WebP",
+	"*.jpg, *.jpeg ; Images JPEG",
+]
 
 var _tile_host: HBoxContainer
 var _marker_host: HBoxContainer
 var _prop_host: GridContainer
 var _category_row: HBoxContainer
+var _import_hint: Label
+var _import_size_spin: SpinBox
 var _prop_category: String = "buildings"
+var _import_dialog: FileDialog
 
 func _ready() -> void:
 	_tile_host = %TileBox
 	_marker_host = %MarkerBox
 	_prop_host = %PropGrid
 	_category_row = %PropCategoryRow
+	_import_hint = %LblImportHint
+	_import_size_spin = %PropImportSize
+	if _import_size_spin:
+		_import_size_spin.value = AssetLibraryScript.category_default_size(_prop_category)
 	%BtnRefreshProps.pressed.connect(func():
 		refresh_assets_pressed.emit()
 		rebuild_props()
 	)
+	%BtnImportProps.pressed.connect(_open_import_dialog)
 	_fill_categories()
+
+# ===========================================================================
+# Import de décors
+# ===========================================================================
+
+func _open_import_dialog() -> void:
+	if _import_dialog == null:
+		_import_dialog = FileDialog.new()
+		_import_dialog.title = "Importer des décors"
+		_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+		_import_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_import_dialog.filters = PackedStringArray(IMAGE_FILTERS)
+		_import_dialog.files_selected.connect(_on_import_files_selected)
+		add_child(_import_dialog)
+	_import_dialog.popup_centered(Vector2i(820, 560))
+
+func _on_import_files_selected(paths: PackedStringArray) -> void:
+	import_assets(paths, _prop_category, _import_size_value())
+
+func _import_size_value() -> float:
+	if _import_size_spin == null:
+		return 0.0
+	return maxf(0.25, float(_import_size_spin.value))
+
+## Import pur (testable headless) : copie les images, les range dans la
+## catégorie et rafraîchit la grille. Renvoie les entrées créées.
+## `default_size` > 0 impose la taille en cases des décors importés.
+func import_assets(paths: Array, category_id: String, default_size: float = 0.0) -> Array:
+	var entries: Array = []
+	for path_variant in paths:
+		var path := str(path_variant)
+		var entry := AssetLibraryScript.import_asset(path, category_id, "", default_size) as Dictionary
+		if entry.is_empty():
+			continue
+		entries.append(entry)
+	rebuild_props()
+	if entries.is_empty():
+		_set_import_hint("Aucun décor importé (formats acceptés : PNG, WebP, JPG).")
+	else:
+		refresh_assets_pressed.emit()
+		assets_imported.emit(entries.size(), category_id)
+		_set_import_hint("%d décor(s) importé(s) dans « %s »." % [
+			entries.size(), str(AssetLibraryScript.category(category_id).get("label", category_id)),
+		])
+	return entries
+
+func _set_import_hint(text: String) -> void:
+	if _import_hint == null:
+		return
+	_import_hint.text = text
+
+# ===========================================================================
+# Listes
+# ===========================================================================
 
 func rebuild_tiles(map_data: Dictionary, selected: String) -> void:
 	_clear(_tile_host)
@@ -89,6 +160,8 @@ func _fill_categories() -> void:
 		var cid := str(entry.get("id", ""))
 		btn.pressed.connect(func():
 			_prop_category = cid
+			if _import_size_spin:
+				_import_size_spin.value = AssetLibraryScript.category_default_size(cid)
 			_fill_categories()
 			rebuild_props()
 		)

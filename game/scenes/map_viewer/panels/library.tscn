@@ -51,10 +51,46 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="BtnRefreshProps" type="Button" parent="."]
+[node name="PropActions" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnImportProps" type="Button" parent="PropActions"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "↺ Rafraîchir les décors"
+size_flags_horizontal = 3
+tooltip_text = "Importer des images de décors (PNG/WebP/JPG) dans la catégorie sélectionnée."
+text = "⬇ Importer un décor…"
+
+[node name="BtnRefreshProps" type="Button" parent="PropActions"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Rafraîchir la liste des décors"
+text = "↺"
+
+[node name="LblImportSize" type="Label" parent="PropActions"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 11
+text = "Taille"
+
+[node name="PropImportSize" type="SpinBox" parent="PropActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(86, 0)
+layout_mode = 2
+min_value = 0.25
+max_value = 16.0
+step = 0.25
+value = 2.0
+tooltip_text = "Taille par défaut (en cases) des décors importés."
+
+[node name="LblImportHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 11
+text = ""
+autowrap_mode = 3
 
 [node name="PropScroll" type="ScrollContainer" parent="."]
 custom_minimum_size = Vector2(0, 160)

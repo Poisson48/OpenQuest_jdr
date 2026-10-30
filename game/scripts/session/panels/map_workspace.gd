@@ -165,6 +165,8 @@ func describe() -> Dictionary:
 		"speech_bubbles": stage.speech_bubble_count() if stage else 0,
 		"fog_active": stage.is_simple_fog_active() if stage else false,
 		"visible_tokens": stage.get_visible_token_count() if stage else 0,
+		"visible_effects": stage.get_visible_effect_count() if stage else 0,
+		"visible_zones": stage.get_visible_zone_count() if stage else 0,
 		"simple_overlay": stage.get_simple_overlay() if stage else {},
 	}
 
@@ -240,6 +242,8 @@ func _configure_stage(state: Dictionary, ctx: Dictionary, map_id: String) -> voi
 		# depuis playDefaults), et vue joueur filtrée (gmOnly/hidden + fog).
 		var simple_view: Dictionary = GameData.filter_simple_map_entries_for_player(map_id, _is_gm)
 		payload["tokens"] = simple_view.get("tokens", [])
+		payload["effects"] = simple_view.get("effects", [])
+		payload["zones"] = simple_view.get("zones", [])
 		payload["explored"] = GameData.get_simple_visible_cells(map_id)
 		payload["revealed_markers"] = GameData.get_revealed_markers(map_id)
 		payload["revealed_links"] = GameData.get_revealed_links(map_id)
@@ -391,10 +395,14 @@ func _on_token_selected(token_id: String) -> void:
 	})
 
 func _on_effect_triggered(effect_id: String) -> void:
+	if not _is_gm:
+		return
 	GameData.trigger_map_effect(_current_map_id(), effect_id)
 	stage.play_effect(effect_id)
 
 func _on_trigger_effects() -> void:
+	if not _is_gm:
+		return
 	var map_id := _current_map_id()
 	if map_id.is_empty():
 		return
@@ -590,7 +598,7 @@ func ui_press_back() -> void:
 func ui_press_toolbar_enter_button() -> bool:
 	if toolbar == null:
 		return false
-	var row: HBoxContainer = toolbar.get_node("%ToolRow")
+	var row: Control = toolbar.get_node("%ToolRow")
 	for child in row.get_children():
 		if child is Button and str(child.text) == "Entrer":
 			(child as Button).pressed.emit()

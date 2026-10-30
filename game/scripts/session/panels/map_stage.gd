@@ -65,6 +65,8 @@ func _ready() -> void:
 		_simple.inspect_requested.connect(func(info: Dictionary): inspect_requested.emit(info))
 	if _simple.has_signal("area_hovered"):
 		_simple.area_hovered.connect(func(area: Dictionary): area_hovered.emit(area))
+	if _simple.has_signal("effect_trigger_requested"):
+		_simple.effect_trigger_requested.connect(func(id: String): effect_trigger_requested.emit(id))
 	# Mesure et peinture du brouillard (mode simple) : le moteur signale, la
 	# scène met en forme (overlay) ou relaie au panneau parent.
 	if _simple.has_signal("rect_preview"):
@@ -143,6 +145,8 @@ func configure(payload: Dictionary) -> void:
 			payload.get("suppressed_areas", []),
 			payload.get("suppressed_links", []),
 			payload.get("suppressed_props", []),
+			payload.get("effects", []),
+			payload.get("zones", []),
 		)
 		var tool: Dictionary = payload.get("tool", {})
 		_tool_mode = str(tool.get("mode", SessionToolRegistry.SELECT))
@@ -229,6 +233,18 @@ func get_visible_token_count() -> int:
 	if renderer == null or not renderer.get("tokens") is Array:
 		return 0
 	return (renderer.get("tokens") as Array).size()
+
+func get_visible_effect_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("effects") is Array:
+		return 0
+	return (renderer.get("effects") as Array).size()
+
+func get_visible_zone_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("zones") is Array:
+		return 0
+	return (renderer.get("zones") as Array).size()
 
 func set_immersive(on: bool) -> void:
 	if not is_node_ready():
@@ -323,8 +339,11 @@ func set_snap_to_grid(on: bool) -> void:
 		_complex.set_snap_to_grid(on)
 
 func play_effect(effect_id: String) -> void:
-	if _complex.has_method("trigger_effect"):
-		_complex.trigger_effect(effect_id)
+	if MapMode.is_complex(_mode):
+		if _complex.has_method("trigger_effect"):
+			_complex.trigger_effect(effect_id)
+	elif _simple != null and _simple.has_method("trigger_effect"):
+		_simple.trigger_effect(effect_id)
 
 func show_speech(speaker: String, text: String, grid: Vector2 = Vector2(-1, -1)) -> void:
 	if _bubbles == null:

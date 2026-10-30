@@ -140,9 +140,10 @@ const GROUP_LABELS := {
 const GROUP_ORDER := ["base", "place", "terrain", "fog", "tools"]
 
 ## Sous-ensemble 2D : même flux (sélection, palette, inspecteur, undo)
-## sans murs / lumières / plateformes / effets 3D.
+## sans murs / lumières / plateformes ni polygones 3D. Les zones et effets y
+## sont rendus en canvas pixel (voir `interactive_map.gd`).
 const SIMPLE_IDS := [
-	SELECT, PAN, TOKEN, MARKER, NOTE, AREA, PROP,
+	SELECT, PAN, TOKEN, MARKER, EFFECT, ZONE, ZONE_RECT, NOTE, AREA, PROP,
 	PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, ERASE,
 ]
 
