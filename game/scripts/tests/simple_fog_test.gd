@@ -45,11 +45,13 @@ func _run() -> void:
 	_test_no_tokens_no_fog(gd, md)
 	_test_reveal_on_actions(gd, md)
 	_test_player_filter(gd, md)
+	_test_erase_session_elements(gd, md)
 	await _test_stage_overlays_and_tools(gd, md)
 	await _test_workspace_session(gd, md)
-	# Capture de contrôle : uniquement dans une exécution fenêtrée.
+	# Captures de contrôle : uniquement dans une exécution fenêtrée.
 	if DisplayServer.get_name() != "headless":
 		await _capture_fog_shot(gd, md)
+		await _capture_player_view_shot(gd, md)
 	_finish()
 
 # ---------------------------------------------------------------------------
@@ -345,6 +347,64 @@ func _ids(tokens: Array) -> Array:
 	return out
 
 # ---------------------------------------------------------------------------
+# 7b. Gomme de session : jeton > effet > zone, puis persistance
+# ---------------------------------------------------------------------------
+
+func _test_erase_session_elements(gd, md) -> void:
+	var map: Dictionary = _new_local_map(md, "Gomme session", [], [])
+	var map_id := str(map.get("id", ""))
+	_bind_map(gd, map_id)
+
+	# Un effet posé au-dessus d'une zone, un pion au-dessus des deux.
+	var fx: Dictionary = gd.place_map_effect(map_id, "fire", 5.0, 5.0, 1.0)
+	var zone: Dictionary = gd.place_map_zone(map_id, 5.0, 5.0, "circle", 2.0)
+	var fx_id := str(fx.get("id", ""))
+	var zone_id := str(zone.get("id", ""))
+	gd.place_member_token(map_id, 5, 5, "hero-1")
+	_assert("erase_setup", gd.member_token_on_map(map_id, "hero-1")
+		and _ids(gd.get_map_effects(map_id)).has(fx_id) and _ids(gd.get_map_zones(map_id)).has(zone_id))
+
+	# 1) Le pion au-dessus part d'abord ; effet et zone restent.
+	gd.apply_map_play_action(map_id, 5, 5, { "mode": "erase" })
+	_assert("erase_token_first", not gd.member_token_on_map(map_id, "hero-1"))
+	_assert("erase_token_keeps_effect", _ids(gd.get_map_effects(map_id)).has(fx_id))
+	_assert("erase_token_keeps_zone", _ids(gd.get_map_zones(map_id)).has(zone_id))
+
+	# 2) L'effet (dessiné au-dessus de la zone) part ensuite.
+	gd.apply_map_play_action(map_id, 5, 5, { "mode": "erase" })
+	_assert("erase_effect_second", not _ids(gd.get_map_effects(map_id)).has(fx_id))
+	_assert("erase_effect_keeps_zone", _ids(gd.get_map_zones(map_id)).has(zone_id))
+
+	# 3) Puis la zone.
+	gd.apply_map_play_action(map_id, 5, 5, { "mode": "erase" })
+	_assert("erase_zone_third", not _ids(gd.get_map_zones(map_id)).has(zone_id))
+
+	# 4) Un clic dans le rayon d'un effet le retire, même hors de sa case.
+	var fx2: Dictionary = gd.place_map_effect(map_id, "smoke", 9.0, 4.0, 1.0)
+	var fx2_id := str(fx2.get("id", ""))
+	gd.apply_map_play_action(map_id, 10, 4, { "mode": "erase" })
+	_assert("erase_effect_radius", not _ids(gd.get_map_effects(map_id)).has(fx2_id))
+	# Zone rectangulaire : une case de son emprise suffit.
+	var rect_zone: Dictionary = gd.place_map_zone(map_id, 12.0, 8.0, "rect", 2.0)
+	var rect_id := str(rect_zone.get("id", ""))
+	gd.apply_map_play_action(map_id, 13, 9, { "mode": "erase" })
+	_assert("erase_rect_zone", not _ids(gd.get_map_zones(map_id)).has(rect_id))
+
+	# 5) Case vide : comportement historique conservé, aucun élément inventé.
+	var nothing: String = gd.erase_session_element_at(map_id, 0, 11)
+	_assert("erase_empty_cell_noop", nothing.is_empty())
+	_assert("erase_empty_cell_state", (gd.get_map_effects(map_id) as Array).is_empty()
+		and (gd.get_map_zones(map_id) as Array).is_empty())
+
+	# 6) Persistance : l'état gommé est bien celui rechargé depuis la sauvegarde.
+	var game_id := str(gd.active_game.get("id", ""))
+	var had_game: bool = not game_id.is_empty() and gd.load_game_by_id(game_id)
+	_assert("erase_saved_game_reload", had_game)
+	if had_game:
+		_assert("erase_saved_no_effect", not _ids(gd.get_map_effects(map_id)).has(fx_id))
+		_assert("erase_saved_no_zone", not _ids(gd.get_map_zones(map_id)).has(zone_id))
+
+# ---------------------------------------------------------------------------
 # 8. Scène : overlay notes, mesure, peinture du brouillard
 # ---------------------------------------------------------------------------
 
@@ -451,6 +511,12 @@ func _test_workspace_session(gd, md) -> void:
 	# Les lieux/notes sont dessinés dans l'aperçu : on vérifie l'overlay de session.
 	map["notes"] = [{ "x": 1, "y": 1, "text": "Notes du MJ" }]
 	md.update_map(map)
+	# Effets / zones : le MJ voit tout, la vue joueur filtre gmOnly.
+	gd.place_map_effect(map_id, "fire", 3.0, 3.0, 1.0)
+	gd.place_map_effect(map_id, "magic", 4.0, 3.0, 1.0, true)
+	gd.place_map_zone(map_id, 8.0, 8.0, "circle", 1.5, "Sort")
+	gd.place_map_zone(map_id, 9.0, 8.0, "circle", 1.5, "Piège MJ", "#c9a227", true)
+	var total_cells := _all_cells(map).size()
 
 	var mm = get_root().get_node("MultiplayerManager")
 	mm.player_role = "gm"
@@ -470,16 +536,20 @@ func _test_workspace_session(gd, md) -> void:
 	var gm_report: Dictionary = workspace.describe()
 	print("workspace_gm=", gm_report)
 	_assert("workspace_gm_notes", bool(gm_report.get("simple_overlay", {}).get("show_notes", false)))
-	_assert("workspace_gm_fog_active", bool(gm_report.get("fog_active", false)))
+	# MJ : toute la carte locale visible, le brouillard ne s'applique qu'aux joueurs.
+	_assert("workspace_gm_no_fog", not bool(gm_report.get("fog_active", true)))
+	_assert("workspace_gm_explored_all", int(gm_report.get("explored_cells", -1)) == total_cells)
 	_assert("workspace_gm_all_tokens", int(gm_report.get("visible_tokens", -1)) == 4)
+	_assert("workspace_gm_all_effects", int(gm_report.get("visible_effects", -1)) == 2)
+	_assert("workspace_gm_all_zones", int(gm_report.get("visible_zones", -1)) == 2)
 
 	# Glisser un pion depuis la session (même chemin que la souris) révèle
-	# autour de la destination et met le brouillard à jour.
+	# autour de la destination ; le MJ reste sans brouillard.
 	workspace.ui_move_token("tok-pc", 11.0, 11.0)
 	for _i in range(4):
 		await process_frame
 	_assert("workspace_move_reveals_fog", (gd.get_fog_revealed_cells(map_id) as Array).has("11,11"))
-	_assert("workspace_move_fog_active", bool(workspace.describe().get("fog_active", false)))
+	_assert("workspace_move_gm_no_fog", not bool(workspace.describe().get("fog_active", true)))
 
 	# Poser un second pion (outil Personnage) révèle aussi rayon 3.
 	workspace.ui_select_tool(RegistryScript.make(RegistryScript.MEMBER, { "member_id": "hero-2" }))
@@ -519,7 +589,10 @@ func _test_workspace_session(gd, md) -> void:
 	print("workspace_player=", player_report)
 	_assert("workspace_player_no_notes", not bool(player_report.get("simple_overlay", {}).get("show_notes", true)))
 	_assert("workspace_player_fog_active", bool(player_report.get("fog_active", false)))
+	_assert("workspace_player_explored_restricted", int(player_report.get("explored_cells", -1)) < total_cells)
 	_assert("workspace_player_filtered_tokens", int(player_report.get("visible_tokens", -1)) == 3)
+	_assert("workspace_player_filtered_effects", int(player_report.get("visible_effects", -1)) == 1)
+	_assert("workspace_player_filtered_zones", int(player_report.get("visible_zones", -1)) == 1)
 	_assert("workspace_player_toolbar_measure", _has_button_text(toolbar, RegistryScript.glyph(RegistryScript.MEASURE)))
 	_assert("workspace_player_no_fog_button", not _has_button_text(toolbar, RegistryScript.glyph(RegistryScript.FOG_REVEAL)))
 
@@ -601,3 +674,87 @@ func _capture_fog_shot(gd, md) -> void:
 
 func skip_shot(_name: String, reason: String) -> void:
 	print("SKIP screenshot (%s)" % reason)
+
+# ---------------------------------------------------------------------------
+# 11. Capture fenêtrée : VUE JOUEUR d'une session simple (brouillard + gmOnly)
+# ---------------------------------------------------------------------------
+
+func _radius_cells(map: Dictionary, cx: int, cy: int, radius: int) -> Array:
+	var cells: Array = []
+	var w := int(map.get("width", 0))
+	var h := int(map.get("height", 0))
+	for y in range(cy - radius, cy + radius + 1):
+		for x in range(cx - radius, cx + radius + 1):
+			if x < 0 or y < 0 or x >= w or y >= h:
+				continue
+			if absi(x - cx) + absi(y - cy) <= radius:
+				cells.append("%d,%d" % [x, y])
+	return cells
+
+## Monte une vraie scène de session en rôle joueur, sur une carte simple à
+## brouillard avec un token gmOnly, vérifie la vue filtrée puis capture.
+func _capture_player_view_shot(gd, md) -> void:
+	var showcase: Dictionary = md.get_by_id(SHOWCASE_MAP_ID)
+	if showcase.is_empty():
+		skip_shot("carte_2d_vue_joueur", "carte vitrine absente")
+		return
+	var mm = get_root().get_node("MultiplayerManager")
+	var map_id := SHOWCASE_MAP_ID
+	gd.create_new_game("demo-valbois", "multi", "human", "oneshot", _party(), [map_id])
+	gd.active_game["mapIds"] = [map_id]
+	gd.active_game["currentMapId"] = map_id
+	gd.ensure_map_play_state()
+	# Brouillard local + tokens (dont un gmOnly qui ne doit jamais atteindre le joueur).
+	var map: Dictionary = md.get_by_id(map_id).duplicate(true)
+	map["fogEnabled"] = true
+	md.update_map(map)
+	var entry: Dictionary = gd.get_map_play_entry(map_id)
+	var tokens: Array = []
+	var play_defaults = map.get("playDefaults", {})
+	if play_defaults is Dictionary:
+		for token_variant in (play_defaults as Dictionary).get("tokens", []):
+			if typeof(token_variant) == TYPE_DICTIONARY:
+				tokens.append((token_variant as Dictionary).duplicate(true))
+	tokens.append({"id": "tok-vue-aria", "x": 18.0, "y": 12.0, "kind": "member", "memberId": "hero-1", "label": "Aria"})
+	tokens.append({
+		"id": "tok-vue-gm", "x": 18.0, "y": 10.0, "kind": "marker", "markerType": "danger",
+		"label": "Piège secret", "gmOnly": true,
+	})
+	entry["tokens"] = tokens
+	entry["fogRevealed"] = _radius_cells(map, 18, 12, 5)
+	# Rôle joueur : le brouillard doit rester actif et gmOnly absent.
+	mm.player_role = "player"
+	mm.is_gm = false
+	change_scene_to_file("res://scenes/session/session.tscn")
+	for _i in range(120):
+		await process_frame
+
+	var shell: Node = current_scene
+	_assert("player_capture_shell", shell != null and shell.has_method("describe"))
+	if shell == null or not shell.has_method("describe"):
+		return
+	var report: Dictionary = shell.describe()
+	var map_report: Dictionary = report.get("map", {})
+	print("vue_joueur_map=", map_report)
+	_assert("player_capture_role", str(report.get("role", "")) == "player")
+	_assert("player_capture_fog_active", bool(map_report.get("fog_active", false)))
+	var total_cells := int(map.get("width", 0)) * int(map.get("height", 0))
+	_assert("player_capture_explored_restricted", int(map_report.get("explored_cells", -1)) < total_cells)
+
+	var map_panel: Control = shell.get_panel("map")
+	var stage: Control = map_panel.get_node("%MapStage")
+	var renderer: Control = stage.active_renderer()
+	var token_ids: Array = []
+	for token_variant in renderer.get("tokens"):
+		if typeof(token_variant) == TYPE_DICTIONARY:
+			token_ids.append(str((token_variant as Dictionary).get("id", "")))
+	_assert("player_capture_gm_only_absent", not token_ids.has("tok-vue-gm"))
+	_assert("player_capture_own_token_present", token_ids.has("tok-vue-aria"))
+	_assert("player_capture_fog_engine", bool(renderer.get("fog_enabled")))
+
+	var docs := ProjectSettings.globalize_path(OUT_DOCS)
+	DirAccess.make_dir_recursive_absolute(docs)
+	var path := "%s/carte_2d_vue_joueur.png" % docs
+	var err := get_root().get_texture().get_image().save_png(path)
+	print("screenshot=", path, " err=", err)
+	_assert("shot_carte_2d_vue_joueur", err == OK)

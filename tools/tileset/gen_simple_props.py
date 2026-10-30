@@ -4,7 +4,9 @@ Livrables (reproductibles, idempotents) :
 
 * ``game/assets/tiles/simple/simple_props.png`` — planche transparente, unité 16 px ;
 * ``game/data/props_simple.json`` — manifeste du contrat §3 bis.2
-  (``id``, ``rect``, ``cells``, ``anchor``, ``shadow``, ``match``) ;
+  (``id``, ``rect``, ``cells``, ``anchor``, ``shadow``, ``match``) ; les décors
+  répétés portent en plus un tableau optionnel ``variants`` (rects
+  supplémentaires, même empreinte) ;
 * ``docs/screenshots/carte_2d_props_preview.png`` — planche complète à 3×, fond neutre ;
 * ``docs/screenshots/carte_2d_props_village.png`` — mockup de village à 3×.
 
@@ -60,6 +62,25 @@ REQUIRED_IDS: List[str] = [
     # Véhicules
     "charrette", "charrette_valbois", "brouette", "etale_marche",
 ]
+
+#: Décors utilitaires de marqueurs ajoutés en plus du contrat §3 bis.3.
+EXTRA_IDS: List[str] = ["crane", "oriflamme"]
+
+#: Nombre de variantes supplémentaires attendu par id (champ optionnel ``variants``).
+EXPECTED_VARIANTS: Dict[str, int] = {
+    "arbre_valbois": 3,
+    "arbre": 2,
+    "chene_isole": 2,
+    "sapin": 3,
+    "buisson": 2,
+    "fleurs_sauvages": 2,
+    "rocher": 2,
+    "tas_foin": 2,
+    "tonneau": 2,
+    "maison": 2,
+    "auberge": 2,
+    "grange": 2,
+}
 
 #: Propriétés peintes réelles → id pixel attendu (test de correspondance).
 #: Résolues sur le nom de fichier (sous-chaîne, première entrée gagnante).
@@ -169,62 +190,94 @@ def ensure_parent(path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
 
 
+def atomic_write_png(img: Image.Image, path: str) -> None:
+    """Écrit un PNG puis le renomme atomiquement (lecteurs concurrents)."""
+    ensure_parent(path)
+    tmp = path + ".tmp"
+    img.save(tmp, format="PNG")
+    os.replace(tmp, path)
+
+
+def atomic_write_json(obj: dict, path: str) -> None:
+    """Écrit un JSON puis le renomme atomiquement (lecteurs concurrents)."""
+    ensure_parent(path)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp, path)
+
+
 # ---------------------------------------------------------------------------
 # Planche + manifeste
 # ---------------------------------------------------------------------------
 def render_all() -> List[dict]:
-    rendered = []
+    """Rend chaque décor principal puis ses variantes, groupés (ordre du manifeste)."""
+    groups = []
     for spec in art.SPECS:
-        img = art.render(spec)
-        rendered.append({"spec": spec, "image": img})
-    return rendered
+        images = [art.render(spec)] + art.render_variants(spec)
+        groups.append({"spec": spec, "images": images})
+    return groups
 
 
-def pack_layout(rendered: List[dict]) -> Tuple[int, int, List[dict]]:
-    """Empaquette les sprites en étagères (déterministe), renvoie (W, H, entries)."""
+def pack_layout(groups: List[dict]) -> Tuple[int, int, List[dict]]:
+    """Empaquette les groupes (principal + variantes côte à côte) en étagères."""
     x, y, row_h = LAYOUT_PADDING, LAYOUT_PADDING, 0
-    placed = []
+    frames = []
     width = LAYOUT_WIDTH
-    for item in rendered:
-        spec = item["spec"]
+    for group in groups:
+        spec = group["spec"]
         w, h = spec["w"], spec["h"]
-        if x + w + LAYOUT_PADDING > width and x > LAYOUT_PADDING:
+        group_w = len(group["images"]) * (w + LAYOUT_PADDING)
+        if x + group_w > width and x > LAYOUT_PADDING:
             x = LAYOUT_PADDING
             y += row_h + LAYOUT_PADDING
             row_h = 0
-        placed.append({
-            "spec": spec,
-            "rect": (x, y, w, h),
-        })
-        x += w + LAYOUT_PADDING
+        for index in range(len(group["images"])):
+            frames.append({"spec": spec, "index": index, "rect": (x, y, w, h)})
+            x += w + LAYOUT_PADDING
         row_h = max(row_h, h)
     height = y + row_h + LAYOUT_PADDING
-    return width, height, placed
+    return width, height, frames
 
 
-def build_atlas(rendered: List[dict]) -> Tuple[Image.Image, List[dict]]:
-    width, height, placed = pack_layout(rendered)
+def build_atlas(groups: List[dict]) -> Tuple[Image.Image, List[dict]]:
+    width, height, frames = pack_layout(groups)
     atlas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    images = {item["spec"]["id"]: item["image"] for item in rendered}
-    for item in placed:
-        spec = item["spec"]
-        atlas.alpha_composite(images[spec["id"]], (item["rect"][0], item["rect"][1]))
-    return atlas, placed
+    images = {(group["spec"]["id"], i): img
+              for group in groups for i, img in enumerate(group["images"])}
+    for frame in frames:
+        spec = frame["spec"]
+        x, y, w, h = frame["rect"]
+        atlas.alpha_composite(images[(spec["id"], frame["index"])], (x, y))
+    return atlas, frames
 
 
-def build_manifest(placed: List[dict]) -> dict:
+def frames_by_id(frames: List[dict]) -> Dict[str, List[List[int]]]:
+    rects: Dict[str, List[List[int]]] = {}
+    for frame in frames:
+        x, y, w, h = frame["rect"]
+        rects.setdefault(frame["spec"]["id"], []).append([x, y, w, h])
+    return rects
+
+
+def build_manifest(groups: List[dict], frames: List[dict]) -> dict:
+    rects = frames_by_id(frames)
     entries = []
-    for item in placed:
-        spec = item["spec"]
-        x, y, w, h = item["rect"]
-        entries.append({
-            "id": spec["id"],
-            "rect": [x, y, w, h],
+    for group in groups:
+        spec = group["spec"]
+        sid = spec["id"]
+        entry = {
+            "id": sid,
+            "rect": rects[sid][0],
             "cells": [spec["cells"][0], spec["cells"][1]],
             "anchor": "bottom-center",
             "shadow": spec["shadow"],
             "match": list(spec["match"]),
-        })
+        }
+        if len(rects[sid]) > 1:
+            entry["variants"] = rects[sid][1:]
+        entries.append(entry)
     return {
         "schema": 1,
         "image": IMAGE_RES_PATH,
@@ -236,35 +289,41 @@ def build_manifest(placed: List[dict]) -> dict:
 # ---------------------------------------------------------------------------
 # Aperçus
 # ---------------------------------------------------------------------------
-def build_preview_sheet(rendered: List[dict], atlas: Image.Image, placed: List[dict]) -> Image.Image:
+def build_preview_sheet(groups: List[dict], atlas: Image.Image, frames: List[dict]) -> Image.Image:
     scale = 3
     margin = 12
-    label_h = 40
-    header_h = 56
-    sheet_w = 1560
+    label_h = 56
+    header_h = 60
+    sheet_w = 2000
+    gap = 8
     font_title = load_font(20, bold=True)
     font_id = load_font(13, bold=True)
     font_meta = load_font(10)
     probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    rects = frames_by_id(frames)
     cell_specs = []
-    for item in placed:
-        spec = item["spec"]
+    for group in groups:
+        spec = group["spec"]
+        n = len(group["images"])
+        strip_w = n * spec["w"] * scale + (n - 1) * gap
         meta = f"{spec['w']}×{spec['h']}px · {spec['cells'][0]}×{spec['cells'][1]} case(s)"
-        cw = max(spec["w"] * scale,
+        tag = f"{n - 1} variante(s) · v0…v{n - 1}" if n > 1 else "1 variante (rect principal)"
+        cw = max(strip_w,
                  text_size(probe, spec["id"], font_id)[0],
-                 text_size(probe, meta, font_meta)[0]) + margin * 2
+                 text_size(probe, meta, font_meta)[0],
+                 text_size(probe, tag, font_meta)[0]) + margin * 2
         ch = spec["h"] * scale + label_h + margin
-        cell_specs.append((spec, cw, ch))
+        cell_specs.append((group, cw, ch, strip_w))
 
     rows = []
-    row: List[Tuple[dict, int, int]] = []
+    row: List[Tuple[dict, int, int, int]] = []
     row_w = 0
     max_w = sheet_w - margin * 2
-    for spec, cw, ch in cell_specs:
+    for group, cw, ch, strip_w in cell_specs:
         if row and row_w + cw > max_w:
             rows.append(row)
             row, row_w = [], 0
-        row.append((spec, cw, ch))
+        row.append((group, cw, ch, strip_w))
         row_w += cw
     if row:
         rows.append(row)
@@ -272,34 +331,50 @@ def build_preview_sheet(rendered: List[dict], atlas: Image.Image, placed: List[d
     total_h = header_h + margin
     row_heights = []
     for r in rows:
-        rh = max(ch for _, _, ch in r)
+        rh = max(ch for _, _, ch, _ in r)
         row_heights.append(rh)
         total_h += rh + margin
 
     img = checkerboard((sheet_w, total_h), BG_DARK, BG_MID, 12)
     draw = ImageDraw.Draw(img)
-    draw_text(draw, (margin, 10), "Décors pixel-art 16 px — planche simple_props.png (échelle 3×)", font_title)
-    draw_text(draw, (margin, 34),
-              f"{len(rendered)} décors · contour 1 px · palette quest_palette.py · généré par tools/tileset/gen_simple_props.py",
+    n_variants = sum(len(g["images"]) - 1 for g in groups)
+    draw_text(draw, (margin, 10),
+              "Décors pixel-art 16 px — planche simple_props.png (échelle 3×, principal + variantes)",
+              font_title)
+    draw_text(draw, (margin, 36),
+              f"{len(groups)} décors · {n_variants} variantes · contour 1 px · palette quest_palette.py · "
+              "généré par tools/tileset/gen_simple_props.py",
               font_meta, TEXT_DIM)
 
     y = header_h + margin
     for r, rh in zip(rows, row_heights):
         x = margin
-        for spec, cw, ch in r:
+        for group, cw, ch, strip_w in r:
+            spec = group["spec"]
+            n = len(group["images"])
             cell = checkerboard((cw, rh), BG_DARK, BG_MID, 12)
             cdraw = ImageDraw.Draw(cell)
             cdraw.rectangle([0, 0, cw - 1, rh - 1], outline=art.COLORS["STONE_DARK"] + (255,))
-            rect = next(p["rect"] for p in placed if p["spec"]["id"] == spec["id"])
-            sprite = atlas.crop((rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]))
-            sprite = sprite.resize((spec["w"] * scale, spec["h"] * scale), Image.NEAREST)
-            cell.alpha_composite(sprite, ((cw - sprite.width) // 2, margin // 2 + 4))
+            start_x = (cw - strip_w) // 2
+            sprite_w = spec["w"] * scale
+            sprite_h = spec["h"] * scale
+            for index in range(n):
+                rx, ry, rw, rh2 = rects[spec["id"]][index]
+                sprite = atlas.crop((rx, ry, rx + rw, ry + rh2))
+                sprite = sprite.resize((sprite_w, sprite_h), Image.NEAREST)
+                px = start_x + index * (sprite_w + gap)
+                cell.alpha_composite(sprite, (px, margin // 2 + 4))
+                if n > 1:
+                    tag = f"v{index}"
+                    tw, _ = text_size(cdraw, tag, font_meta)
+                    draw_text(cdraw, (px + (sprite_w - tw) // 2, sprite_h + 8), tag, font_meta, TEXT_DIM)
+            base_y = margin // 2 + 4 + sprite_h
             label = spec["id"]
             tw, _ = text_size(cdraw, label, font_id)
-            draw_text(cdraw, ((cw - tw) // 2, 8 + spec["h"] * scale + 2), label, font_id)
-            meta = f"{spec['w']}×{spec['h']}px · {spec['cells'][0]}×{spec['cells'][1]} case(s)"
+            draw_text(cdraw, ((cw - tw) // 2, base_y + 20), label, font_id)
+            meta = f"{spec['w']}×{spec['h']}px · {spec['cells'][0]}×{spec['cells'][1]} case(s) · {n} rect(s)"
             tw2, _ = text_size(cdraw, meta, font_meta)
-            draw_text(cdraw, ((cw - tw2) // 2, 8 + spec["h"] * scale + 18), meta, font_meta, TEXT_DIM)
+            draw_text(cdraw, ((cw - tw2) // 2, base_y + 38), meta, font_meta, TEXT_DIM)
             img.alpha_composite(cell, (x, y))
             x += cw
         y += rh + margin
@@ -353,7 +428,7 @@ def build_grass_background(w: int, h: int) -> Image.Image:
     return img
 
 
-def build_village_mockup(atlas: Image.Image, placed: List[dict]) -> Image.Image:
+def build_village_mockup(atlas: Image.Image, frames: List[dict]) -> Image.Image:
     scale = 3
     tile = UNIT * scale  # 48
     cols, rows = 27, 13
@@ -418,59 +493,66 @@ def build_village_mockup(atlas: Image.Image, placed: List[dict]) -> Image.Image:
         if 0 <= yy < H:
             d.point((xx, yy), fill=art.COLORS["STONE_LIGHT"] + (255,) if i % 3 else art.COLORS["STONE_BASE"] + (255,))
 
-    # --- placements des décors (ancre bas-centre, en cases) ---
+    # --- placements des décors (ancre bas-centre, en cases ; 5e = index de variante) ---
     placements = [
-        # lisière forestière en fond
-        ("arbre_valbois", 3.2, 2.6, False),
-        ("sapin", 6.6, 2.4, False),
-        ("chene_isole", 10.4, 2.6, False),
-        ("sapin", 14.2, 2.3, False),
-        ("arbre", 17.6, 2.5, False),
-        ("arbre_valbois", 25.4, 2.6, False),
-        # fond : bâtiments du village
-        ("tour", 1.6, 4.7, True),
-        ("forge_valbois", 4.8, 4.7, True),
-        ("maison", 8.8, 4.7, True),
-        ("boulangerie", 12.8, 4.7, True),
-        ("auberge", 16.8, 5.0, True),
-        ("temple_eliandre", 20.8, 5.0, True),
-        ("moulin_valbois", 25.0, 8.4, True),
+        # lisière forestière en fond (variantes mélangées)
+        ("arbre_valbois", 3.2, 2.6, False, 0),
+        ("sapin", 6.6, 2.4, False, 1),
+        ("chene_isole", 10.4, 2.6, False, 1),
+        ("sapin", 14.2, 2.3, False, 2),
+        ("arbre", 17.6, 2.5, False, 1),
+        ("arbre_valbois", 25.4, 2.6, False, 2),
+        # fond : bâtiments du village (façades variées)
+        ("tour", 1.6, 4.7, True, 0),
+        ("forge_valbois", 4.8, 4.7, True, 0),
+        ("maison", 8.8, 4.7, True, 1),
+        ("boulangerie", 12.8, 4.7, True, 0),
+        ("auberge", 16.8, 5.0, True, 1),
+        ("temple_eliandre", 20.8, 5.0, True, 0),
+        ("moulin_valbois", 25.0, 8.4, True, 0),
         # second plan : végétation
-        ("arbre_valbois", 3.0, 6.9, False),
-        ("chene_isole", 6.6, 7.1, False),
-        ("sapin", 9.6, 6.9, False),
-        ("arbre", 13.0, 6.9, False),
-        ("buisson", 15.4, 8.1, False),
-        ("arbre", 23.0, 7.0, False),
+        ("arbre_valbois", 3.0, 6.9, False, 1),
+        ("chene_isole", 6.6, 7.1, False, 0),
+        ("sapin", 9.6, 6.9, False, 0),
+        ("arbre", 13.0, 6.9, False, 0),
+        ("buisson", 15.4, 8.1, False, 1),
+        ("arbre", 23.0, 7.0, False, 1),
         # place du village
-        ("puits", 4.2, 8.7, True),
-        ("fontaine", 7.2, 8.9, True),
-        ("panneau_bois", 9.2, 9.3, False),
-        ("etale_marche", 12.2, 9.5, True),
-        ("charrette_valbois", 15.8, 9.8, True),
-        ("charrette", 18.6, 9.2, False),
-        ("banc", 20.6, 9.4, False),
-        ("lampe", 22.0, 9.2, False),
-        ("tonneau", 23.4, 9.9, False),
+        ("puits", 4.2, 8.7, True, 0),
+        ("fontaine", 7.2, 8.9, True, 0),
+        ("panneau_bois", 9.2, 9.3, False, 0),
+        ("oriflamme", 10.1, 8.4, True, 0),
+        ("etale_marche", 12.2, 9.5, True, 0),
+        ("charrette_valbois", 15.8, 9.8, True, 0),
+        ("charrette", 18.6, 9.2, False, 0),
+        ("banc", 20.6, 9.4, False, 0),
+        ("lampe", 22.0, 9.2, False, 0),
+        ("tonneau", 23.4, 9.9, False, 1),
         # premier plan
-        ("fleurs_sauvages", 5.8, 11.4, False),
-        ("tas_foin", 13.6, 11.6, True),
-        ("rocher", 10.6, 11.8, False),
-        ("torche", 16.4, 11.4, False),
-        ("feu_camp", 19.2, 11.8, True),
-        ("caisse", 23.6, 11.7, False),
-        ("brouette", 8.4, 11.8, False),
-        ("coffre_fer", 11.6, 11.9, False),
+        ("fleurs_sauvages", 5.8, 11.4, False, 1),
+        ("tas_foin", 13.6, 11.6, True, 0),
+        ("rocher", 10.6, 11.8, False, 1),
+        ("torche", 16.4, 11.4, False, 0),
+        ("feu_camp", 19.2, 11.8, True, 0),
+        ("caisse", 22.2, 11.7, False, 0),
+        ("brouette", 8.4, 11.8, False, 0),
+        ("coffre_fer", 11.6, 11.9, False, 0),
+        ("crane", 21.0, 11.9, True, 0),
+        # seconde rue au premier plan (autres variantes de bâtiments)
+        ("maison", 2.4, 12.4, True, 0),
+        ("grange", 24.9, 12.3, True, 1),
+        ("tas_foin", 4.6, 11.9, True, 1),
     ]
 
-    rects = {p["spec"]["id"]: p["rect"] for p in placed}
+    rects = frames_by_id(frames)
     specs = {s["id"]: s for s in art.SPECS}
     font_label = load_font(11, bold=True)
     font_caption = load_font(15, bold=True)
 
-    def draw_prop(prop_id: str, tx: float, ty: float) -> Tuple[int, int, dict]:
+    def draw_prop(prop_id: str, tx: float, ty: float, variant: int = 0) -> Tuple[int, int, dict]:
         spec = specs[prop_id]
-        rx, ry, rw, rh = rects[prop_id]
+        variants_rects = rects[prop_id]
+        rx, ry, rw, rh = variants_rects[min(variant, len(variants_rects) - 1)]
         sprite = atlas.crop((rx, ry, rx + rw, ry + rh))
         sprite = sprite.resize((rw * scale, rh * scale), Image.NEAREST)
         ax, ay = int(tx * tile), int(ty * tile)
@@ -490,10 +572,13 @@ def build_village_mockup(atlas: Image.Image, placed: List[dict]) -> Image.Image:
     label_boxes: List[Tuple[int, int, int, int]] = []
     primed_labels: List[Tuple[str, int, int, ImageFont.FreeTypeFont]] = []
 
-    for prop_id, tx, ty, show_label in placements:
-        ax, ay, spec = draw_prop(prop_id, tx, ty)
+    for placement in placements:
+        prop_id, tx, ty, show_label = placement[:4]
+        variant = int(placement[4]) if len(placement) > 4 else 0
+        ax, ay, spec = draw_prop(prop_id, tx, ty, variant)
         if show_label:
-            tw, th = text_size(d, prop_id, font_label)
+            label_text = prop_id if variant == 0 else f"{prop_id} v{variant}"
+            tw, th = text_size(d, label_text, font_label)
             lx, ly = ax - tw // 2, ay + 3
             for _ in range(4):
                 box = (lx - 3, ly - 1, lx + tw + 3, ly + th + 2)
@@ -503,15 +588,15 @@ def build_village_mockup(atlas: Image.Image, placed: List[dict]) -> Image.Image:
                     label_boxes.append(box)
                     break
             if ly + th + 2 < H:
-                primed_labels.append((prop_id, lx, ly, font_label))
+                primed_labels.append((label_text, lx, ly, font_label))
 
     # labels par-dessus tout, avec fond sombre translucide
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
-    for prop_id, lx, ly, font in primed_labels:
-        tw, th = text_size(od, prop_id, font)
+    for label_text, lx, ly, font in primed_labels:
+        tw, th = text_size(od, label_text, font)
         od.rectangle([lx - 2, ly - 1, lx + tw + 2, ly + th + 1], fill=(27, 27, 36, 190))
-        od.text((lx, ly - 1), prop_id, font=font, fill=TEXT + (255,))
+        od.text((lx, ly - 1), label_text, font=font, fill=TEXT + (255,))
     img.alpha_composite(overlay)
 
     # --- bandeau de légende ---
@@ -540,12 +625,40 @@ def resolve_match(manifest: dict, filename: str) -> Optional[str]:
     return None
 
 
-def assert_manifest(atlas: Image.Image, manifest: dict, rendered: List[dict]) -> List[str]:
+def _sprite_stats(sprite: Image.Image) -> Tuple[int, set]:
+    w, h = sprite.size
+    opaque = 0
+    colors = set()
+    for yy in range(h):
+        for xx in range(w):
+            p = sprite.getpixel((xx, yy))
+            if p[3] > 0:
+                opaque += 1
+                colors.add(p[:3])
+    return opaque, colors
+
+
+def _diff_ratio(a: Image.Image, b: Image.Image) -> float:
+    w, h = a.size
+    diff = 0
+    for yy in range(h):
+        for xx in range(w):
+            if a.getpixel((xx, yy)) != b.getpixel((xx, yy)):
+                diff += 1
+    return diff / float(max(1, w * h))
+
+
+#: Écart minimal de pixels entre le rect principal et une variante (distinction nette).
+MIN_DIFF_MAIN_VARIANT = 0.10
+#: Écart minimal entre deux variantes d'une même entrée.
+MIN_DIFF_VARIANTS = 0.08
+
+
+def assert_manifest(atlas: Image.Image, manifest: dict, groups: List[dict],
+                    frames: List[dict]) -> List[str]:
     errors: List[str] = []
-    notes: List[str] = []
     entries = manifest["entries"]
     by_id = {e["id"]: e for e in entries}
-    specs = {s["id"]: s for s in art.SPECS}
 
     # 1. Paramètres généraux
     if manifest["schema"] != 1:
@@ -567,19 +680,21 @@ def assert_manifest(atlas: Image.Image, manifest: dict, rendered: List[dict]) ->
     if not alphas <= {0, 255}:
         errors.append(f"alpha partiel interdit : {sorted(alphas)}")
 
-    # 3. Rectangles dans l'image, sans chevauchement, non vides
+    # 3. Toutes les frames (rect principal + variantes) : bornes, chevauchement, couverture
     covered = set()
     boxes = []
-    for e in entries:
-        x, y, w, h = e["rect"]
+    for frame in frames:
+        sid = frame["spec"]["id"]
+        index = frame["index"]
+        x, y, w, h = frame["rect"]
         if w <= 0 or h <= 0:
-            errors.append(f"{e['id']} : rect vide")
+            errors.append(f"{sid} frame {index} : rect vide")
         if x < 0 or y < 0 or x + w > atlas.width or y + h > atlas.height:
-            errors.append(f"{e['id']} : rect hors planche {e['rect']}")
+            errors.append(f"{sid} frame {index} : rect hors planche {frame['rect']}")
             continue
         if any(not (x + w <= bx or bx + bw <= x or y + h <= by or by + bh <= y)
                for bx, by, bw, bh in boxes):
-            errors.append(f"{e['id']} : chevauchement de rect")
+            errors.append(f"{sid} frame {index} : chevauchement de rect")
         boxes.append((x, y, w, h))
         covered.update((xx, yy) for yy in range(y, y + h) for xx in range(x, x + w))
 
@@ -593,16 +708,26 @@ def assert_manifest(atlas: Image.Image, manifest: dict, rendered: List[dict]) ->
     if not covered:
         errors.append("aucune zone couverte")
 
-    # 4. Spécifications vs dessin : taille, ancrage au sol, non vide, couleurs
-    for spec in art.SPECS:
+    # Le manifeste doit décrire exactement l'ensemble des frames de la planche.
+    manifest_rects = []
+    for e in entries:
+        manifest_rects.append(tuple(e["rect"]))
+        for vrect in e.get("variants", []):
+            manifest_rects.append(tuple(vrect))
+    if sorted(manifest_rects) != sorted(tuple(f["rect"]) for f in frames):
+        errors.append("les rects du manifeste ne correspondent pas aux frames de la planche")
+
+    # 4. Spécifications vs dessin : taille, ancrage, couleurs, variantes distinctes
+    for group in groups:
+        spec = group["spec"]
         sid = spec["id"]
+        images = group["images"]
         e = by_id.get(sid)
         if e is None:
             errors.append(f"{sid} absent du manifeste")
             continue
-        x, y, w, h = e["rect"]
-        if (w, h) != (spec["w"], spec["h"]):
-            errors.append(f"{sid} : rect {w}×{h} != spec {spec['w']}×{spec['h']}")
+        if (e["rect"][2], e["rect"][3]) != (spec["w"], spec["h"]):
+            errors.append(f"{sid} : rect {e['rect'][2]}×{e['rect'][3]} != spec {spec['w']}×{spec['h']}")
         if e["cells"] != [spec["cells"][0], spec["cells"][1]]:
             errors.append(f"{sid} : cells incohérentes")
         if e["anchor"] != "bottom-center":
@@ -613,47 +738,96 @@ def assert_manifest(atlas: Image.Image, manifest: dict, rendered: List[dict]) ->
             errors.append(f"{sid} : match vide")
         if any(str(k) != str(k).lower() for k in e["match"]):
             errors.append(f"{sid} : mot-clé match non minuscule")
-        sprite = atlas.crop((x, y, x + w, y + h))
-        opaque = sum(1 for yy in range(h) for xx in range(w) if sprite.getpixel((xx, yy))[3] > 0)
-        if opaque < 20:
-            errors.append(f"{sid} : sprite quasi vide ({opaque} px)")
-        # ancrage : la dernière ligne du sprite doit être atteinte (base au sol)
-        if not any(sprite.getpixel((xx, h - 1))[3] > 0 for xx in range(w)):
-            errors.append(f"{sid} : pas d'ancrage au sol (dernière ligne vide)")
-        colors = set()
-        for yy in range(h):
-            for xx in range(w):
-                p = sprite.getpixel((xx, yy))
-                if p[3] > 0:
-                    colors.add(p[:3])
-        if len(colors) < 3:
-            errors.append(f"{sid} : moins de 3 valeurs ({len(colors)})")
-        unknown = colors - PALETTE_RGB
-        if unknown:
-            errors.append(f"{sid} : couleurs hors palette {sorted(unknown)}")
 
-    # 5. Unicité des ids + couverture du contrat
+        expected_variants = EXPECTED_VARIANTS.get(sid, 0)
+        if len(images) != expected_variants + 1:
+            errors.append(f"{sid} : {len(images) - 1} variante(s) rendue(s), attendu {expected_variants}")
+        variant_rects = e.get("variants", [])
+        if expected_variants:
+            if not isinstance(variant_rects, list) or len(variant_rects) != expected_variants:
+                errors.append(f"{sid} : champ variants absent/incomplet "
+                              f"({len(variant_rects) if isinstance(variant_rects, list) else 'absent'})")
+        elif "variants" in e:
+            errors.append(f"{sid} : champ variants inattendu")
+
+        all_rects = [e["rect"]] + list(variant_rects)
+        sprites = []
+        for index, vrect in enumerate(all_rects):
+            vx, vy, vw, vh = vrect
+            tag = f"{sid} v{index}"
+            if (vw, vh) != (spec["w"], spec["h"]):
+                errors.append(f"{tag} : taille {vw}×{vh} != {spec['w']}×{spec['h']}")
+                continue
+            if vx < 0 or vy < 0 or vx + vw > atlas.width or vy + vh > atlas.height:
+                errors.append(f"{tag} : rect hors planche {vrect}")
+                continue
+            sprite = atlas.crop((vx, vy, vx + vw, vy + vh))
+            sprites.append(sprite)
+            opaque, colors = _sprite_stats(sprite)
+            if opaque < 20:
+                errors.append(f"{tag} : sprite quasi vide ({opaque} px)")
+            if not any(sprite.getpixel((xx, vh - 1))[3] > 0 for xx in range(vw)):
+                errors.append(f"{tag} : pas d'ancrage au sol (dernière ligne vide)")
+            if len(colors) < 3:
+                errors.append(f"{tag} : moins de 3 valeurs ({len(colors)})")
+            unknown = colors - PALETTE_RGB
+            if unknown:
+                errors.append(f"{tag} : couleurs hors palette {sorted(unknown)}")
+
+        # Variantes distinctes : signatures uniques + écarts de pixels suffisants
+        if len(sprites) == len(all_rects) and len(sprites) > 1:
+            signatures = {s.tobytes() for s in sprites}
+            if len(signatures) != len(sprites):
+                errors.append(f"{sid} : variante(s) identique(s) (pixels)")
+            for i in range(1, len(sprites)):
+                ratio = _diff_ratio(sprites[0], sprites[i])
+                if ratio < MIN_DIFF_MAIN_VARIANT:
+                    errors.append(f"{sid} v{i} : trop proche du principal ({ratio:.1%})")
+                for j in range(1, i):
+                    ratio2 = _diff_ratio(sprites[i], sprites[j])
+                    if ratio2 < MIN_DIFF_VARIANTS:
+                        errors.append(f"{sid} v{i}/v{j} : variantes trop proches ({ratio2:.1%})")
+
+    # 5. Unicité des ids, nombre d'entrées, couverture
     ids = [e["id"] for e in entries]
     if len(ids) != len(set(ids)):
         errors.append("ids non uniques")
+    expected_total = len(REQUIRED_IDS) + len(EXTRA_IDS)
+    if len(art.SPECS) != expected_total:
+        errors.append(f"{len(art.SPECS)} specs, attendu {expected_total}")
+    if len(entries) != len(art.SPECS):
+        errors.append(f"{len(entries)} entrées, attendu {len(art.SPECS)}")
     missing = [rid for rid in REQUIRED_IDS if rid not in by_id]
     if missing:
         errors.append(f"couverture incomplète, manquants : {missing}")
-    extra = [sid for sid in ids if sid not in REQUIRED_IDS]
-    if extra:
-        notes.append(f"entrées hors §3 bis.3 (bonus) : {extra}")
+    missing_extra = [rid for rid in EXTRA_IDS if rid not in by_id]
+    if missing_extra:
+        errors.append(f"décors de marqueurs manquants : {missing_extra}")
+    unexpected = [sid for sid in ids if sid not in REQUIRED_IDS and sid not in EXTRA_IDS]
+    if unexpected:
+        errors.append(f"entrées inattendues : {unexpected}")
 
     # 6. Correspondance des noms de fichiers peints (première entrée gagnante)
     for rel, expected in sorted(EXPECTED_FILES.items()):
         got = resolve_match(manifest, rel)
         if got != expected:
             errors.append(f"match {rel} -> {got}, attendu {expected}")
+    if resolve_match(manifest, "monsters/crane.png") != "crane":
+        errors.append("match crane introuvable")
+    if resolve_match(manifest, "ui/oriflamme.png") != "oriflamme":
+        errors.append("match oriflamme introuvable")
+    if resolve_match(manifest, "unknown/truc_bizarre.png") is not None:
+        errors.append("un asset inconnu ne doit matcher aucune entrée")
 
-    # 7. Reproductibilité : second rendu strictement identique
-    for item in rendered:
-        again = art.render(item["spec"])
-        if again.tobytes() != item["image"].tobytes():
-            errors.append(f"{item['spec']['id']} : rendu non déterministe")
+    # 7. Reproductibilité : second rendu strictement identique (principal + variantes)
+    for group in groups:
+        spec = group["spec"]
+        images = group["images"]
+        if art.render(spec).tobytes() != images[0].tobytes():
+            errors.append(f"{spec['id']} : rendu principal non déterministe")
+        for index, again in enumerate(art.render_variants(spec), start=1):
+            if again.tobytes() != images[index].tobytes():
+                errors.append(f"{spec['id']} v{index} : rendu non déterministe")
 
     return errors
 
@@ -674,23 +848,38 @@ def assert_json_file(path: str, manifest: dict) -> List[str]:
         for key in ("id", "rect", "cells", "anchor", "shadow", "match"):
             if key not in entry:
                 errors.append(f"entrée {entry.get('id')} : champ manquant {key}")
+        if "variants" in entry:
+            variants = entry["variants"]
+            if not isinstance(variants, list) or not variants:
+                errors.append(f"entrée {entry.get('id')} : variants doit être un tableau non vide")
+                continue
+            for vrect in variants:
+                if (not isinstance(vrect, list) or len(vrect) != 4
+                        or any(not isinstance(v, int) for v in vrect)):
+                    errors.append(f"entrée {entry.get('id')} : rect de variante invalide {vrect!r}")
     return errors
 
 
-def print_report(manifest: dict, atlas: Image.Image) -> None:
+def print_report(manifest: dict, atlas: Image.Image, frames: List[dict]) -> None:
     entries = manifest["entries"]
+    total_variants = sum(len(e.get("variants", [])) for e in entries)
     print("=" * 78)
-    print(f"Planche : {os.path.relpath(ATLAS_PATH, ROOT)}  ({atlas.width}×{atlas.height} px)")
-    print(f"Manifeste : {os.path.relpath(MANIFEST_PATH, ROOT)}  ({len(entries)} entrées)")
+    print(f"Planche : {os.path.relpath(ATLAS_PATH, ROOT)}  ({atlas.width}×{atlas.height} px, "
+          f"{len(frames)} frames)")
+    print(f"Manifeste : {os.path.relpath(MANIFEST_PATH, ROOT)}  ({len(entries)} entrées, "
+          f"{total_variants} variantes)")
     print("-" * 78)
-    print(f"{'id':<20} {'rect':<20} {'cells':<6} {'shadow':<6} match")
+    print(f"{'id':<20} {'rect':<20} {'cells':<6} {'variantes':<9} match")
     for e in entries:
         print(f"{e['id']:<20} {str(e['rect']):<20} {str(e['cells']):<6} "
-              f"{e['shadow']:<6} {', '.join(e['match'])}")
+              f"{str(len(e.get('variants', []))):<9} {', '.join(e['match'])}")
     print("-" * 78)
     matched = sum(1 for rel in EXPECTED_FILES if resolve_match(manifest, rel))
     print(f"Correspondances fichiers peints : {matched}/{len(EXPECTED_FILES)}")
-    print(f"Couverture §3 bis.3 : {len(REQUIRED_IDS)}/{len(REQUIRED_IDS)} (0 manquant)")
+    print(f"Couverture §3 bis.3 : {len(REQUIRED_IDS)}/{len(REQUIRED_IDS)} (0 manquant) · "
+          f"décors marqueurs : {len(EXTRA_IDS)}")
+    print(f"Entrées : {len(entries)}/{len(REQUIRED_IDS) + len(EXTRA_IDS)} · "
+          f"variantes : {total_variants}/{sum(EXPECTED_VARIANTS.values())}")
     print("=" * 78)
 
 
@@ -699,37 +888,32 @@ def print_report(manifest: dict, atlas: Image.Image) -> None:
 # ---------------------------------------------------------------------------
 def main() -> int:
     debug = "--debug" in sys.argv
-    rendered = render_all()
-    atlas, placed = build_atlas(rendered)
-    manifest = build_manifest(placed)
+    groups = render_all()
+    atlas, frames = build_atlas(groups)
+    manifest = build_manifest(groups, frames)
 
-    errors = assert_manifest(atlas, manifest, rendered)
+    errors = assert_manifest(atlas, manifest, groups, frames)
 
-    ensure_parent(ATLAS_PATH)
-    atlas.save(ATLAS_PATH)
-    ensure_parent(MANIFEST_PATH)
-    with open(MANIFEST_PATH, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, ensure_ascii=False, indent=2)
-        fh.write("\n")
+    # Écritures atomiques : un autre agent lit le manifeste/la planche en parallèle.
+    atomic_write_png(atlas, ATLAS_PATH)
+    atomic_write_json(manifest, MANIFEST_PATH)
     errors += assert_json_file(MANIFEST_PATH, manifest)
 
-    preview = build_preview_sheet(rendered, atlas, placed)
-    ensure_parent(PREVIEW_PATH)
-    preview.save(PREVIEW_PATH)
-    village = build_village_mockup(atlas, placed)
-    ensure_parent(VILLAGE_PATH)
-    village.save(VILLAGE_PATH)
+    preview = build_preview_sheet(groups, atlas, frames)
+    atomic_write_png(preview, PREVIEW_PATH)
+    village = build_village_mockup(atlas, frames)
+    atomic_write_png(village, VILLAGE_PATH)
 
     if debug:
         dbg_path = os.path.join(tempfile.gettempdir(), "props_debug_preview.png")
-        build_preview_sheet(rendered, atlas, placed).save(dbg_path)
+        build_preview_sheet(groups, atlas, frames).save(dbg_path)
         # planche détaillée 6× dans un fichier temporaire pour inspection
         big = atlas.resize((atlas.width * 6, atlas.height * 6), Image.NEAREST)
         big_path = os.path.join(tempfile.gettempdir(), "props_debug_atlas_6x.png")
         big.save(big_path)
         print(f"[debug] {dbg_path}\n[debug] {big_path}")
 
-    print_report(manifest, atlas)
+    print_report(manifest, atlas, frames)
     print(f"Aperçu planche : {os.path.relpath(PREVIEW_PATH, ROOT)} ({preview.width}×{preview.height})")
     print(f"Aperçu village : {os.path.relpath(VILLAGE_PATH, ROOT)} ({village.width}×{village.height})")
 

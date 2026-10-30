@@ -141,17 +141,19 @@ static func _load_texture() -> void:
 		_error = "feuille: chemin vide"
 		return
 	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
-		var res = load(path)
-		if res is Texture2D:
-			tex = res as Texture2D
 	var abs_path := path
 	if path.begins_with("res://") or path.begins_with("user://"):
 		abs_path = ProjectSettings.globalize_path(path)
-	if tex == null and FileAccess.file_exists(abs_path):
-		var img := Image.load_from_file(abs_path)
-		if img != null and not img.is_empty():
-			tex = ImageTexture.create_from_image(img)
+	# Lecture directe prioritaire : la feuille peut être régénérée en cours de
+	# session (pipeline d'assets) et le cache d'import Godot peut être en retard.
+	if FileAccess.file_exists(abs_path):
+		var direct := Image.load_from_file(abs_path)
+		if direct != null and not direct.is_empty():
+			tex = ImageTexture.create_from_image(direct)
+	if tex == null and ResourceLoader.exists(path):
+		var res = load(path)
+		if res is Texture2D:
+			tex = res as Texture2D
 	if tex == null:
 		_error = "feuille illisible: " + path
 		return

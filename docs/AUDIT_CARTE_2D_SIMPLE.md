@@ -59,6 +59,37 @@ les défauts de création de carte sont corrigés (plaines en monde, herbe/rue e
 local, fog explicite). La barre d'outils session s'enroule proprement et les
 marqueurs y deviennent des pictogrammes pour rester sur une rangée.
 
+**Round 4 (même branche)** : **finition graphique** — les 11 types de
+**marqueurs** utilisent désormais des sprites pixel (chibi, maison, tour,
+temple, coffre, panneau, porte, crâne, oriflamme…) avec tri Y et ombres, le
+**brouillard devient une brume** pixel à 3 tons (nappes, lisière halo/dither,
+vignettage) au lieu d'un noir plein, et les **décors ont 26 variantes**
+(arbres/sapins/buissons/rochers/maisons/auberges/granges…) choisies par hash
+déterministe pour casser la répétition. Côté jeu : le **MJ voit toute la carte**
+en session simple (le brouillard est une vue joueur), la **gomme de session**
+retire aussi zones/effets, l'éditeur gagne la **sélection multiple, le
+rectangle de sélection, le déplacement de groupe, les flèches et le
+presse-papiers** (Ctrl+A/C/X/V/D), et une **carte intérieure démo**
+(`demo-auberge-simple`) est reliée au lieu « Auberge du Cerf » du bourg
+(navigation village → auberge → retour, testée).
+
+Éditeur 2D (outils existants + outil Token — ici un PNJ posé) :
+
+![Éditeur tokens](../docs/screenshots/carte_2d_final_editeur_tokens.png)
+
+Brouillard « brume » en session joueur (halo de lisière, token gmOnly masqué) :
+
+![Vue joueur](../docs/screenshots/carte_2d_vue_joueur.png)
+
+Intérieur démo relié au bourg (`demo-auberge-simple`) :
+
+![Auberge](../docs/screenshots/carte_2d_final_auberge.png)
+
+Marqueurs pixel (tour, maison, temple, coffre, foin, panneau, porte, crâne, oriflamme) et brume :
+
+![Marqueurs pixel](../docs/screenshots/carte_2d_pixel_marqueurs.png)
+![Brume pixel](../docs/screenshots/carte_2d_pixel_brume.png)
+
 | Avant (début de branche) | Après (état final) |
 |---|---|
 | ![Avant](../docs/screenshots/carte_2d_avant_village_village.png) | ![Après](../docs/screenshots/carte_2d_final_village.png) |
@@ -79,14 +110,6 @@ Session MJ (HUD, panneaux, navigation — carte pixel, outils Mesure/Voile) :
 
 ![Session finale](../docs/screenshots/carte_2d_final_session.png)
 
-Éditeur 2D (outils existants + nouvel outil Token — ici un PNJ posé) :
-
-![Éditeur tokens](../docs/screenshots/carte_2d_final_editeur_tokens.png)
-
-Brouillard local en session (exploration autour du pion, note MJ, mesure) :
-
-![Fog session](../docs/screenshots/carte_2d_fog_session.png)
-
 ---
 
 ## 2. La cible, rendue mesurable
@@ -96,15 +119,16 @@ Barème de réussite (une carte simple est « au niveau » si **tout** est coch�
 | # | Critère | Cible RPG Maker / Pokémon DS | État final 30/10 | Priorité |
 |---|---|---|---|---|
 | 1 | **Sol tuilé** | tuiles 16 px, autotile blob 47 variantes, transitions herbe↔chemin↔eau↔pierre sans couture | ✅ atlas 21 terrains, 13 428 assertions, raccords vérifiés 2×2 | **P0 fait** |
-| 2 | **Variation** | décors semés (touffes, fleurs, cailloux), pas de motif identique sur toute la carte | ✅ décors hashés par case, 4 familles, jamais sur les bords | **P0 fait** |
+| 2 | **Variation** | décors semés, décors multiples, pas de motif identique partout | ✅ décors de sol hashés + **26 variantes de décors** (arbres, sapins, buissons, rochers, maisons, auberges, granges…) choisies par hash id+position | **P0 fait** |
 | 3 | **Palette** | palette unique et centralisée, 3–4 valeurs/tuile, pas d'outline sur les sols | ✅ `tools/tileset/quest_palette.py` source unique, générateurs bornés | **P0 fait** |
 | 4 | **Personnages** | chibi 16×32, 4 directions, 3 frames de marche, ombre, silhouettes distinctes | ✅ 9 archétypes, marche animée 8 im/s, 4 directions prêtes (down par défaut) | **P0 fait** |
-| 5 | **Profondeur** | tri Y (baseline), props debout vs sol, personnages derrière un arbre | ✅ tri Y props/PNJ/tokens + ombres elliptiques | **P0 fait** |
+| 5 | **Profondeur** | tri Y (baseline), props debout vs sol, personnages derrière un arbre | ✅ tri Y props/PNJ/tokens/marqueurs + ombres elliptiques | **P0 fait** |
 | 6 | **Eau / animations** | eau animée 4 frames, écume sur les berges | ✅ 4 frames à 6 im/s, écume sur côtés ouverts, intérieur pur | **P1 fait** |
-| 7 | **Décors** | arbres, buissons, rochers, bâtiments pixel intégrés à l'échelle | ✅ 38 sprites, ancrage bas-centre, substitution par correspondance de noms | **P1 fait** |
-| 8 | **Cadrage / lisibilité** | carte entière lisible, zoom crispe (nearest) | ✅ NEAREST, cadrage complet arrondi au multiple de 16 px ; zoom manuel libre (crénelage possible hors cadrage) | **P1 partiel** |
-| 9 | **Tout faire en simplifié** | peindre, décorer, PNJ, lieux, notes, fog, tokens, zones/effets, import/export, navigation, mesure, undo — mêmes rendu session/édition | ✅ éditeur + session couverts (rounds 2–3) ; restent liens/templates, sélection multiple, LOS, deltas P2P — voir §6.1 | **P1 en cours** |
-| 10 | **Non-régression** | cartes existantes et mode complexe 3D inchangés | ✅ fallback + `pixelArt:false`, tests existants verts (voir §7) | **P0 fait** |
+| 7 | **Décors & marqueurs** | arbres, buissons, rochers, bâtiments pixel ; marqueurs intégrés au style | ✅ 40 décors + 26 variantes ; **11 types de marqueurs en sprites pixel** (chibi, maison, tour, temple, coffre, panneau, porte, crâne, oriflamme), tri Y + ombre | **P1 fait** |
+| 8 | **Brouillard** | brume de jeu lisible, pas un écran noir | ✅ brume pixel 3 tons, nappes déterministes, lisière halo + dithering, vignettage ; vue MJ sans fog, vue joueur brumée | **P1 fait** |
+| 9 | **Cadrage / lisibilité** | carte entière lisible, zoom crispe (nearest) | ✅ NEAREST, cadrage complet arrondi au multiple de 16 px ; zoom manuel libre (crénelage possible hors cadrage) | **P1 partiel** |
+| 10 | **Tout faire en simplifié** | peindre, décorer, PNJ, lieux, notes, fog, tokens, zones/effets, import/export, navigation, mesure, sélection multiple, undo | ✅ éditeur + session couverts (rounds 2–4) ; restent liens/templates/groupes, LOS, deltas P2P — voir §6.1 | **P1 en cours** |
+| 11 | **Non-régression** | cartes existantes et mode complexe 3D inchangés | ✅ fallback + `pixelArt:false`, tests existants verts (voir §7) | **P0 fait** |
 
 ---
 
@@ -135,8 +159,8 @@ d'où la répétition, les coutures et l'absence de transitions.
 | `game/data/tileset_simple.json` | schema 1, `maskToVariant` 256 entrées, styles blob/foam/solid, 4 frames d'eau, 21 terrains, priority, 4 décors | idem |
 | `game/assets/tiles/simple/simple_characters.png` | 48×1152, 9 persos × 4 directions × 3 frames, 16×32 | `tools/tileset/gen_simple_characters.py` |
 | `game/data/characters_simple.json` | 9 entrées, correspondances FR (`match`) | idem |
-| `game/assets/tiles/simple/simple_props.png` | 512×168, 38 décors | `tools/tileset/gen_simple_props.py` |
-| `game/data/props_simple.json` | 38 entrées {rect, cells, anchor, shadow, match} | idem |
+| `game/assets/tiles/simple/simple_props.png` | 512×234, 40 décors + 26 variantes | `tools/tileset/gen_simple_props.py` |
+| `game/data/props_simple.json` | 40 entrées {rect, variants?, cells, anchor, shadow, match} | idem |
 | Aperçus | `carte_2d_tileset_preview/atlas.png`, `carte_2d_characters_preview/walk.png`, `carte_2d_props_preview/village.png` | scripts |
 
 Tous les générateurs sont **idempotents** (relance → fichiers identiques octet
@@ -191,6 +215,14 @@ terrain d'essai pour toutes les fonctionnalités du mode simple.
   de carte, upsert, erreurs, import de décors biblio) ;
 - `game/scripts/tests/simple_world_navigation_test.gd` : carte monde démo
   (données, liens monde↔local, brouillard de monde, rendu pixel, aller-retour) ;
+- `game/scripts/tests/simple_area_navigation_test.gd` : lieux → cartes enfants
+  (village ↔ auberge, pile de lieux, rendu de l'intérieur) ;
+- `game/scripts/tests/simple_editor_selection_test.gd` : sélection multiple,
+  rectangle de sélection, déplacement de groupe, flèches, presse-papiers,
+  undo ;
+- `game/scripts/tests/simple_pixel_visual_test.gd` : 69 checks (mapping des 11
+  marqueurs pixel + replis, variantes de décors déterministes, brume, fallback
+  historique) ;
 - `scripts/run_tests.ps1` corrigé : plus de `--quit` (il tronquait les tests
   asynchrones), timeout par test, détection des lignes `FAIL/SKIP` ;
 - `semantic_move_test` réparé (charge sa fixture `data/maps/` au lieu de
@@ -238,17 +270,26 @@ Le **round 3** a traité les points suivants :
 | Défauts de création de carte | ✅ monde rempli de plaines, local herbe (rue en enquête), `fogEnabled` explicite (monde oui, local non) |
 | Pas de démo monde / navigation monde↔local à l'échelle pixel | ✅ carte monde `demo-valbois-monde` 36×24 (9 biomes, 2 liens monde→local, brouillard de monde, cadrage pixel 32) + test de navigation aller-retour |
 
+Le **round 4** a traité les points suivants :
+
+| Manque initial | État round 4 |
+|---|---|
+| Sélection multiple / rectangle / flèches / presse-papiers | ✅ rectangle de sélection au glisser, Ctrl/Maj+clic additif, déplacement de groupe, flèches (Maj = 1 case), Ctrl+A/C/X/V/D, raccourcis documentés dans les options de l'outil |
+| Gomme de session sans zones/effets + MJ sous brouillard | ✅ gomme session jeton/marqueur/lien > effet > zone ; **MJ voit toute la carte** en session simple, brouillard réservé au joueur/« Vue joueur » (monde conservé) |
+| Lieux → cartes enfants sans démo intérieure | ✅ `demo-auberge-simple` (16×12, murs/sol, mobilier, PNJ) reliée au lieu « Auberge du Cerf », navigation village ↔ auberge testée |
+| Répétition des décors / marqueurs peints / brouillard noir | ✅ 26 variantes de décors, 11 types de marqueurs en pixel, brume pixel à lisière douce |
+
 Restent à traiter (priorité suivante) :
 
-1. **Liens entre éléments / templates / groupes**, sélection multiple, presse-papiers.
+1. **Liens entre éléments / templates / groupes** (patrouilles, portes liées, blocs réutilisables).
 2. **LOS / vision par token + portes** en mode simple (le fog est aujourd'hui une
    exploration par cases, pas une ligne de vue).
-3. **Gomme de session** ne retire pas encore zones/effets ; fog MJ global
-   (les zones/effets d'une case non révélée restent masqués aussi pour le MJ).
-4. **Multijoueur** : sync par deltas et resynchronisation partielle encore
+3. **Multijoueur** : sync par deltas et resynchronisation partielle encore
    incomplètes ; poses simple (dont zones/effets) rediffusent l'état complet.
-5. **Éditeur** : sélection multiple/rectangle/flèches/presse-papiers, défauts de
-   carte monde (taille 48×32), import d'un id de démo non persistant au redémarrage.
+4. **Finitions éditeur** : cartes monde 48×32 par défaut, import d'un id de démo
+   non persistant au redémarrage, gomme sans undo en session.
+5. **Écarts connus** : marqueurs multi-cases (temple 4×4, tour 2×2) à caler sur
+   des empreintes plus discrètes ; brume non mémoïsée (8 draw/case).
 
 ### 6.2 Priorité 2 — finition graphique
 
@@ -257,12 +298,9 @@ Restent à traiter (priorité suivante) :
 - **Eau organique** : les berges suivent les cases (rectangles) ; un tracé de
   rivière irrégulier devient possible en donnant des formes aux variantes foam
   ou via des tuiles de rive dédiées.
-- **Plus de variantes de bâtiments/arbres** (aujourd'hui 1 sprite par type) et
-  variantes saisonnières/nuit.
-- **Marqueurs PNJ** : les marqueurs `npc` utilisent encore le PNG peint ; les
-  brancher sur la feuille chibi pixel comme les tokens.
-- **Brouillard plus « jeu »** : texture de brume/vignette au lieu d'un noir
-  plein, bord de révélation adouci.
+- **Variantes saisonnières / nuit** des décors (la variété de base est livrée).
+- **Marqueurs multi-cases** : temple/tour couvrent leur empreinte complète ;
+  prévoir une réduction ou des icônes dédiées plus discrètes.
 - **Police pixel + cadres d'UI type RPG** (le thème dark fantasy actuel reste
   hors-sujet pour une carte « jeu ») — hors périmètre carte, mais visible.
 - **Zoom pixel strict** : verrouiller aussi le zoom manuel sur les multiples de 16.
@@ -289,18 +327,19 @@ $env:GODOT_BIN = 'C:\...\Godot_v4.7.2-stable_win64_console.exe'
     --script res://scripts/tests/simple_2d_shot_test.gd -- --prefix=carte_2d_final
 ```
 
-**Résultat de la suite complète (30/10, après round 3)** : **40 tests,
+**Résultat de la suite complète (30/10, après round 4)** : **43 tests,
 7 échecs, tous pré-existants sur `main`** (vérifié sur un worktree `main`
 propre) : `map_camera_test`, `map_props_test`, `valbois_diorama_setup`,
 `valbois_screenshot_test` (chemins `/home`), `webrtc_pooling_e2e_test`,
 `webrtc_stun_test` (WebRTC/hôte), `table_poc_screenshot_test` (hang headless :
 test 3D prévu fenêtré). Les tests carte 2D sont verts : `simple_pixel_render_test`
-(72 checks), `simple_editor_token_test` (24), `simple_fog_test` (83),
-`simple_zones_effects_test` (146), `simple_map_io_test` (~50),
-`simple_world_navigation_test` (34), `simple_map_editor_test`, `map_mode_test`,
-`map_editor_test`, `map_areas_test`, `semantic_move_test` (réparé),
-`session_map_input_test`, `session_halfscreen_layout_test`,
-`simple_2d_shot_test` (headless et fenêtré).
+(72 checks), `simple_pixel_visual_test` (69), `simple_editor_token_test` (24),
+`simple_fog_test` (103), `simple_zones_effects_test` (146),
+`simple_map_io_test` (~50), `simple_world_navigation_test` (34),
+`simple_area_navigation_test` (24), `simple_editor_selection_test`,
+`simple_map_editor_test`, `map_mode_test`, `map_editor_test`,
+`map_areas_test`, `semantic_move_test` (réparé), `session_map_input_test`,
+`session_halfscreen_layout_test`, `simple_2d_shot_test` (headless et fenêtré).
 
 ---
 
@@ -313,8 +352,9 @@ test 3D prévu fenêtré). Les tests carte 2D sont verts : `simple_pixel_render_
 | Planche atlas | `docs/screenshots/carte_2d_tileset_atlas.png` |
 | Aperçu terrain composé | `docs/screenshots/carte_2d_tileset_preview.png` |
 | Personnages | `docs/screenshots/carte_2d_characters_preview.png` + `_walk.png` |
-| Décors | `docs/screenshots/carte_2d_props_preview.png` + `_village.png` |
-| Rendu avant/après | `carte_2d_avant_*.png` / `carte_2d_final_*.png` |
+| Décors | `docs/screenshots/carte_2d_props_preview.png` + `_village.png` (40 décors, 26 variantes) |
+| Rendu avant/après | `carte_2d_avant_*.png` / `carte_2d_final_*.png` (dont `_monde`, `_auberge`) |
+| Vue joueur / brume / marqueurs pixel | `carte_2d_vue_joueur.png`, `carte_2d_pixel_brume.png`, `carte_2d_pixel_marqueurs.png` |
 | Audit fonctionnel | [CARTE_2D_FONCTIONNEL.md](./CARTE_2D_FONCTIONNEL.md) |
 
 ---

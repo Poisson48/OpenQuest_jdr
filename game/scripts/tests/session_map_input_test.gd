@@ -113,6 +113,31 @@ func _run() -> void:
 	_assert("simple_gm_sees_gm_only", _token_ids(gm_tokens).has("tok-secret"))
 	_assert("simple_visible_all_without_fog",
 		gd.get_simple_visible_cells(map_id).size() == int(map_def.get("width", 0)) * int(map_def.get("height", 0)))
+	_assert("simple_gm_all_cells",
+		gd.get_session_explored_cells(map_id, true).size() == int(map_def.get("width", 0)) * int(map_def.get("height", 0)))
+
+	# Gomme de session : jeton > effet > zone, puis persistance.
+	var fx: Dictionary = gd.place_map_effect(map_id, "fire", 8.0, 8.0, 1.0)
+	var zone: Dictionary = gd.place_map_zone(map_id, 8.0, 8.0, "circle", 2.0, "Zone test")
+	var fx_id := str(fx.get("id", ""))
+	var zone_id := str(zone.get("id", ""))
+	gd.place_member_token(map_id, 8, 8, "hero-2")
+	_assert("erase_setup", gd.member_token_on_map(map_id, "hero-2")
+		and _token_ids(gd.get_map_effects(map_id)).has(fx_id) and _token_ids(gd.get_map_zones(map_id)).has(zone_id))
+	gd.apply_map_play_action(map_id, 8, 8, { "mode": "erase" })
+	_assert("erase_session_token_first", not gd.member_token_on_map(map_id, "hero-2"))
+	_assert("erase_session_keeps_effect", _token_ids(gd.get_map_effects(map_id)).has(fx_id))
+	_assert("erase_session_keeps_zone", _token_ids(gd.get_map_zones(map_id)).has(zone_id))
+	gd.apply_map_play_action(map_id, 8, 8, { "mode": "erase" })
+	_assert("erase_session_effect", not _token_ids(gd.get_map_effects(map_id)).has(fx_id))
+	_assert("erase_session_zone_still_there", _token_ids(gd.get_map_zones(map_id)).has(zone_id))
+	gd.apply_map_play_action(map_id, 8, 8, { "mode": "erase" })
+	_assert("erase_session_zone", not _token_ids(gd.get_map_zones(map_id)).has(zone_id))
+	var game_id := str(gd.active_game.get("id", ""))
+	_assert("erase_session_saved", gd.load_game_by_id(game_id))
+	_assert("erase_session_saved_state",
+		not _token_ids(gd.get_map_effects(map_id)).has(fx_id)
+		and not _token_ids(gd.get_map_zones(map_id)).has(zone_id))
 
 	print("session_map_input_test:PASS")
 	quit(0)

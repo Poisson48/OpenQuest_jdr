@@ -7,9 +7,15 @@ extends RefCounted
 ## Sinon `InteractiveMap` conserve la découpe peinte historique.
 ##
 ## API publique (appelée en statique) :
-##   is_available(), entries(), find_entry_for(asset, label),
-##   has_sprite(asset, label), draw_prop(canvas, entry, anchor, cell_px),
+##   is_available(), entries(), find_entry_for(asset, label), find_entry_by_id(id),
+##   has_sprite(asset, label), draw_prop(canvas, entry, anchor, cell_px, variant_index),
+##   variant_count(entry), variant_index_for(entry, stable_id, gx, gy),
 ##   shadow_radius(entry, cell_px), error_message()
+##
+## `variants` (optionnel, contrat §3 bis) : tableau de rects [x,y,w,h] en pixels
+## d'atlas. La variante est choisie par un hash déterministe de l'id + position
+## du prop (stable entre frames, sessions et clients) ; sans `variants`, `rect`
+## est utilisé et le rendu est identique à avant.
 
 const MANIFEST_PATH := "res://data/props_simple.json"
 const DEFAULT_UNIT := 16
@@ -91,9 +97,24 @@ static func _load_manifest() -> void:
 					keywords.append(word)
 		if keywords.is_empty():
 			continue
+		# Variantes optionnelles : rects alternatifs dessinés à la même ancre.
+		var variants: Array = []
+		var raw_variants = entry.get("variants", [])
+		if raw_variants is Array:
+			for raw_variant in raw_variants:
+				if not raw_variant is Array or (raw_variant as Array).size() < 4:
+					continue
+				var vx := float((raw_variant as Array)[0])
+				var vy := float((raw_variant as Array)[1])
+				var vw := float((raw_variant as Array)[2])
+				var vh := float((raw_variant as Array)[3])
+				if vw <= 0.0 or vh <= 0.0:
+					continue
+				variants.append(Rect2(vx, vy, vw, vh))
 		entries.append({
 			"id": entry_id,
 			"rect": rect,
+			"variants": variants,
 			"cells": cells,
 			"anchor": str(entry.get("anchor", "bottom-center")),
 			"shadow": clampf(float(entry.get("shadow", 0.0)), 0.0, 1.0),
@@ -117,17 +138,19 @@ static func _load_texture() -> void:
 		_error = "planche: chemin vide"
 		return
 	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
-		var res = load(path)
-		if res is Texture2D:
-			tex = res as Texture2D
 	var abs_path := path
 	if path.begins_with("res://") or path.begins_with("user://"):
 		abs_path = ProjectSettings.globalize_path(path)
-	if tex == null and FileAccess.file_exists(abs_path):
+	# Lecture directe prioritaire : le PNG peut être régénéré en cours de session
+	# (pipeline d'assets) et le cache d'import Godot peut être en retard.
+	if FileAccess.file_exists(abs_path):
 		var img := Image.load_from_file(abs_path)
 		if img != null and not img.is_empty():
 			tex = ImageTexture.create_from_image(img)
+	if tex == null and ResourceLoader.exists(path):
+		var res = load(path)
+		if res is Texture2D:
+			tex = res as Texture2D
 	if tex == null:
 		_error = "planche illisible: " + path
 		return
@@ -183,7 +206,7 @@ static func _normalize(text: String) -> String:
 ## Première entrée gagnante (ordre du manifeste).
 static func find_entry_for(asset_path: String, label: String = "") -> Dictionary:
 	_ensure_loaded()
-	if not _manifest_ok:
+	if not is_available():
 		return {}
 	var filename := _normalize(str(asset_path).get_file().get_basename())
 	var label_norm := _normalize(label)
@@ -205,6 +228,52 @@ static func find_entry_for(asset_path: String, label: String = "") -> Dictionary
 static func has_sprite(asset_path: String, label: String = "") -> bool:
 	return not find_entry_for(asset_path, label).is_empty()
 
+## Entrée du manifeste par identifiant exact (insensible à la casse/aux espaces).
+## Utilisé pour les marqueurs de session (poi → panneau_bois, treasure → coffre_fer…).
+static func find_entry_by_id(entry_id: String) -> Dictionary:
+	_ensure_loaded()
+	if not is_available():
+		return {}
+	var wanted := _normalize(entry_id).replace(" ", "_")
+	if wanted.is_empty():
+		return {}
+	var list: Array = _manifest.get("entries", [])
+	for entry_variant in list:
+		var entry: Dictionary = entry_variant
+		var eid := _normalize(str(entry.get("id", ""))).replace(" ", "_")
+		if eid == wanted:
+			return entry
+	return {}
+
+## Nombre de variantes dessinables (>= 1 : `rect` sert de variante unique).
+static func variant_count(entry: Dictionary) -> int:
+	var variants: Array = entry.get("variants", [])
+	return maxi(1, variants.size())
+
+static func variant_rect(entry: Dictionary, variant_index: int) -> Rect2:
+	var variants: Array = entry.get("variants", [])
+	if variants.is_empty():
+		return entry.get("rect", Rect2())
+	var index := posmod(variant_index, variants.size())
+	return variants[index]
+
+## Index de variante déterministe : hash stable de l'id + de la position en cases
+## (aucun RNG, aucun état → identique entre frames, sessions et clients).
+static func variant_index_for(entry: Dictionary, stable_id: String, gx: float = 0.0, gy: float = 0.0) -> int:
+	var count := variant_count(entry)
+	if count <= 1:
+		return 0
+	var h := 0
+	for i in range(stable_id.length()):
+		h = (h * 31 + stable_id.unicode_at(i)) & 0x7fffffff
+	var ix := int(round(gx * 100.0))
+	var iy := int(round(gy * 100.0))
+	h = (h * 73856093) ^ (ix * 19349663) ^ (iy * 83492791)
+	h = h & 0x7fffffff
+	if h < 0:
+		h = -h
+	return h % count
+
 ## Rayon de l'ellipse d'ombre au sol pour une entrée (0 si pas d'ombre).
 static func shadow_radius(entry: Dictionary, cell_px: int) -> float:
 	var shadow := float(entry.get("shadow", 0.0))
@@ -218,10 +287,10 @@ static func shadow_radius(entry: Dictionary, cell_px: int) -> float:
 # ---------------------------------------------------------------------------
 
 ## `anchor` = bas-centre de l'empreinte au sol, en pixels écran.
-static func draw_prop(canvas: CanvasItem, entry: Dictionary, anchor: Vector2, cell_px: int) -> bool:
+static func draw_prop(canvas: CanvasItem, entry: Dictionary, anchor: Vector2, cell_px: int, variant_index: int = 0) -> bool:
 	if canvas == null or cell_px <= 0 or not is_available() or entry.is_empty():
 		return false
-	var rect: Rect2 = entry.get("rect", Rect2())
+	var rect := variant_rect(entry, variant_index)
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return false
 	var cells: Vector2 = entry.get("cells", Vector2(1, 1))

@@ -29,6 +29,37 @@ const SimpleCharactersScript := preload("res://scripts/maps/simple/simple_charac
 const SimplePropsScript := preload("res://scripts/maps/simple/simple_props.gd")
 const EffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
 
+## Marqueurs de session → décor pixel (contrat de rendu pixel-art). Les types
+## absents (npc, etc.) gardent leur chemin historique (chibi / découpe peinte).
+const PIXEL_MARKER_PROPS := {
+	"poi": "panneau_bois",
+	"treasure": "coffre_fer",
+	"camp": "tas_foin",
+	"city": "maison",
+	"capital": "tour",
+	"ruin": "tour",
+	"dungeon": "temple_pierre",
+	"exit": "porte_bois",
+	"danger": "crane",
+	"quest": "oriflamme",
+}
+## Repli si le décor dédié manque encore dans props_simple.json (tolérance).
+const PIXEL_MARKER_FALLBACKS := {
+	"danger": "rocher",
+	"quest": "panneau_bois",
+}
+
+## Brouillard « brume » : 3 tons sombres désaturés + lisière dithered.
+## Les tons restent lisibles sur capture (pas du noir plein) : la brume se
+## distingue du sol par des nappes et des volutes, pas par un aplat unique.
+const FOG_TONES := [
+	Color(0.118, 0.128, 0.165, 1.0),
+	Color(0.138, 0.148, 0.188, 1.0),
+	Color(0.160, 0.170, 0.212, 1.0),
+]
+const FOG_EDGE_TONE := Color(0.46, 0.47, 0.56, 0.55)
+const FOG_VIGNETTE := Color(0.02, 0.02, 0.035, 0.55)
+
 const MIN_CELL := 6
 const MAX_CELL := 64
 const MIN_ZOOM := 0.5
@@ -564,13 +595,168 @@ func _draw_pixel_ground(w: int, h: int, cs: int, explored_set: Dictionary) -> vo
 	# Props plats (catégorie ground / standing = false) : collés au sol.
 	_draw_flat_props()
 	if fog_enabled:
-		for y in range(h):
-			for x in range(w):
-				if explored_set.has(_cell_key(x, y)):
-					continue
-				var rect := Rect2(pan_offset + Vector2(x * cs, y * cs), Vector2(cs, cs))
-				draw_rect(rect, Color(0.05, 0.04, 0.06, 1.0))
-				draw_rect(rect, Color(0.2, 0.16, 0.1, 0.5), false, 1.0)
+		_draw_pixel_fog(w, h, cs, explored_set)
+		_draw_pixel_vignette(w, h, cs)
+
+# ---------------------------------------------------------------------------
+# Brouillard « brume » pixel (déterministe, sans texture ni bruit animé)
+# ---------------------------------------------------------------------------
+
+## Hash entier stable par case : aucun RNG, aucun état → même brume à chaque frame.
+func _fog_hash(x: int, y: int, salt: int = 0) -> int:
+	var h := int(x) * 374761393 + int(y) * 668265263 + int(salt) * 2246822519
+	h = h & 0x0fffffff
+	h = (h ^ (h >> 13)) * 1274126177
+	h = h ^ (h >> 16)
+	return absi(h) & 0x7fffffff
+
+func _fog_tone_index(x: int, y: int) -> int:
+	return _fog_hash(x, y, 41) % FOG_TONES.size()
+
+## Ton de brume d'une case (exposé pour les tests de déterminisme).
+func fog_tone_for_cell(x: int, y: int) -> Color:
+	return FOG_TONES[_fog_tone_index(x, y)]
+
+## Couleur de lisière dithérée (exposé pour les tests).
+func fog_edge_tone() -> Color:
+	return FOG_EDGE_TONE
+
+## Bruit de valeur basse fréquence : nappes de brume arrondies à l'échelle de
+## 2 cases (interpolation bilinéaire lissée de hashes stables, sans RNG).
+func _fog_noise(x: int, y: int, scale: int = 2) -> float:
+	var gx := float(x) / float(maxi(1, scale))
+	var gy := float(y) / float(maxi(1, scale))
+	var x0 := int(floor(gx))
+	var y0 := int(floor(gy))
+	var fx := gx - float(x0)
+	var fy := gy - float(y0)
+	var sx := fx * fx * (3.0 - 2.0 * fx)
+	var sy := fy * fy * (3.0 - 2.0 * fy)
+	var v00 := float(_fog_hash(x0, y0, 51) % 1000) / 1000.0
+	var v10 := float(_fog_hash(x0 + 1, y0, 51) % 1000) / 1000.0
+	var v01 := float(_fog_hash(x0, y0 + 1, 51) % 1000) / 1000.0
+	var v11 := float(_fog_hash(x0 + 1, y0 + 1, 51) % 1000) / 1000.0
+	var top := lerpf(v00, v10, sx)
+	var bottom := lerpf(v01, v11, sx)
+	return lerpf(top, bottom, sy)
+
+func _draw_pixel_fog(w: int, h: int, cs: int, explored_set: Dictionary) -> void:
+	var cell := float(cs)
+	var map_rect := Rect2(pan_offset, Vector2(w * cell, h * cell))
+	for y in range(h):
+		for x in range(w):
+			var key := _cell_key(x, y)
+			if explored_set.has(key):
+				continue
+			var rect := Rect2(pan_offset + Vector2(x * cell, y * cell), Vector2(cell, cell))
+			# 1) Nappe de fond issue d'un bruit basse fréquence : les tons se
+			# regroupent en nuages arrondis (pas de damier par case).
+			var noise := _fog_noise(x, y, 2)
+			var base_index := clampi(int(noise * float(FOG_TONES.size())), 0, FOG_TONES.size() - 1)
+			draw_rect(rect, FOG_TONES[base_index])
+			# 2) Volutes : traits fins semi-transparents (motif discret, pas de bruit).
+			for k in range(4):
+				var hk := _fog_hash(x, y, 400 + k)
+				var wisp_w := rect.size.x * (0.65 + float(hk % 55) / 100.0)
+				var wisp_h := maxf(1.0, floor(rect.size.y * (0.04 + float((hk >> 8) % 6) / 100.0)))
+				var wisp_x := rect.position.x - rect.size.x * 0.15 + float((hk >> 16) % 80) / 100.0 * rect.size.x
+				var wisp_y := rect.position.y + float((hk >> 24) % 95) / 100.0 * rect.size.y
+				var wisp_tone: Color = FOG_TONES[(base_index + 1 + k) % FOG_TONES.size()]
+				_draw_fog_patch(
+					Rect2(wisp_x, wisp_y, wisp_w, wisp_h),
+					Color(wisp_tone.r, wisp_tone.g, wisp_tone.b, 0.18),
+					map_rect
+				)
+			# 3) Lisière douce : halo de brume sur la case révélée + dithering clair.
+			if explored_set.has(_cell_key(x + 1, y)):
+				_draw_fog_edges(rect, x, y, 1)
+			if explored_set.has(_cell_key(x - 1, y)):
+				_draw_fog_edges(rect, x, y, 2)
+			if explored_set.has(_cell_key(x, y + 1)):
+				_draw_fog_edges(rect, x, y, 3)
+			if explored_set.has(_cell_key(x, y - 1)):
+				_draw_fog_edges(rect, x, y, 4)
+
+## Dessine une nappe de brume en la bornant à l'emprise de la carte (les volutes
+## débordent volontairement des cases mais jamais du cadre de la carte).
+func _draw_fog_patch(rect: Rect2, color: Color, clip: Rect2) -> void:
+	var clipped := rect.intersection(clip)
+	if clipped.size.x <= 0.0 or clipped.size.y <= 0.0:
+		return
+	draw_rect(clipped, color)
+
+## side : 1=E, 2=W, 3=S, 4=N (case révélée de ce côté).
+## Dessine le halo translucide côté révélé (3 épaisseurs) + le dithering clair
+## côté brume : lisière de 4-8 px selon l'échelle, sans bruit animé.
+func _draw_fog_edges(rect: Rect2, x: int, y: int, side: int) -> void:
+	var cell := minf(rect.size.x, rect.size.y)
+	var dot := maxf(1.0, floor(cell * 0.05))
+	var base: Color = FOG_TONES[_fog_tone_index(x, y)]
+	var dir := Vector2.ZERO
+	match side:
+		1:
+			dir = Vector2(1, 0)
+		2:
+			dir = Vector2(-1, 0)
+		3:
+			dir = Vector2(0, 1)
+		_:
+			dir = Vector2(0, -1)
+	# Halo côté révélé : bandes de plus en plus transparentes en s'éloignant.
+	var revealed_origin := rect.position + Vector2(
+		rect.size.x if dir.x > 0.0 else (-cell if dir.x < 0.0 else 0.0),
+		rect.size.y if dir.y > 0.0 else (-cell if dir.y < 0.0 else 0.0)
+	)
+	var revealed := Rect2(revealed_origin, rect.size)
+	for i in range(3):
+		var depth := dot * (3.6 - 0.8 * float(i))
+		var alpha := 0.42 - 0.13 * float(i)
+		var strip := Rect2()
+		if dir.x > 0.0:
+			strip = Rect2(revealed.position, Vector2(depth, revealed.size.y))
+		elif dir.x < 0.0:
+			strip = Rect2(Vector2(revealed.end.x - depth, revealed.position.y), Vector2(depth, revealed.size.y))
+		elif dir.y > 0.0:
+			strip = Rect2(revealed.position, Vector2(revealed.size.x, depth))
+		else:
+			strip = Rect2(Vector2(revealed.position.x, revealed.end.y - depth), Vector2(revealed.size.x, depth))
+		draw_rect(strip, Color(base.r, base.g, base.b, alpha))
+	# Dithering clair côté brume : petits carrés le long du bord.
+	var along_x := side <= 2
+	var span := rect.size.y if along_x else rect.size.x
+	var count := int(floor(span / maxf(dot * 2.0, 1.0)))
+	var seed := _fog_hash(x, y, 900 + side)
+	for i in range(count):
+		if (seed + i * 5) % 3 == 0:
+			continue
+		var t := float(i) * dot * 2.0
+		var pos := Vector2.ZERO
+		match side:
+			1:
+				pos = Vector2(rect.end.x - dot * 1.5, rect.position.y + t)
+			2:
+				pos = Vector2(rect.position.x + dot * 0.5, rect.position.y + t)
+			3:
+				pos = Vector2(rect.position.x + t, rect.end.y - dot * 1.5)
+			_:
+				pos = Vector2(rect.position.x + t, rect.position.y + dot * 0.5)
+		draw_rect(Rect2(pos, Vector2(dot, dot)), FOG_EDGE_TONE)
+
+## Vignettage doux des bords de carte (12 bandes, aucune texture).
+func _draw_pixel_vignette(w: int, h: int, cs: int) -> void:
+	if w <= 0 or h <= 0:
+		return
+	var map_rect := Rect2(pan_offset, Vector2(w * cs, h * cs))
+	var depth := maxf(4.0, float(cs) * 0.5)
+	for i in range(3):
+		var d := depth * (1.0 - 0.25 * float(i))
+		var alpha := 0.18 * (1.0 - 0.25 * float(i))
+		var col := Color(FOG_VIGNETTE.r, FOG_VIGNETTE.g, FOG_VIGNETTE.b, alpha)
+		draw_rect(Rect2(map_rect.position, Vector2(map_rect.size.x, d)), col)
+		draw_rect(Rect2(Vector2(map_rect.position.x, map_rect.end.y - d), Vector2(map_rect.size.x, d)), col)
+		draw_rect(Rect2(map_rect.position, Vector2(d, map_rect.size.y)), col)
+		draw_rect(Rect2(Vector2(map_rect.end.x - d, map_rect.position.y), Vector2(d, map_rect.size.y)), col)
+
 
 func _is_flat_prop(prop: Dictionary) -> bool:
 	if prop.has("standing") and not bool(prop.get("standing")):
@@ -627,7 +813,10 @@ func _draw_prop(prop: Dictionary, with_shadow: bool = false) -> bool:
 			var radius := SimplePropsScript.shadow_radius(entry, cell)
 			if with_shadow and radius > 0.0:
 				_draw_ground_shadow(anchor, radius)
-			if SimplePropsScript.draw_prop(self, entry, anchor, cell):
+			var grid_pos := _prop_grid_pos(prop)
+			var stable_id := str(prop.get("id", "")) + "|" + str(prop.get("asset", ""))
+			var variant := SimplePropsScript.variant_index_for(entry, stable_id, grid_pos.x, grid_pos.y)
+			if SimplePropsScript.draw_prop(self, entry, anchor, cell, variant):
 				return true
 	var tex: Texture2D = AssetLibraryScript.load_texture(str(prop.get("asset", "")))
 	if tex == null:
@@ -1204,15 +1393,56 @@ func _draw_sprite_fitted(rect: Rect2, tex: Texture2D) -> void:
 	var dest := Rect2(rect.get_center() - size * 0.5, size)
 	draw_texture_rect(tex, dest, false)
 
+## Identifiant de décor pixel associé à un type de marqueur ("" = aucun).
+## Tolérant : si le décor dédié manque encore au manifeste, repli documenté.
+func marker_pixel_prop_id(marker_type: String) -> String:
+	var key := marker_type.strip_edges().to_lower()
+	if key == "link":
+		key = "exit"
+	var prop_id := str(PIXEL_MARKER_PROPS.get(key, ""))
+	if prop_id.is_empty():
+		return ""
+	if SimplePropsScript.find_entry_by_id(prop_id).is_empty() and PIXEL_MARKER_FALLBACKS.has(key):
+		prop_id = str(PIXEL_MARKER_FALLBACKS[key])
+	return prop_id
+
+## Entrée pixel d'un marqueur ({} en mode historique ou décor introuvable).
+func marker_pixel_entry(marker_type: String) -> Dictionary:
+	if not _pixel_active:
+		return {}
+	var prop_id := marker_pixel_prop_id(marker_type)
+	if prop_id.is_empty():
+		return {}
+	return SimplePropsScript.find_entry_by_id(prop_id)
+
+## Dessine un marqueur comme décor pixel (ombre + variante déterministe).
+func _draw_marker_pixel_visual(anchor: Vector2, marker_type: String, entry: Dictionary) -> bool:
+	var cell := get_cell_size()
+	var radius := SimplePropsScript.shadow_radius(entry, cell)
+	if radius > 0.0:
+		_draw_ground_shadow(anchor, radius)
+	var stable_id := "marker:" + marker_type.strip_edges().to_lower()
+	var variant := SimplePropsScript.variant_index_for(
+		entry, stable_id,
+		anchor.x / maxf(float(cell), 1.0), anchor.y / maxf(float(cell), 1.0)
+	)
+	return SimplePropsScript.draw_prop(self, entry, anchor, cell, variant)
+
 func _draw_marker_sprite(rect: Rect2, marker_type: String, role: String, label: String) -> void:
-	if _pixel_active and (marker_type == "npc" or not str(role).is_empty()):
-		var cell := get_cell_size()
-		var feet := Vector2(rect.get_center().x, rect.end.y)
-		_draw_ground_shadow(feet, float(cell) * 0.32)
-		if SimpleCharactersScript.has_sprite(role, label):
-			if SimpleCharactersScript.draw_character(self, feet, cell, role, label, _pixel_now()):
+	var feet := Vector2(rect.get_center().x, rect.end.y)
+	if _pixel_active:
+		# PNJ : feuille chibi (rôle + label), sinon chibi générique.
+		if marker_type.strip_edges().to_lower() == "npc":
+			var cell := get_cell_size()
+			_draw_ground_shadow(feet, float(cell) * 0.32)
+			if SimpleCharactersScript.has_sprite(role, label):
+				if SimpleCharactersScript.draw_character(self, feet, cell, role, label, _pixel_now()):
+					return
+			if SimpleCharactersScript.draw_default_character(self, feet, cell, _pixel_now()):
 				return
-		if SimpleCharactersScript.draw_default_character(self, feet, cell, _pixel_now()):
+		# Autres types : décor pixel dédié (même tri Y / ombre que les props).
+		var entry := marker_pixel_entry(marker_type)
+		if not entry.is_empty() and _draw_marker_pixel_visual(feet, marker_type, entry):
 			return
 	var path := MapData.get_marker_sprite_path(marker_type)
 	if path.is_empty() and (marker_type == "npc" or not role.is_empty()):

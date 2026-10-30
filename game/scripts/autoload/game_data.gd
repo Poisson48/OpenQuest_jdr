@@ -2697,6 +2697,24 @@ func is_simple_fog_active(map_id: String) -> bool:
 		return false
 	return get_simple_visible_cells(map_id).size() < total
 
+## Cases à fournir au moteur simple selon le spectateur.
+##
+## Le brouillard local est une vue **joueur** : le MJ voit toute la carte
+## locale. Seule exception, la carte monde, dont l'état d'exploration est un
+## progrès de campagne partagé par toute la table (MJ compris). Pour un joueur
+## ou pour l'aperçu « Vue joueur » du MJ, on renvoie les cases filtrées.
+func get_session_explored_cells(map_id: String, viewer_is_gm: bool) -> Array:
+	var map_def := MapData.get_by_id(map_id)
+	if map_def.is_empty():
+		return []
+	if viewer_is_gm and not MapData.is_world_map(map_def):
+		return _all_map_cells(map_def)
+	return get_simple_visible_cells(map_id)
+
+## Toutes les cases d'une carte, sous forme de clés « x,y » (vue MJ).
+func get_map_all_cells(map_id: String) -> Array:
+	return _all_map_cells(MapData.get_by_id(map_id))
+
 ## Révèle un disque de cases autour d'un point, selon le type de carte :
 ## cartes monde → `explored` (comme le déplacement sémantique historique),
 ## cartes locales à fog → `fogRevealed`. N'enregistre pas : l'appelant décide.
@@ -3482,6 +3500,95 @@ func _area_covers_cell(area: Dictionary, x: int, y: int) -> bool:
 	var ah := maxf(0.5, float(area.get("h", 2.0)))
 	return absf(float(x) + 0.5 - ax) <= aw * 0.5 and absf(float(y) + 0.5 - ay) <= ah * 0.5
 
+## Gomme de session simple : retire l'élément le plus « au-dessus » sous la
+## case, dans l'ordre visuel — jeton / marqueur / lieu, puis effet, puis zone.
+## Les zones et effets au sol passent avant les décors et lieux de fond.
+## Renvoie le type retiré (« visual », « effect », « zone » ou "").
+## N'enregistre pas : `apply_map_play_action` s'en charge après l'appel.
+func erase_session_element_at(map_id: String, x: int, y: int) -> String:
+	if active_game.is_empty() or map_id.is_empty():
+		return ""
+	var entry := get_map_play_entry(map_id)
+	if _session_visual_at(map_id, entry, x, y):
+		erase_map_visuals_at(map_id, x, y)
+		return "visual"
+	var effect := _session_effect_at(entry, x, y)
+	if not effect.is_empty():
+		_remove_session_element(entry, "effects", str(effect.get("id", "")))
+		return "effect"
+	var zone := _session_zone_at(entry, x, y)
+	if not zone.is_empty():
+		_remove_session_element(entry, "zones", str(zone.get("id", "")))
+		return "zone"
+	# Rien de reconnu au clic : on garde le comportement historique (jeton
+	# absent, suppressions de repères/décors de secours).
+	erase_map_visuals_at(map_id, x, y)
+	return ""
+
+## Un jeton, un repère cartographique ou un lien est-il posé sur la case ?
+## (Les décors et lieux de fond ne comptent pas : ils passent après zones/effets.)
+func _session_visual_at(map_id: String, entry: Dictionary, x: int, y: int) -> bool:
+	for token_variant in entry.get("tokens", []):
+		if typeof(token_variant) != TYPE_DICTIONARY:
+			continue
+		var token: Dictionary = token_variant
+		if int(roundf(float(token.get("x", -999)))) == x and int(roundf(float(token.get("y", -999)))) == y:
+			return true
+	var map_def := MapData.get_by_id(map_id)
+	for marker_variant in map_def.get("markers", []):
+		if typeof(marker_variant) != TYPE_DICTIONARY:
+			continue
+		var marker: Dictionary = marker_variant
+		if int(marker.get("x", -999)) == x and int(marker.get("y", -999)) == y:
+			return true
+	return not MapData.get_location_link_at(map_def, x, y).is_empty()
+
+## Effet sous la case (son disque couvre le centre de la case). Le dernier posé
+## est dessiné au-dessus : on le renvoie en priorité.
+func _session_effect_at(entry: Dictionary, x: int, y: int) -> Dictionary:
+	var effects: Array = entry.get("effects", [])
+	for index in range(effects.size() - 1, -1, -1):
+		var effect_variant = effects[index]
+		if typeof(effect_variant) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = effect_variant
+		var radius := maxf(0.5, float(effect.get("radius", 1.0)))
+		var dist := Vector2(float(effect.get("x", 0.0)) - float(x), float(effect.get("y", 0.0)) - float(y)).length()
+		if dist <= radius + 0.5:
+			return effect
+	return {}
+
+## Zone sous la case (disque ou rectangle), la dernière posée d'abord.
+func _session_zone_at(entry: Dictionary, x: int, y: int) -> Dictionary:
+	var zones: Array = entry.get("zones", [])
+	for index in range(zones.size() - 1, -1, -1):
+		var zone_variant = zones[index]
+		if typeof(zone_variant) != TYPE_DICTIONARY:
+			continue
+		var zone: Dictionary = zone_variant
+		var zx := float(zone.get("x", 0.0))
+		var zy := float(zone.get("y", 0.0))
+		if str(zone.get("shape", "circle")) == "rect":
+			var zw := maxf(0.5, float(zone.get("w", zone.get("width", float(zone.get("radius", 1.5)) * 2.0))))
+			var zh := maxf(0.5, float(zone.get("h", zone.get("height", float(zone.get("radius", 1.5)) * 2.0))))
+			if absf(float(x) - zx) <= zw * 0.5 and absf(float(y) - zy) <= zh * 0.5:
+				return zone
+		else:
+			var radius := maxf(0.5, float(zone.get("radius", 1.5)))
+			if Vector2(float(x) - zx, float(y) - zy).length() <= radius + 0.001:
+				return zone
+	return {}
+
+## Retire un élément (effet / zone) de l'état de partie par son identifiant.
+func _remove_session_element(entry: Dictionary, key: String, element_id: String) -> void:
+	var kept: Array = []
+	for element_variant in entry.get(key, []):
+		if typeof(element_variant) == TYPE_DICTIONARY \
+				and str((element_variant as Dictionary).get("id", "")) == element_id:
+			continue
+		kept.append(element_variant)
+	entry[key] = kept
+
 func get_suppressed_marker_keys(map_id: String) -> Array:
 	return get_map_play_entry(map_id).get("suppressedMarkers", [])
 
@@ -4125,7 +4232,8 @@ func apply_map_play_action(map_id: String, x: int, y: int, tool: Dictionary) -> 
 	if mode.is_empty() or mode == "select" or mode == "pan":
 		return
 	if mode == "erase":
-		erase_map_visuals_at(map_id, x, y)
+		# Session simple : jeton/marqueur d'abord, puis effet, puis zone.
+		erase_session_element_at(map_id, x, y)
 	elif mode == "member":
 		var mid := str(tool.get("memberId", ""))
 		# Déjà sur la carte → pas de téléport au clic (drag only).

@@ -23,6 +23,7 @@ const OUT_DOCS := "res://../docs/screenshots"
 const MAP_ID := "demo-crypte-brumeval"
 const SHOWCASE_ID := "demo-village-simple"
 const WORLD_ID := "demo-valbois-monde"
+const AUBERGE_ID := "demo-auberge-simple"
 const RENDER_SIZE := Vector2i(960, 600)
 
 var _failed := false
@@ -48,6 +49,8 @@ func _run() -> void:
 	_assert("showcase_present_%s" % SHOWCASE_ID, not showcase.is_empty())
 	var world: Dictionary = md.get_by_id(WORLD_ID)
 	_assert("world_present_%s" % WORLD_ID, not world.is_empty())
+	var auberge: Dictionary = md.get_by_id(AUBERGE_ID)
+	_assert("auberge_present_%s" % AUBERGE_ID, not auberge.is_empty())
 
 	await _shot_render(map, "_render")
 	if not showcase.is_empty():
@@ -60,6 +63,9 @@ func _run() -> void:
 		_assert("world_simple", str(world.get("renderMode", "simple")) == "simple")
 		_assert("world_kind", str(world.get("mapKind", "")) == "world")
 		await _shot_render(world, "_monde", 32, Vector2(18, 12))
+	if not auberge.is_empty():
+		_assert("auberge_simple", str(auberge.get("renderMode", "simple")) == "simple")
+		await _shot_render(auberge, "_auberge", 32, Vector2(8, 6))
 	await _shot_session(gd)
 	await _shot_editor(md, MAP_ID, "_editeur")
 	if not showcase.is_empty():

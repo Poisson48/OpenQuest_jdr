@@ -7,7 +7,7 @@ const MAP_ASSETS_DIR := "user://map_assets/"
 const SCHEMA_VERSION := 4
 const RENDER_MODE_SIMPLE := "simple"
 const RENDER_MODE_COMPLEX := "complex"
-const DEMO_MAP_IDS := ["demo-valbois-village", "demo-valbois-place", "demo-crypte-brumeval", "demo-village-simple", "demo-valbois-monde"]
+const DEMO_MAP_IDS := ["demo-valbois-village", "demo-valbois-place", "demo-crypte-brumeval", "demo-village-simple", "demo-valbois-monde", "demo-auberge-simple"]
 const DEFAULT_GRID_CONFIG := {
 	"size": 70,
 	"opacity": 0.22,
@@ -1377,6 +1377,7 @@ func _build_demo_catalog() -> Array:
 	list.append(ensure_map_schema(_brumeval_cemetery_map()))
 	list.append(ensure_map_schema(_village_simple_demo_map()))
 	list.append(ensure_map_schema(_simple_world_demo_map()))
+	list.append(ensure_map_schema(_auberge_simple_demo_map()))
 
 	var village_src := ProjectSettings.globalize_path(VILLAGE_PNG)
 	var place_src := ProjectSettings.globalize_path(PLACE_PNG)
@@ -1657,7 +1658,7 @@ func _village_simple_demo_map() -> Dictionary:
 		"props": _village_simple_demo_props(),
 		"areas": [
 			{"id": "area-place", "x": 18.5, "y": 12.5, "w": 7.0, "h": 7.0, "shape": "rect", "category": "poi", "label": "Place du Bourg", "showCallout": true, "targetMapId": ""},
-			{"id": "area-auberge", "x": 12.0, "y": 7.0, "w": 4.0, "h": 4.0, "shape": "rect", "category": "building", "label": "Auberge du Cerf", "showCallout": true, "targetMapId": ""},
+			{"id": "area-auberge", "x": 12.0, "y": 7.0, "w": 4.0, "h": 4.0, "shape": "rect", "category": "building", "label": "Auberge du Cerf", "showCallout": true, "targetMapId": "demo-auberge-simple"},
 			{"id": "area-forge", "x": 26.0, "y": 7.0, "w": 3.5, "h": 3.5, "shape": "rect", "category": "shop", "label": "Forge de Valbois", "showCallout": true, "targetMapId": ""},
 			{"id": "area-temple", "x": 27.0, "y": 18.5, "w": 4.5, "h": 4.5, "shape": "rect", "category": "building", "label": "Temple d'Éliandre", "showCallout": true, "targetMapId": ""},
 			{"id": "area-moulin", "x": 10.5, "y": 4.5, "w": 3.0, "h": 3.0, "shape": "rect", "category": "building", "label": "Moulin de la Brume", "showCallout": true, "targetMapId": ""},
@@ -1863,6 +1864,96 @@ func _simple_world_demo_tiles(w: int, h: int) -> Array:
 				id = "city"
 			tiles[y * w + x] = id
 	return tiles
+
+# ===========================================================================
+# Démo « Auberge du Cerf » — intérieur 2D simple, navigation lieu ↔ village
+# ===========================================================================
+
+const AUBERGE_MAP_ID := "demo-auberge-simple"
+const AUBERGE_W := 16
+const AUBERGE_H := 12
+
+func _auberge_simple_demo_map() -> Dictionary:
+	var w := AUBERGE_W
+	var h := AUBERGE_H
+	var tokens: Array = []
+	for npc in [
+		{"id": "corbin", "name": "Maître Corbin", "role": "Aubergiste", "x": 4, "y": 4},
+		{"id": "rosa", "name": "Marchande Rosa", "role": "Marchande", "x": 11, "y": 7},
+	]:
+		tokens.append(_valbois_npc_token(npc))
+	return ensure_map_schema({
+		"id": AUBERGE_MAP_ID,
+		"title": "Valbois — Auberge du Cerf (intérieur 2D)",
+		"description": "Intérieur tuilé : murs, comptoir, tables, tonneaux, lit de paille — carte enfant du bourg, ouverte depuis le lieu « Auberge du Cerf ».",
+		"roster": "general",
+		"mapKind": "local",
+		"renderMode": RENDER_MODE_SIMPLE,
+		"scenarioId": "demo-valbois",
+		"width": w,
+		"height": h,
+		"tiles": _auberge_simple_demo_tiles(w, h),
+		"markers": [
+			{"x": 7, "y": 10, "type": "exit", "label": "Sortie"},
+		],
+		"locationLinks": [],
+		"props": _auberge_simple_demo_props(),
+		"areas": [
+			{"id": "area-sortie-auberge", "x": 8.0, "y": 10.4, "w": 2.0, "h": 1.8, "shape": "rect", "category": "exit", "label": "Sortie vers le village", "showCallout": true, "targetMapId": "demo-village-simple"},
+			{"id": "area-comptoir", "x": 4.5, "y": 4.0, "w": 4.0, "h": 1.6, "shape": "rect", "category": "poi", "label": "Comptoir", "showCallout": true, "targetMapId": ""},
+		],
+		"fogEnabled": false,
+		"parentMapId": "demo-village-simple",
+		"playDefaults": {
+			"tokens": tokens,
+			"effects": [], "zones": [], "fogRevealed": [], "lightRevealed": [], "viewState": {},
+		},
+		"schemaVersion": SCHEMA_VERSION,
+	})
+
+func _auberge_simple_demo_tiles(w: int, h: int) -> Array:
+	var tiles: Array = []
+	tiles.resize(w * h)
+	for y in range(h):
+		for x in range(w):
+			var id := "floor"
+			if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+				id = "wall"
+			# Seuil de la porte (bas de la carte).
+			elif y >= h - 2 and x >= 7 and x <= 8:
+				id = "stone"
+			tiles[y * w + x] = id
+	return tiles
+
+func _auberge_simple_demo_props() -> Array:
+	var furniture := "res://data/props/furniture/"
+	var objects := "res://data/props/objects/"
+	var nature := "res://data/props/nature/"
+	return [
+		# Comptoir et arrière-bar.
+		_map_prop("prop-comptoir-1", furniture + "table.png", 3.5, 4.0, 1.0, 1.0),
+		_map_prop("prop-comptoir-2", furniture + "table.png", 4.5, 4.0, 1.0, 1.0),
+		_map_prop("prop-comptoir-3", furniture + "table.png", 5.5, 4.0, 1.0, 1.0),
+		_map_prop("prop-bar-tonneau-1", furniture + "tonneau.png", 3.4, 2.8, 0.9, 1.0),
+		_map_prop("prop-bar-tonneau-2", furniture + "tonneau_valbois.png", 5.6, 2.8, 0.9, 1.0),
+		_map_prop("prop-etagere", furniture + "etagere.png", 2.6, 2.2, 1.2, 1.2),
+		# Tables et sièges.
+		_map_prop("prop-table-1", furniture + "table.png", 8.5, 6.5, 1.2, 1.0),
+		_map_prop("prop-chaise-1", furniture + "chaise_bois.png", 7.4, 6.5, 0.8, 0.9),
+		_map_prop("prop-chaise-2", furniture + "chaise_bois.png", 9.6, 6.5, 0.8, 0.9),
+		_map_prop("prop-table-2", furniture + "table.png", 11.5, 8.6, 1.2, 1.0),
+		_map_prop("prop-banc-1", furniture + "banc.png", 11.5, 9.8, 1.3, 0.7),
+		# Coin nuit / réserve.
+		_map_prop("prop-lit", furniture + "lit_paille.png", 13.6, 2.4, 1.3, 1.4),
+		_map_prop("prop-coffre", furniture + "coffre_fer.png", 13.6, 4.4, 0.9, 0.9),
+		_map_prop("prop-caisse", objects + "caisse.png", 2.4, 9.4, 0.9, 0.9),
+		_map_prop("prop-foin", nature + "tas_foin.png", 5.0, 10.0, 1.4, 1.2),
+		# Ambiance : âtre et torches.
+		_map_prop("prop-feu", objects + "feu_camp.png", 2.4, 5.6, 1.2, 1.2),
+		_map_prop("prop-torche-1", objects + "torche.png", 1.4, 7.5, 0.7, 1.0),
+		_map_prop("prop-torche-2", objects + "torche.png", 14.6, 7.5, 0.7, 1.0),
+		_map_prop("prop-porte", objects + "porte_bois.png", 7.5, 10.6, 1.1, 1.3),
+	]
 
 ## Personnages visibles sur la carte (le reste du casting reste dans le scénario).
 func _brumeval_on_map_npcs() -> Array:

@@ -1324,24 +1324,618 @@ def draw_etale_marche(c: Canvas) -> None:
 # ---------------------------------------------------------------------------
 # SPÉCIFICATIONS (ordre = priorité de correspondance `match`)
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# VARIANTES (même taille / cells / anchor / shadow que le rect principal)
+# ---------------------------------------------------------------------------
+def _tree(c: Canvas, trunk: Tuple[int, int], trunk_top: int, lobes: Sequence,
+          leaf: Tuple[str, str, str], roots: Sequence = (), fruits: Sequence = (),
+          highlights: Sequence = (), darks: Sequence = ()) -> None:
+    """Arbre feuillu paramétrable : tronc évasé + houppier multi-lobes + détails."""
+    x0, x1 = trunk
+    box(c, x0, trunk_top, x1, c.h - 2, "WOOD_BASE", dark="WOOD_DARK", light="WOOD_MID")
+    for x in (x0 - 1, x1 + 1):
+        c.vline(x, c.h - 4, c.h - 2, "WOOD_BASE")
+        c.px(x, c.h - 2, "WOOD_DARK")
+    for (x, y) in roots:
+        c.px(x, y, "WOOD_BASE")
+        c.px(x, y - 1, "WOOD_DARK")
+    for (cx, cy, rx, ry) in lobes:
+        ell(c, cx, cy, rx, ry, leaf[0], dark=leaf[1], light=leaf[2], outline=leaf[1])
+    for (x, y) in highlights:
+        c.px(x, y, leaf[2])
+    for (x, y) in darks:
+        c.px(x, y, leaf[1])
+    for (x, y, color) in fruits:
+        c.px(x, y, color)
+
+
+def _fir(c: Canvas, tiers: Sequence, leaf: Tuple[str, str, str]) -> None:
+    """Conifère paramétrable : étages triangulaires + tronc + éclats de lumière."""
+    last_base = tiers[-1][1]
+    box(c, 7, last_base - 3, 9, c.h - 2, "WOOD_BASE", dark="WOOD_DARK", light="WOOD_MID")
+    for x in (6, 10):
+        c.px(x, c.h - 2, "WOOD_BASE")
+    for (apex, basey, half) in tiers:
+        c.polygon([(8, apex), (8 - half, basey), (8 + half, basey)], leaf[0])
+        c.line(8, apex, 8 + half, basey, leaf[1])
+        c.hline(basey, 8 - half, 8 + half, leaf[1])
+        span = max(1, basey - apex)
+        for k in range(2, span - 1, 2):
+            xx = 8 - max(1, (half * k) // span) + 1
+            yy = apex + k
+            c.px(xx, yy, leaf[2])
+            if k % 4 == 0:
+                c.px(xx + 1, yy, leaf[2])
+    c.px(8, tiers[0][0] - 1, leaf[1])
+
+
+def _bush(c: Canvas, lobes: Sequence, leaf: Tuple[str, str, str],
+          berries: Sequence = (), flowers: Sequence = ()) -> None:
+    """Buisson paramétrable (baies et/ou fleurs)."""
+    for (cx, cy, rx, ry) in lobes:
+        ell(c, cx, cy, rx, ry, leaf[0], dark=leaf[1], light=leaf[2], outline=leaf[1])
+    c.hline(c.h - 2, 2, 13, leaf[1])
+    for (x, y, color) in berries:
+        c.px(x, y, color)
+    for (x, y) in flowers:
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            c.px(x + dx, y + dy, "PARCHMENT")
+        c.px(x, y, "GOLD")
+
+
+def _meadow(c: Canvas, flowers: Sequence) -> None:
+    """Parterre de fleurs sauvages paramétrable."""
+    c.hline(c.h - 2, 2, 13, "GRASS_DARK")
+    c.dither(2, c.h - 4, 13, c.h - 3, "GRASS_MID")
+    for x, h in ((2, 4), (7, 5), (13, 4)):
+        c.line(x, c.h - 2, x, c.h - 2 - h, "GRASS_BASE")
+        c.px(x + 1, c.h - 4, "GRASS_LIGHT")
+    for (x, y, petal, center) in flowers:
+        c.vline(x, y + 1, c.h - 3, "GRASS_DARK")
+        c.px(x, y - 1, petal)
+        c.px(x, y + 1, petal)
+        c.px(x - 1, y, petal)
+        c.px(x + 1, y, petal)
+        c.px(x, y, center)
+    c.px(6, c.h - 6, "GRASS_BASE")
+
+
+def _mushroom(c: Canvas, x: int, base_y: int) -> None:
+    """Petit champignon (capuchon rouge, pied clair)."""
+    c.vline(x, base_y - 1, base_y, "PARCHMENT")
+    c.px(x, base_y, "SAND_DARK")
+    c.hline(base_y - 2, x - 1, x + 1, "ROOF_RED_LIGHT")
+    c.px(x, base_y - 3, "ROOF_RED_LIGHT")
+    c.px(x - 1, base_y - 3, "ROOF_RED_BASE")
+    c.px(x + 1, base_y - 3, "ROOF_RED_BASE")
+    c.px(x - 1, base_y - 2, "ROOF_RED_BASE")
+    c.px(x + 1, base_y - 2, "ROOF_RED_BASE")
+
+
+# --- Végétation : arbre_valbois (3 variantes) ------------------------------
+def draw_arbre_valbois_v1(c: Canvas) -> None:
+    """Variante haute et fruitée (houppier ovale, nombreux fruits dorés)."""
+    _tree(c, (6, 9), 19, [(8, 12, 5, 8), (6, 6, 4, 4), (10, 6, 4, 4)],
+          ("GRASS_MID", "GRASS_DARK", "GRASS_LIGHT"),
+          highlights=[(5, 7), (6, 10), (9, 6), (10, 9), (4, 13), (12, 13)],
+          darks=[(7, 2), (9, 15), (6, 17)],
+          fruits=[(4, 8, "GOLD"), (11, 7, "GOLD"), (7, 13, "GOLD"), (12, 14, "GOLD"), (5, 15, "GOLD")])
+
+
+def draw_arbre_valbois_v2(c: Canvas) -> None:
+    """Variante large et plate (houppier étalé, sans fruits)."""
+    _tree(c, (6, 9), 20, [(8, 14, 6, 4), (4, 10, 4, 3), (12, 10, 4, 3), (8, 8, 4, 3), (8, 16, 4, 2)],
+          ("GRASS_MID", "GRASS_DARK", "GRASS_HILITE"),
+          highlights=[(4, 8), (5, 11), (11, 7), (12, 11), (8, 6), (3, 13), (13, 13)],
+          darks=[(7, 4), (9, 18), (5, 17)])
+
+
+def draw_arbre_valbois_v3(c: Canvas) -> None:
+    """Variante dense et sombre (feuillage forêt, baies rouges)."""
+    _tree(c, (6, 9), 18, [(8, 12, 6, 6), (4, 8, 4, 4), (12, 8, 4, 4), (8, 5, 4, 3),
+                           (6, 16, 3, 2), (10, 16, 3, 2)],
+          ("FOREST_LIGHT", "FOREST_DARK", "GRASS_LIGHT"),
+          highlights=[(5, 6), (9, 5), (4, 11), (12, 11), (7, 15)],
+          darks=[(8, 2), (6, 10), (11, 15)],
+          fruits=[(3, 13, "ROOF_RED_LIGHT"), (12, 7, "ROOF_RED_LIGHT"), (7, 9, "ROOF_RED_LIGHT")])
+
+
+# --- Végétation : arbre (2 variantes) --------------------------------------
+def draw_arbre_v1(c: Canvas) -> None:
+    """Variante sombre et étroite, champignons au pied."""
+    _tree(c, (6, 9), 18, [(8, 12, 5, 8), (8, 5, 4, 3)],
+          ("FOREST_BASE", "FOREST_DARK", "FOREST_LIGHT"),
+          highlights=[(6, 7), (9, 4), (5, 10), (11, 9), (7, 15)],
+          darks=[(8, 2), (6, 16), (10, 16)])
+    _mushroom(c, 4, c.h - 2)
+    _mushroom(c, 11, c.h - 2)
+
+
+def draw_arbre_v2(c: Canvas) -> None:
+    """Variante large et claire, houppier en lobes multiples."""
+    _tree(c, (6, 9), 17, [(8, 12, 7, 6), (3, 9, 4, 4), (13, 9, 4, 4), (8, 5, 4, 3)],
+          ("FOREST_BASE", "FOREST_DARK", "GRASS_LIGHT"),
+          highlights=[(4, 7), (6, 10), (11, 6), (12, 10), (8, 4), (3, 11), (14, 11)],
+          darks=[(8, 17), (5, 16), (11, 16)])
+
+
+# --- Végétation : chene_isole (2 variantes) -------------------------------
+def draw_chene_isole_v1(c: Canvas) -> None:
+    """Chêne massif et sombre, houppier très large."""
+    _tree(c, (13, 18), 18,
+          [(16, 12, 14, 9), (6, 7, 5, 4), (26, 7, 5, 4), (16, 4, 7, 4),
+           (9, 18, 6, 4), (23, 18, 6, 4)],
+          ("FOREST_BASE", "FOREST_DARK", "FOREST_LIGHT"),
+          roots=[(10, 30), (9, 29), (21, 30), (22, 29)],
+          highlights=[(6, 5), (8, 9), (13, 4), (17, 8), (24, 5), (26, 9), (10, 14), (22, 14)],
+          darks=[(5, 7), (15, 3), (20, 3), (27, 7), (4, 12), (28, 12), (12, 20), (20, 20)])
+
+
+def draw_chene_isole_v2(c: Canvas) -> None:
+    """Chêne clair et noueux, racines apparentes et glands."""
+    _tree(c, (13, 18), 19,
+          [(16, 13, 12, 8), (7, 8, 5, 4), (25, 8, 5, 4), (16, 5, 6, 4),
+           (11, 19, 5, 3), (21, 19, 5, 3)],
+          ("GRASS_MID", "GRASS_DARK", "GRASS_HILITE"),
+          roots=[(10, 31), (9, 30), (22, 31), (23, 30)],
+          highlights=[(7, 6), (9, 10), (15, 4), (18, 9), (24, 6), (26, 10), (12, 15)],
+          darks=[(16, 2), (10, 21), (22, 21)])
+    for (x, y) in ((6, 16), (25, 15), (16, 20)):
+        c.px(x, y, "SAND_LIGHT")
+        c.px(x, y + 1, "GOLD")
+
+
+# --- Végétation : sapin (3 variantes) -------------------------------------
+def draw_sapin_v1(c: Canvas) -> None:
+    """Sapin haut et étroit (4 étages)."""
+    _fir(c, [(2, 10, 5), (8, 16, 6), (14, 22, 7), (20, 28, 8)],
+         ("FOREST_BASE", "FOREST_DARK", "FOREST_LIGHT"))
+
+
+def draw_sapin_v2(c: Canvas) -> None:
+    """Sapin touffu et large (3 étages, pointes claires)."""
+    _fir(c, [(3, 12, 7), (9, 20, 8), (17, 27, 8)],
+         ("FOREST_BASE", "FOREST_DARK", "GRASS_LIGHT"))
+
+
+def draw_sapin_v3(c: Canvas) -> None:
+    """Sapin élancé vert clair (5 étages)."""
+    _fir(c, [(2, 8, 4), (6, 13, 5), (11, 18, 6), (16, 23, 7), (21, 28, 8)],
+         ("GRASS_MID", "GRASS_DARK", "GRASS_LIGHT"))
+
+
+# --- Végétation : buisson (2 variantes) -----------------------------------
+def draw_buisson_v1(c: Canvas) -> None:
+    """Buisson fleuri (petites fleurs blanches à cœur doré)."""
+    _bush(c, [(8, 11, 5, 4), (3, 12, 3, 2), (13, 12, 3, 2)],
+          ("GRASS_MID", "GRASS_DARK", "GRASS_HILITE"),
+          flowers=[(5, 8), (9, 6), (11, 10), (3, 10), (7, 11)])
+    c.px(6, 12, "GRASS_HILITE")
+    c.px(10, 9, "GRASS_HILITE")
+
+
+def draw_buisson_v2(c: Canvas) -> None:
+    """Buisson sombre couvert de baies."""
+    _bush(c, [(8, 11, 6, 4), (4, 9, 3, 3), (12, 9, 3, 3)],
+          ("FOREST_BASE", "FOREST_DARK", "FOREST_LIGHT"),
+          berries=[(4, 10, "ROOF_RED_LIGHT"), (7, 9, "GOLD"), (10, 10, "ROOF_RED_LIGHT"),
+                   (12, 11, "ROOF_RED_LIGHT"), (6, 12, "GOLD"), (9, 12, "ROOF_RED_LIGHT"),
+                   (3, 12, "GOLD")])
+    c.px(5, 8, "FOREST_LIGHT")
+    c.px(11, 8, "FOREST_LIGHT")
+
+
+# --- Végétation : fleurs_sauvages (2 variantes) ---------------------------
+def draw_fleurs_sauvages_v1(c: Canvas) -> None:
+    """Parterre haut, fleurs violettes et bleues."""
+    _meadow(c, [(4, 6, "CLOTH_PURPLE", "GOLD"), (9, 4, "WATER_LIGHT", "GOLD"),
+                (12, 7, "CLOTH_PURPLE", "GOLD"), (6, 10, "WATER_LIGHT", "PARCHMENT")])
+    c.px(2, 9, "CLOTH_PURPLE")
+
+
+def draw_fleurs_sauvages_v2(c: Canvas) -> None:
+    """Parterre bas, fleurs dorées et blanches."""
+    _meadow(c, [(3, 8, "GOLD", "PARCHMENT"), (7, 10, "PARCHMENT", "GOLD"),
+                (10, 7, "GOLD", "PARCHMENT"), (13, 10, "PARCHMENT", "GOLD"),
+                (5, 7, "PARCHMENT", "GOLD")])
+    c.px(11, 12, "GOLD")
+
+
+# --- Végétation : rocher (2 variantes) ------------------------------------
+def draw_rocher_v1(c: Canvas) -> None:
+    """Rocher moussu (taches de mousse sur le dessus)."""
+    ell(c, 8, 10, 5, 4, "STONE_MID", dark="STONE_DARK", light="STONE_LIGHT", outline="STONE_DARK")
+    ell(c, 13, 12, 2, 2, "STONE_BASE", dark="STONE_DARK", light="STONE_MID", outline="STONE_DARK")
+    c.hline(14, 3, 12, "STONE_DARK")
+    c.line(6, 8, 7, 10, "STONE_DARK")
+    c.px(4, 9, "STONE_HILITE")
+    c.px(5, 8, "STONE_HILITE")
+    # mousse
+    c.dither(3, 6, 8, 8, "GRASS_MID")
+    for x, y in ((3, 7), (4, 6), (6, 6), (7, 7), (5, 9)):
+        c.px(x, y, "GRASS_HILITE")
+    c.px(9, 7, "GRASS_MID")
+    c.px(11, 11, "GRASS_MID")
+
+
+def draw_rocher_v2(c: Canvas) -> None:
+    """Rocher fendu en deux blocs + cailloux."""
+    c.polygon([(1, 13), (3, 7), (7, 5), (9, 8), (8, 10), (10, 13)], "STONE_MID")
+    c.polygon([(3, 8), (7, 6), (8, 8), (6, 10), (4, 11)], "STONE_LIGHT")
+    c.line(1, 13, 3, 7, "STONE_DARK")
+    c.line(3, 7, 7, 5, "STONE_HILITE")
+    c.line(7, 5, 9, 8, "STONE_DARK")
+    c.line(9, 8, 8, 10, "STONE_DARK")
+    c.line(8, 10, 10, 13, "STONE_DARK")
+    c.hline(13, 1, 10, "STONE_DARK")
+    # fissure
+    c.line(6, 6, 5, 9, "STONE_DARK")
+    c.line(5, 9, 7, 12, "STONE_DARK")
+    # second bloc + cailloux
+    ell(c, 12, 12, 3, 2, "STONE_BASE", dark="STONE_DARK", light="STONE_MID", outline="STONE_DARK")
+    c.hline(14, 2, 13, "STONE_DARK")
+    c.px(10, 13, "STONE_LIGHT")
+    c.px(2, 14, "STONE_LIGHT")
+
+
+# --- Végétation : tas_foin (2 variantes) ----------------------------------
+def draw_tas_foin_v1(c: Canvas) -> None:
+    """Meule haute avec fourche plantée."""
+    ell(c, 7, 8, 5, 5, "SAND_BASE", dark="SAND_DARK", light="SAND_LIGHT", outline="DIRT_DARK")
+    ell(c, 8, 13, 6, 2, "SAND_BASE", dark="SAND_DARK", light="SAND_LIGHT", outline="DIRT_DARK")
+    for x0, y0, x1, y1 in ((3, 6, 5, 3), (4, 10, 8, 6), (7, 11, 10, 8), (3, 12, 6, 10)):
+        c.line(x0, y0, x1, y1, "SAND_HILITE")
+    for x0, y0, x1, y1 in ((2, 9, 4, 7), (5, 12, 8, 10)):
+        c.line(x0, y0, x1, y1, "SAND_DARK")
+    c.vline(5, 5, 13, "DIRT_DARK")
+    # fourche
+    c.vline(12, 3, 14, "WOOD_BASE")
+    c.px(12, 2, "METAL_DARK")
+    c.px(11, 2, "METAL_DARK")
+    c.px(13, 2, "METAL_DARK")
+    c.px(11, 3, "METAL_BASE")
+    c.px(13, 3, "METAL_BASE")
+
+
+def draw_tas_foin_v2(c: Canvas) -> None:
+    """Botte de foin carrée cerclée de cordes."""
+    c.rect(3, 5, 12, 14, "SAND_BASE")
+    c.hline(5, 3, 12, "SAND_LIGHT")
+    c.hline(6, 3, 12, "SAND_LIGHT")
+    c.vline(3, 5, 14, "SAND_DARK")
+    c.vline(12, 5, 14, "SAND_DARK")
+    c.hline(14, 3, 12, "SAND_DARK")
+    # brins
+    for x0, y0, x1, y1 in ((4, 7, 7, 5), (6, 9, 9, 7), (8, 11, 11, 9), (4, 12, 7, 10), (8, 13, 11, 11)):
+        c.line(x0, y0, x1, y1, "SAND_HILITE")
+    # cordes
+    for x in (5, 10):
+        c.vline(x, 5, 14, "DIRT_DARK")
+        c.px(x, 8, "SAND_LIGHT")
+        c.px(x, 11, "SAND_LIGHT")
+    c.px(3, 6, "SAND_HILITE")
+
+
+# --- Objets : tonneau (2 variantes) ---------------------------------------
+def draw_tonneau_v1(c: Canvas) -> None:
+    """Tonneau couché (cercle de fond visible + robinet)."""
+    c.ellipse(2, 10, 2, 4, "WOOD_LIGHT")
+    c.ellipse(2, 10, 1, 3, "WOOD_MID")
+    c.rect(3, 6, 14, 14, "WOOD_MID")
+    c.ellipse(14, 10, 2, 4, "WOOD_BASE")
+    c.hline(6, 3, 13, "WOOD_LIGHT")
+    c.hline(14, 3, 13, "WOOD_DARK")
+    for x in (5, 8, 11):
+        c.vline(x, 6, 14, "METAL_DARK")
+        c.px(x, 8, "METAL_BASE")
+    c.px(13, 11, "METAL_DARK")
+    c.px(14, 11, "GOLD")
+    c.px(14, 12, "GOLD")
+    # douves
+    for x in (6, 9, 12):
+        c.vline(x, 7, 13, "WOOD_BASE")
+    c.px(3, 10, "WOOD_LIGHT")
+
+
+def draw_tonneau_v2(c: Canvas) -> None:
+    """Tonneau ouvert rempli de grain + louche."""
+    box(c, 3, 5, 12, 14, "WOOD_MID", dark="WOOD_DARK", light="WOOD_LIGHT")
+    # ouverture
+    ell(c, 8, 5, 5, 2, "WOOD_LIGHT")
+    c.dither(4, 4, 11, 5, "SAND_BASE")
+    c.px(5, 5, "SAND_LIGHT")
+    c.px(9, 4, "SAND_LIGHT")
+    c.px(7, 4, "GOLD")
+    c.px(10, 5, "GOLD")
+    # cercles
+    for y in (7, 10, 13):
+        c.hline(y, 3, 12, "METAL_DARK")
+        c.px(3, y, "METAL_BASE")
+    for x in (5, 8, 11):
+        c.vline(x, 6, 13, "WOOD_BASE")
+    # louche
+    c.line(12, 9, 9, 7, "WOOD_LIGHT")
+    c.px(12, 9, "METAL_DARK")
+    c.px(9, 6, "WOOD_LIGHT")
+
+
+# --- Bâtiments : maison (2 variantes) ------------------------------------
+def draw_maison_v1(c: Canvas) -> None:
+    """Façade bleue, porte à droite, jardinières fleuries."""
+    stone_wall(c, 2, 34, 45, 46, "STONE_MID", "STONE_DARK", "STONE_LIGHT")
+    plaster_wall(c, 2, 19, 45, 33, "PARCHMENT", "WOOD_DARK", "SAND_LIGHT")
+    c.vline(15, 19, 33, "WOOD_DARK")
+    c.vline(30, 19, 33, "WOOD_DARK")
+    c.hline(26, 2, 45, "WOOD_DARK")
+    door(c, 32, 25, 38, 41, "WOOD_BASE", "STONE_MID")
+    c.hline(42, 30, 40, "STONE_LIGHT")
+    c.hline(43, 29, 41, "STONE_MID")
+    window(c, 6, 22, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 20, 22, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 37, 30, 5, 5, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    roof(c, 1, 3, 46, 20, 14, "ROOF_BLUE_BASE", "ROOF_BLUE_DARK", "ROOF_BLUE_LIGHT")
+    chimney(c, 8, 0, 6, 9)
+    for x0 in (5, 19):
+        c.hline(30, x0, x0 + 7, "WOOD_DARK")
+        for x in range(x0 + 1, x0 + 7, 2):
+            c.px(x, 29, "ROOF_RED_LIGHT")
+            c.px(x + 1, 29, "GOLD")
+    c.px(7, 29, "ROOF_RED_LIGHT")
+    c.px(21, 29, "ROOF_RED_LIGHT")
+
+
+def draw_maison_v2(c: Canvas) -> None:
+    """Façade à colombages riches, toit d'ardoise, porte à gauche + auvent."""
+    stone_wall(c, 2, 34, 45, 46, "STONE_BASE", "STONE_DARK", "STONE_MID")
+    plaster_wall(c, 2, 19, 45, 33, "PARCHMENT", "WOOD_DARK", "SAND_LIGHT")
+    c.vline(15, 19, 33, "WOOD_DARK")
+    c.vline(30, 19, 33, "WOOD_DARK")
+    c.vline(45, 19, 33, "WOOD_DARK")
+    c.hline(26, 2, 45, "WOOD_DARK")
+    # croisillons de colombage
+    c.line(3, 20, 14, 25, "WOOD_DARK")
+    c.line(14, 20, 3, 25, "WOOD_DARK")
+    c.line(17, 27, 28, 32, "WOOD_DARK")
+    c.line(28, 27, 17, 32, "WOOD_DARK")
+    door(c, 8, 25, 14, 41, "WOOD_BASE", "STONE_MID")
+    c.polygon([(5, 23), (17, 23), (16, 26), (6, 26)], "ROOF_RED_BASE")
+    c.hline(23, 5, 17, "ROOF_RED_LIGHT")
+    c.hline(26, 5, 17, "ROOF_RED_DARK")
+    c.hline(42, 6, 16, "STONE_LIGHT")
+    c.hline(43, 5, 17, "STONE_MID")
+    window(c, 20, 21, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 34, 21, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 34, 29, 5, 5, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    roof(c, 1, 3, 46, 20, 10, "STONE_MID", "STONE_DARK", "STONE_LIGHT")
+    c.hline(4, 11, 36, "STONE_HILITE")
+    chimney(c, 34, 0, 6, 10)
+
+
+# --- Bâtiments : auberge (2 variantes) -----------------------------------
+def draw_auberge_v1(c: Canvas) -> None:
+    """Auberge à toit rouge, balcon et enseigne à gauche."""
+    stone_wall(c, 2, 44, 45, 62, "STONE_MID", "STONE_DARK", "STONE_LIGHT")
+    plaster_wall(c, 2, 22, 45, 43, "PARCHMENT", "WOOD_DARK", "SAND_LIGHT")
+    c.vline(15, 22, 43, "WOOD_DARK")
+    c.vline(30, 22, 43, "WOOD_DARK")
+    c.hline(32, 2, 45, "WOOD_DARK")
+    door(c, 20, 48, 26, 61, "WOOD_BASE", "STONE_MID")
+    c.hline(61, 18, 28, "STONE_LIGHT")
+    window(c, 5, 25, 5, 7, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 13, 25, 5, 7, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 29, 25, 5, 7, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 37, 25, 5, 7, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 5, 48, 5, 7, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 37, 48, 5, 7, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    # balcon filant
+    c.rect(4, 36, 43, 38, "WOOD_MID")
+    c.hline(36, 4, 43, "WOOD_LIGHT")
+    c.hline(38, 4, 43, "WOOD_DARK")
+    for x in range(5, 43, 2):
+        c.vline(x, 33, 35, "WOOD_DARK")
+    c.hline(33, 4, 43, "WOOD_DARK")
+    # enseigne à gauche
+    c.vline(7, 20, 27, "METAL_DARK")
+    c.hline(20, 4, 10, "METAL_DARK")
+    box(c, 3, 27, 9, 33, "WOOD_MID", dark="WOOD_DARK", light="WOOD_LIGHT")
+    c.px(6, 29, "GOLD")
+    c.px(6, 30, "GOLD")
+    c.px(6, 31, "GOLD")
+    roof(c, 1, 4, 46, 24, 12, "ROOF_RED_BASE", "ROOF_RED_DARK", "ROOF_RED_LIGHT")
+    chimney(c, 36, 1, 5, 8)
+    for x in (4, 28):
+        c.hline(24, x, x + 7, "ROOF_RED_DARK")
+        for xx in range(x + 1, x + 7, 2):
+            c.px(xx, 23, "ROOF_RED_LIGHT")
+
+
+def draw_auberge_v2(c: Canvas) -> None:
+    """Auberge à toit bleu sombre, lucarnes, pignon central et bannière."""
+    stone_wall(c, 2, 44, 45, 62, "STONE_BASE", "STONE_DARK", "STONE_MID")
+    plaster_wall(c, 2, 22, 45, 43, "SAND_LIGHT", "WOOD_DARK", "PARCHMENT")
+    c.vline(15, 22, 43, "WOOD_DARK")
+    c.vline(30, 22, 43, "WOOD_DARK")
+    c.hline(32, 2, 45, "WOOD_DARK")
+    door(c, 20, 48, 26, 61, "WOOD_MID", "STONE_LIGHT")
+    c.hline(61, 18, 28, "STONE_LIGHT")
+    window(c, 5, 26, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 13, 26, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 29, 26, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 37, 26, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 6, 48, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    window(c, 36, 48, 5, 6, "WATER_LIGHT", "WOOD_DARK", "WOOD_MID")
+    # lucarnes sur le toit
+    for lx in (10, 34):
+        box(c, lx, 12, lx + 6, 20, "ROOF_BLUE_DARK")
+        c.rect(lx + 1, 14, lx + 5, 19, "WATER_LIGHT")
+        c.vline(lx + 3, 14, 19, "WOOD_DARK")
+        c.polygon([(lx - 1, 12), (lx + 7, 12), (lx + 5, 9), (lx + 1, 9)], "ROOF_BLUE_DARK")
+    # pignon central
+    c.polygon([(24, 6), (14, 22), (34, 22)], "ROOF_BLUE_BASE")
+    c.polygon([(24, 8), (16, 21), (32, 21)], "ROOF_BLUE_LIGHT")
+    c.line(24, 6, 14, 22, "ROOF_BLUE_DARK")
+    c.line(24, 6, 34, 22, "ROOF_BLUE_DARK")
+    c.hline(22, 14, 34, "ROOF_BLUE_DARK")
+    c.ellipse(24, 17, 2, 2, "PARCHMENT")
+    c.px(24, 16, "WOOD_DARK")
+    c.px(24, 17, "WOOD_DARK")
+    roof(c, 1, 4, 46, 24, 10, "ROOF_BLUE_DARK", "STONE_DARK", "ROOF_BLUE_BASE")
+    c.hline(5, 11, 36, "ROOF_BLUE_BASE")
+    # bannière
+    c.vline(42, 26, 36, "METAL_DARK")
+    c.polygon([(42, 26), (46, 28), (42, 33)], "CLOTH_BLUE")
+    c.px(43, 29, "GOLD")
+    chimney(c, 6, 1, 5, 8)
+
+
+# --- Bâtiments : grange (2 variantes) ------------------------------------
+def draw_grange_v1(c: Canvas) -> None:
+    """Grange portes ouvertes, foin visible à l'intérieur."""
+    box(c, 2, 22, 45, 46, "WOOD_BASE", dark="WOOD_DARK", light="WOOD_MID")
+    for x in range(4, 45, 3):
+        c.vline(x, 22, 46, "WOOD_DARK")
+    for x in range(5, 45, 6):
+        c.vline(x, 23, 46, "WOOD_MID")
+    # ouverture sombre + foin
+    c.rect(13, 27, 34, 46, "OUTLINE")
+    c.dither(14, 34, 33, 45, "SAND_DARK")
+    for x, y in ((16, 31), (20, 28), (25, 30), (30, 28), (33, 33)):
+        c.ellipse(x, y, 3, 2, "SAND_BASE")
+        c.px(x, y - 1, "SAND_LIGHT")
+    c.rect(13, 27, 34, 30, "WOOD_DARK")
+    c.hline(27, 13, 34, "WOOD_LIGHT")
+    # portes ouvertes plaquées contre la façade
+    c.rect(8, 28, 12, 46, "WOOD_MID")
+    c.rect(35, 28, 39, 46, "WOOD_MID")
+    c.hline(28, 8, 12, "WOOD_LIGHT")
+    c.hline(28, 35, 39, "WOOD_LIGHT")
+    # lucarne de fenil ouverte
+    box(c, 19, 13, 28, 21, "WOOD_DARK")
+    c.rect(20, 14, 27, 20, "OUTLINE")
+    c.px(22, 16, "SAND_LIGHT")
+    c.px(24, 17, "SAND_BASE")
+    roof(c, 0, 4, 47, 23, 8, "ROOF_RED_BASE", "ROOF_RED_DARK", "ROOF_RED_LIGHT")
+    c.hline(4, 8, 39, "ROOF_RED_LIGHT")
+    c.hline(5, 9, 38, "WOOD_DARK")
+
+
+def draw_grange_v2(c: Canvas) -> None:
+    """Grange pierre + bois, appentis latéral et grande porte cochère."""
+    stone_wall(c, 2, 36, 45, 46, "STONE_MID", "STONE_DARK", "STONE_LIGHT")
+    box(c, 2, 22, 45, 35, "WOOD_BASE", dark="WOOD_DARK", light="WOOD_MID")
+    for x in range(5, 45, 5):
+        c.vline(x, 22, 35, "WOOD_DARK")
+    # appentis à droite
+    c.polygon([(35, 30), (46, 30), (46, 38), (35, 38)], "WOOD_MID")
+    c.hline(30, 35, 46, "ROOF_RED_DARK")
+    for x in range(36, 46, 3):
+        c.vline(x, 31, 37, "WOOD_DARK")
+    # porte cochère
+    box(c, 15, 27, 32, 46, "WOOD_MID", dark="WOOD_DARK", light="WOOD_LIGHT")
+    c.vline(23, 27, 46, "WOOD_DARK")
+    c.line(16, 28, 22, 45, "WOOD_LIGHT")
+    c.line(23, 28, 31, 45, "WOOD_LIGHT")
+    c.hline(34, 15, 32, "WOOD_DARK")
+    c.hline(40, 15, 32, "WOOD_DARK")
+    # lucarne
+    box(c, 5, 14, 13, 21, "WOOD_DARK")
+    c.rect(6, 15, 12, 20, "PARCHMENT")
+    c.vline(9, 15, 20, "WOOD_DARK")
+    roof(c, 0, 4, 47, 23, 6, "ROOF_RED_DARK", "STONE_DARK", "ROOF_RED_BASE")
+    c.hline(5, 9, 38, "WOOD_DARK")
+    c.px(42, 2, "ROOF_RED_LIGHT")
+
+
+# --- Décors de marqueurs : crane / oriflamme -----------------------------
+def draw_crane(c: Canvas) -> None:
+    """Crâne 16x16 pour marqueur Danger (os croisés en fond)."""
+    # os croisés
+    c.line(2, 13, 13, 11, "PARCHMENT", 2)
+    c.line(2, 11, 13, 13, "SNOW_BASE", 2)
+    for x, y in ((2, 13), (13, 11), (2, 11), (13, 13)):
+        c.px(x, y, "SNOW_DARK")
+        c.px(x, y - 1, "PARCHMENT")
+        c.px(x, y + 1, "SNOW_DARK")
+    # crâne
+    ell(c, 8, 6, 4, 4, "SNOW_BASE", dark="SNOW_DARK", light="SNOW_LIGHT", outline="SNOW_DARK")
+    c.rect(5, 9, 10, 11, "SNOW_BASE")
+    c.hline(9, 5, 10, "SNOW_DARK")
+    c.rect(6, 11, 9, 13, "SNOW_BASE")
+    c.hline(13, 6, 9, "SNOW_DARK")
+    # orbites + nez
+    c.rect(5, 5, 6, 6, "OUTLINE")
+    c.rect(9, 5, 10, 6, "OUTLINE")
+    c.px(5, 7, "SNOW_DARK")
+    c.px(10, 7, "SNOW_DARK")
+    c.px(8, 7, "OUTLINE")
+    c.px(8, 8, "OUTLINE")
+    c.px(7, 8, "SNOW_DARK")
+    # dents
+    for x in (6, 8, 10):
+        c.px(x, 10, "SNOW_DARK")
+        c.px(x, 12, "SNOW_DARK")
+    # fissures
+    c.line(9, 2, 10, 4, "SNOW_DARK")
+    c.px(6, 4, "SNOW_DARK")
+    c.px(4, 8, "SNOW_DARK")
+    c.px(11, 8, "SNOW_DARK")
+
+
+def draw_oriflamme(c: Canvas) -> None:
+    """Bannière 16x16 sur hampe pour marqueur Quête."""
+    # hampe + pointe
+    box(c, 3, 2, 4, 14, "WOOD_BASE", dark="WOOD_DARK", light="WOOD_MID")
+    c.px(3, 1, "METAL_BASE")
+    c.px(4, 1, "METAL_LIGHT")
+    c.px(3, 2, "GOLD")
+    # socle
+    c.hline(14, 2, 5, "STONE_DARK")
+    c.px(1, 14, "STONE_MID")
+    c.px(6, 14, "STONE_MID")
+    # bannière ondulée
+    c.polygon([(5, 2), (14, 2), (14, 5), (12, 4), (10, 6), (8, 4), (5, 6)], "CLOTH_RED")
+    c.polygon([(5, 5), (14, 5), (14, 9), (12, 8), (10, 10), (8, 8), (5, 10)], "CLOTH_RED")
+    c.polygon([(6, 5), (13, 5), (13, 8), (11, 7), (9, 9), (7, 7)], "ROOF_RED_BASE")
+    # liseré doré + emblème
+    c.hline(2, 5, 14, "GOLD")
+    c.hline(9, 5, 13, "GOLD")
+    c.px(9, 5, "GOLD")
+    c.px(10, 6, "GOLD")
+    c.px(9, 7, "GOLD")
+    c.px(8, 6, "GOLD")
+    c.px(9, 6, "PARCHMENT")
+    # ondulations
+    c.px(5, 3, "ROOF_RED_LIGHT")
+    c.px(7, 4, "ROOF_RED_LIGHT")
+    c.px(11, 6, "ROOF_RED_LIGHT")
+
+
 SPECS: List[dict] = [
     # Végétation — les noms composés passent avant les noms génériques.
     dict(id="arbre_valbois", w=16, h=32, cells=(1, 1), shadow=0.6, draw=draw_arbre_valbois,
-         match=["arbre_valbois"]),
+         match=["arbre_valbois"],
+         variants=[draw_arbre_valbois_v1, draw_arbre_valbois_v2, draw_arbre_valbois_v3]),
     dict(id="chene_isole", w=32, h=32, cells=(2, 2), shadow=0.75, draw=draw_chene_isole,
-         match=["chene_isole", "chene"]),
+         match=["chene_isole", "chene"],
+         variants=[draw_chene_isole_v1, draw_chene_isole_v2]),
     dict(id="sapin", w=16, h=32, cells=(1, 1), shadow=0.6, draw=draw_sapin,
-         match=["sapin"]),
+         match=["sapin"],
+         variants=[draw_sapin_v1, draw_sapin_v2, draw_sapin_v3]),
     dict(id="arbre", w=16, h=32, cells=(1, 1), shadow=0.6, draw=draw_arbre,
-         match=["arbre", "arbre_automne"]),
+         match=["arbre", "arbre_automne"],
+         variants=[draw_arbre_v1, draw_arbre_v2]),
     dict(id="buisson", w=16, h=16, cells=(1, 1), shadow=0.4, draw=draw_buisson,
-         match=["buisson"]),
+         match=["buisson"],
+         variants=[draw_buisson_v1, draw_buisson_v2]),
     dict(id="fleurs_sauvages", w=16, h=16, cells=(1, 1), shadow=0.0, draw=draw_fleurs_sauvages,
-         match=["fleurs_sauvages", "fleurs"]),
+         match=["fleurs_sauvages", "fleurs"],
+         variants=[draw_fleurs_sauvages_v1, draw_fleurs_sauvages_v2]),
     dict(id="rocher", w=16, h=16, cells=(1, 1), shadow=0.45, draw=draw_rocher,
-         match=["rocher"]),
+         match=["rocher"],
+         variants=[draw_rocher_v1, draw_rocher_v2]),
     dict(id="tas_foin", w=16, h=16, cells=(1, 1), shadow=0.45, draw=draw_tas_foin,
-         match=["tas_foin", "foin"]),
+         match=["tas_foin", "foin"],
+         variants=[draw_tas_foin_v1, draw_tas_foin_v2]),
     # Objets
     dict(id="porte_bois", w=16, h=24, cells=(1, 1), shadow=0.35, draw=draw_porte_bois,
          match=["porte_bois", "porte"]),
@@ -1362,14 +1956,17 @@ SPECS: List[dict] = [
     dict(id="lampe", w=16, h=32, cells=(1, 1), shadow=0.25, draw=draw_lampe,
          match=["lampe"]),
     dict(id="tonneau", w=16, h=16, cells=(1, 1), shadow=0.4, draw=draw_tonneau,
-         match=["tonneau"]),
+         match=["tonneau"],
+         variants=[draw_tonneau_v1, draw_tonneau_v2]),
     # Bâtiments — maison_maire avant maison.
     dict(id="maison_maire", w=48, h=64, cells=(3, 3), shadow=0.9, draw=draw_maison_maire,
          match=["maison_maire", "mairie"]),
     dict(id="grange", w=48, h=48, cells=(3, 3), shadow=0.85, draw=draw_grange,
-         match=["grange"]),
+         match=["grange"],
+         variants=[draw_grange_v1, draw_grange_v2]),
     dict(id="auberge", w=48, h=64, cells=(3, 3), shadow=0.85, draw=draw_auberge,
-         match=["auberge"]),
+         match=["auberge"],
+         variants=[draw_auberge_v1, draw_auberge_v2]),
     dict(id="boulangerie", w=48, h=48, cells=(3, 3), shadow=0.8, draw=draw_boulangerie,
          match=["boulangerie"]),
     dict(id="forge_valbois", w=48, h=48, cells=(3, 3), shadow=0.8, draw=draw_forge_valbois,
@@ -1385,7 +1982,8 @@ SPECS: List[dict] = [
     dict(id="temple_pierre", w=64, h=64, cells=(4, 4), shadow=0.95, draw=draw_temple_pierre,
          match=["temple_pierre"]),
     dict(id="maison", w=48, h=48, cells=(3, 3), shadow=0.85, draw=draw_maison,
-         match=["maison"]),
+         match=["maison"],
+         variants=[draw_maison_v1, draw_maison_v2]),
     # Mobilier
     dict(id="table", w=16, h=16, cells=(1, 1), shadow=0.4, draw=draw_table,
          match=["table"]),
@@ -1406,15 +2004,30 @@ SPECS: List[dict] = [
          match=["brouette"]),
     dict(id="etale_marche", w=32, h=32, cells=(2, 2), shadow=0.6, draw=draw_etale_marche,
          match=["etale_marche", "etale", "étale"]),
+    # Décors utilitaires de marqueurs (session) — 16x16, sans conflit de match.
+    dict(id="crane", w=16, h=16, cells=(1, 1), shadow=0.25, draw=draw_crane,
+         match=["crane", "skull"]),
+    dict(id="oriflamme", w=16, h=16, cells=(1, 1), shadow=0.2, draw=draw_oriflamme,
+         match=["oriflamme", "banniere", "drapeau"]),
 ]
 
 
 def render(spec: dict) -> Image.Image:
-    """Dessine un décor et renvoie son image RGBA avec contour."""
-    c = Canvas(spec["w"], spec["h"])
-    spec["draw"](c)
+    """Dessine le décor principal d'une spec et renvoie son image RGBA avec contour."""
+    return render_draw(spec["w"], spec["h"], spec["draw"])
+
+
+def render_draw(w: int, h: int, draw) -> Image.Image:
+    """Dessine une fonction de décoration à la taille donnée + contour."""
+    c = Canvas(w, h)
+    draw(c)
     c.outline()
     return c.img
+
+
+def render_variants(spec: dict) -> List[Image.Image]:
+    """Rend les variantes déclarées d'une spec (ordre du manifeste)."""
+    return [render_draw(spec["w"], spec["h"], draw) for draw in spec.get("variants", [])]
 
 
 def render_canvas(spec: dict) -> Canvas:

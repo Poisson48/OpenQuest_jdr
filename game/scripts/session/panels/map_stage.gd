@@ -246,6 +246,14 @@ func get_visible_zone_count() -> int:
 		return 0
 	return (renderer.get("zones") as Array).size()
 
+## Nombre de cases explorées fournies au moteur (toutes les cases = vue MJ
+## sans brouillard sur une carte locale).
+func get_explored_cell_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("explored") is Array:
+		return 0
+	return (renderer.get("explored") as Array).size()
+
 func set_immersive(on: bool) -> void:
 	if not is_node_ready():
 		await ready

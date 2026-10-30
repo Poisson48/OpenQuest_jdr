@@ -81,3 +81,99 @@ L'apercu applique exactement le contrat §2.4 :
   decors, palette importee depuis `quest_palette.py` ;
 - `gen_simple_tileset.py` : layout de l'atlas, manifeste, apercu/vue planche,
   assertions, ecriture des fichiers.
+
+---
+
+# Decors (props) pixel-art 16 px + variantes
+
+Generateur reproductible de la planche de decors (`game/data/props_simple.json`,
+contrat §3 bis.2). Palette source : [`quest_palette.py`](quest_palette.py)
+(lecture seule). Les cartes gardent leurs `asset` peints : le moteur substitue
+un sprite pixel seulement quand le manifeste fournit une correspondance.
+
+## Regeneration
+
+```powershell
+& 'C:\Users\Leo\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe' `
+    tools/tileset/gen_simple_props.py
+```
+
+Idempotent, **echoue** (code de sortie non nul) si une assertion casse. Les
+ecritures sont **atomiques** (fichier `.tmp` puis renommage) car le manifeste et
+la planche sont lus par le moteur/le renderer pendant la generation.
+
+## Fichiers produits
+
+| Fichier | Contenu |
+|---|---|
+| `game/assets/tiles/simple/simple_props.png` | planche transparente, unite 16 px, rect principal + variantes de chaque decor |
+| `game/data/props_simple.json` | manifeste schema 1 : `id`, `rect`, `cells`, `anchor`, `shadow`, `match`, et `variants` optionnel |
+| `docs/screenshots/carte_2d_props_preview.png` | planche complete a 3x (principal et variantes cote a cote, libelles v0/v1/...) |
+| `docs/screenshots/carte_2d_props_village.png` | mockup de village a 3x : variantes d'arbres/batiments melangees, decors de marqueurs |
+
+## Champ optionnel `variants` (retrocompatible)
+
+Chaque entree du manifeste garde son `rect` principal (compatibilite totale).
+Les decors repetes portent en plus :
+
+```jsonc
+{
+  "id": "arbre",
+  "rect": [72, 2, 16, 32],          // rect principal (fallback)
+  "variants": [                     // 2 a 3 rects supplementaires, meme taille
+    [90, 2, 16, 32],
+    [108, 2, 16, 32]
+  ],
+  "cells": [1, 1], "anchor": "bottom-center", "shadow": 0.6,
+  "match": ["arbre", "arbre_automne"]
+}
+```
+
+Semantique :
+
+- `variants` est **optionnel** : absent = une seule apparence (rect principal).
+- chaque rect de `variants` a **la meme taille** que `rect` ; `cells`,
+  `anchor` et `shadow` restent ceux de l'entree (l'empreinte au sol ne change pas) ;
+- le moteur choisit une variante par **hash deterministe de l'id/position**
+  (meme case = meme apparence d'une frame a l'autre), et retombe sur `rect`
+  principal si le champ est absent ou invalide ;
+- un lecteur qui ignore `variants` continue d'afficher le rect principal :
+  aucune carte ni aucun rendu existant ne casse.
+
+Variantes livrees (26) : `arbre_valbois` x3, `arbre` x2, `chene_isole` x2,
+`sapin` x3, `buisson` x2, `fleurs_sauvages` x2, `rocher` x2, `tas_foin` x2,
+`tonneau` x2, `maison` x2 facades, `auberge` x2, `grange` x2. Chaque variante
+est visiblement distincte (forme/teinte/motif) tout en restant dans le meme
+style et la meme palette.
+
+## Decors de marqueurs (`crane`, `oriflamme`)
+
+Deux decors 16x16 `cells [1,1]` pour les marqueurs de session :
+
+- `crane` (Danger) : cranes/os, `match` `["crane", "skull"]` ;
+- `oriflamme` (Quete) : banniere sur hampe, `match` `["oriflamme", "banniere", "drapeau"]`.
+
+Leurs mots-cles ne correspondent a aucun fichier peint existant : ils ne
+detournent pas les correspondances de decors historiques.
+
+## Verifications automatiques
+
+- 40 entrees = 38 du contrat §3 bis.3 + `crane` + `oriflamme` ; 26 variantes ;
+- toutes les frames (principal + variantes) : rects dans la planche, sans
+  chevauchement, couverture exacte, fond transparent, alpha 0/255 uniquement ;
+- chaque variante : meme taille que le rect principal, sprite non vide, ancrage
+  au sol (derniere ligne occupee), couleurs 100 % palette, au moins 3 valeurs ;
+- variantes distinctes : signatures pixels uniques, ecart >= 10 % avec le
+  principal et >= 8 % entre variantes ;
+- JSON valide/rechargeable, `variants` = tableaux de 4 entiers, uniquement sur
+  les ids concernes ; correspondances de noms de fichiers peints inchangees
+  (42/42) ; asset inconnu -> aucun match ;
+- rendu deterministe (second rendu identique) et apercus 3x generes.
+
+## Fichiers du generateur props
+
+- `props_pixelart.py` : boite a outils pixel-art (Canvas, outline automatique,
+  primitives toits/fenetres/murs/roues), 40 decors + 26 variantes ;
+- `gen_simple_props.py` : layout de la planche (groupes principal + variantes),
+  manifeste, assertions, apercu planche, mockup village, ecritures atomiques.
+

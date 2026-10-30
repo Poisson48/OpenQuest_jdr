@@ -167,6 +167,7 @@ func describe() -> Dictionary:
 		"visible_tokens": stage.get_visible_token_count() if stage else 0,
 		"visible_effects": stage.get_visible_effect_count() if stage else 0,
 		"visible_zones": stage.get_visible_zone_count() if stage else 0,
+		"explored_cells": stage.get_explored_cell_count() if stage else 0,
 		"simple_overlay": stage.get_simple_overlay() if stage else {},
 	}
 
@@ -244,7 +245,9 @@ func _configure_stage(state: Dictionary, ctx: Dictionary, map_id: String) -> voi
 		payload["tokens"] = simple_view.get("tokens", [])
 		payload["effects"] = simple_view.get("effects", [])
 		payload["zones"] = simple_view.get("zones", [])
-		payload["explored"] = GameData.get_simple_visible_cells(map_id)
+		# MJ : toute la carte locale (le brouillard est une vue joueur) ;
+		# joueurs et aperçu « Vue joueur » : cases filtrées par le brouillard.
+		payload["explored"] = GameData.get_session_explored_cells(map_id, _is_gm)
 		payload["revealed_markers"] = GameData.get_revealed_markers(map_id)
 		payload["revealed_links"] = GameData.get_revealed_links(map_id)
 		payload["suppressed_markers"] = GameData.get_suppressed_marker_keys(map_id)

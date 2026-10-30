@@ -426,3 +426,26 @@ zones/effets, fog « MJ global », multijoueur par deltas, finition artistique
 `scene_load_test`, `map_editor_test`, `map_mode_test`, `map_vision_test`,
 `map_areas_test` → **PASS**. Suite complète : **40 tests / 7 échecs
 pré-existants sur `main`** (hors carte 2D).
+
+---
+
+## 10. Post-scriptum Lead — round 4 : sélection, vue MJ, intérieurs, finition pixel
+
+| Manque | Traitement round 4 | Preuve |
+|---|---|---|
+| Sélection multiple / rectangle / flèches / presse-papiers (§4 #8) | **Fait** : rectangle de sélection au glisser, Ctrl/Maj+clic additif, déplacement de groupe (toutes les positions suivent), flèches (pas fin / 1 case avec Maj), Ctrl+A / C / X / V / D, suppression multiple, undo ; hint dédié dans les options de l'outil Sélection | `simple_editor_selection_test` |
+| Gomme de session sans zones/effets ; MJ sous brouillard | **Fait** : gomme session (jeton/marqueur/lien > effet > zone > décor/lieu), et **le MJ voit toute la carte** en session simple (le brouillard reste la vue joueur / « Vue joueur ») ; monde : exploration partagée conservée | `simple_fog_test` (103 checks), `session_map_input_test` |
+| Lieux → cartes enfants sans démo intérieure | **Fait** : `demo-auberge-simple` 16×12 (murs, sol, comptoir, tables, lit, âtre, porte), reliée au lieu « Auberge du Cerf », navigation village ↔ auberge testée | `simple_area_navigation_test` |
+| Répétition des décors / marqueurs peints / brouillard noir | **Fait** : 26 variantes de décors choisies par hash, 11 types de marqueurs en sprites pixel (tri Y/ombres), brume pixel 3 tons avec lisière halo/dither | `simple_pixel_visual_test` (69), captures `carte_2d_final_village.png`, `carte_2d_pixel_marqueurs.png`, `carte_2d_pixel_brume.png`, `carte_2d_vue_joueur.png` |
+
+**Reste** : liens génériques/templates/groupes, LOS par token + portes,
+multijoueur par deltas, finitions éditeur (cartes monde 48×32, undo gomme
+session), marqueurs multi-cases à caler, rives d'eau organiques, police/cadres
+pixel, ambiance jour/nuit.
+
+**Tests** (headless, sans `--quit`) : `simple_editor_selection_test`,
+`simple_area_navigation_test`, `simple_pixel_visual_test`, `simple_fog_test`
+(103), `session_map_input_test`, `simple_pixel_render_test`, `simple_2d_shot_test`,
+`simple_world_navigation_test`, `simple_zones_effects_test`, `scene_load_test` →
+**PASS**. Suite complète : **43 tests / 7 échecs pré-existants sur `main`**
+(hors carte 2D).

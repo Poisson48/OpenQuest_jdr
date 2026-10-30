@@ -45,6 +45,11 @@ var _note_text: String = "Note MJ"
 var _moving: bool = false
 var _move_origin: Vector2 = Vector2.ZERO
 var _move_start: Vector2 = Vector2.ZERO
+## Sélection multiple : déplacement de groupe, rectangle de sélection, presse-papiers.
+var _drag_elements: Array = []
+var _drag_starts: Dictionary = {}
+var _marquee_active: bool = false
+var _marquee_additive: bool = false
 var _rect_from: Vector2i = Vector2i(-1, -1)
 var _preview_from: Vector2i = Vector2i(-1, -1)
 var _preview_to: Vector2i = Vector2i(-1, -1)
@@ -271,6 +276,12 @@ func _rebuild_tool_options() -> void:
 	_world_select = null
 	_integration_status = null
 	match _tool:
+		ToolsScript.SELECT:
+			var select_hint := Label.new()
+			select_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			select_hint.theme_type_variation = &"CaptionLabel"
+			select_hint.text = ("Clic : sélectionner · Ctrl/Maj+clic : ajouter/retirer · glisser dans le vide : rectangle de sélection · glisser un élément : déplacer toute la sélection · flèches : décaler (Maj = 1 case) · Ctrl+A/C/X/V/D.")
+			_tool_options.add_child(select_hint)
 		ToolsScript.PAINT, ToolsScript.BUCKET:
 			_add_option_label("Tuile")
 			_add_tile_buttons()
@@ -893,27 +904,51 @@ func _on_drag_started(x: int, y: int) -> void:
 	_preview_from = Vector2i(x, y)
 	_preview_to = Vector2i(x, y)
 	if _tool == ToolsScript.SELECT:
+		var additive := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT)
 		var id: String = _pick_element_at(x, y)
 		if id.is_empty():
-			doc.clear_selection()
 			_moving = false
+			_marquee_active = true
+			_marquee_additive = additive
+			if not additive:
+				doc.clear_selection()
+		elif additive:
+			# Ctrl/Maj + clic : ajoute/retire l'élément de la sélection.
+			doc.toggle_selection(id)
+			_moving = false
+			_marquee_active = false
 		else:
-			doc.select_only(id)
-			var elem: Dictionary = doc.get_element(id)
-			_moving = true
-			_move_origin = Vector2(x, y)
-			_move_start = Vector2(float(elem.get("x", 0)), float(elem.get("y", 0)))
+			if not doc.selection().has(id):
+				doc.select_only(id)
+			_begin_move(Vector2i(x, y))
+			_marquee_active = false
 	_refresh_overlay()
+
+## Prépare le déplacement de TOUTE la sélection (deltas calculés par id).
+func _begin_move(origin: Vector2i) -> void:
+	_moving = true
+	_move_origin = Vector2(origin)
+	_drag_elements = doc.selection().duplicate()
+	_drag_starts.clear()
+	for id_variant in _drag_elements:
+		var id := str(id_variant)
+		var elem: Dictionary = doc.get_element(id)
+		if elem.is_empty():
+			continue
+		_drag_starts[id] = Vector2(float(elem.get("x", 0)), float(elem.get("y", 0)))
+	_move_start = _drag_starts.get(str(_drag_elements[0]), Vector2.ZERO) if not _drag_elements.is_empty() else Vector2.ZERO
 
 func _on_dragged(x: int, y: int) -> void:
 	if not _editable:
 		return
 	_preview_to = Vector2i(x, y)
-	if _tool == ToolsScript.SELECT and _moving and not doc.selection().is_empty():
-		var id := str(doc.selection()[0])
-		var nx := ToolsScript.apply_snap(_move_start.x + (x - _move_origin.x), _snap_mode)
-		var ny := ToolsScript.apply_snap(_move_start.y + (y - _move_origin.y), _snap_mode)
-		doc.set_live_position(id, nx, ny)
+	if _tool == ToolsScript.SELECT and _moving and not _drag_elements.is_empty():
+		for id_variant in _drag_elements:
+			var id := str(id_variant)
+			var start: Vector2 = _drag_starts.get(id, Vector2.ZERO)
+			var nx := ToolsScript.apply_snap(start.x + (x - _move_origin.x), _snap_mode)
+			var ny := ToolsScript.apply_snap(start.y + (y - _move_origin.y), _snap_mode)
+			doc.set_live_position(id, nx, ny)
 		_sync_view()
 	_refresh_overlay()
 
@@ -921,8 +956,20 @@ func _on_drag_ended(x: int, y: int) -> void:
 	if not _editable:
 		return
 	if _tool == ToolsScript.SELECT and _moving:
-		doc.commit_live_edit(doc.selection(), "Déplacement")
+		var ids := _drag_elements.duplicate()
+		doc.commit_live_edit(ids, "Déplacement")
 		_moving = false
+		_drag_elements = []
+		_drag_starts.clear()
+	elif _tool == ToolsScript.SELECT and _marquee_active:
+		var ids := _elements_in_rect(_rect_from, Vector2i(x, y))
+		if _marquee_additive:
+			doc.add_to_selection(ids)
+		else:
+			doc.clear_selection()
+			doc.add_to_selection(ids)
+		_marquee_active = false
+		_set_status("%d élément(s) sélectionné(s)." % doc.selection_size())
 	elif _tool == ToolsScript.AREA:
 		_create_area(_rect_from, Vector2i(x, y))
 	elif _tool == ToolsScript.ZONE_RECT:
@@ -931,6 +978,41 @@ func _on_drag_ended(x: int, y: int) -> void:
 	_preview_to = Vector2i(-1, -1)
 	_refresh_overlay()
 	_refresh_panels()
+
+## Éléments dont le centre tombe dans le rectangle de cases (bornes incluses).
+func _elements_in_rect(from: Vector2i, to: Vector2i) -> Array:
+	var min_x := float(mini(from.x, to.x))
+	var min_y := float(mini(from.y, to.y))
+	var max_x := float(maxi(from.x, to.x)) + 1.0
+	var max_y := float(maxi(from.y, to.y)) + 1.0
+	var ids: Array = []
+	for elem_variant in doc.elements():
+		var elem: Dictionary = elem_variant
+		var kind := str(elem.get("kind", ""))
+		var cx := float(elem.get("x", 0))
+		var cy := float(elem.get("y", 0))
+		# Cases posées au clic : x/y = coin de case → centre = +0.5.
+		if kind in [DocumentScript.KIND_MARKER, DocumentScript.KIND_NOTE, DocumentScript.KIND_LINK,
+				DocumentScript.KIND_TOKEN, DocumentScript.KIND_ZONE, DocumentScript.KIND_EFFECT]:
+			cx += 0.5
+			cy += 0.5
+		if cx < min_x or cx > max_x or cy < min_y or cy > max_y:
+			continue
+		var id := str(elem.get("id", ""))
+		if not id.is_empty():
+			ids.append(id)
+	return ids
+
+## Flèches : décale la sélection. Pas fin par défaut, 1 case avec Maj.
+func nudge_selection(dx: float, dy: float) -> void:
+	if doc.selection().is_empty():
+		return
+	doc.move_elements_by(doc.selection(), dx, dy, "Décalage")
+	_sync_view()
+	_refresh_panels()
+
+func nudge_step(shift: bool) -> float:
+	return 1.0 if shift else maxf(ToolsScript.snap_step(_snap_mode), 0.25)
 
 func _on_rect_preview(from: Vector2i, to: Vector2i) -> void:
 	_preview_from = from
@@ -1278,9 +1360,49 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key.ctrl_pressed and key.keycode == KEY_S:
 			save_now()
 			accept_event()
+		elif key.ctrl_pressed and key.keycode == KEY_A:
+			doc.select_all()
+			_refresh_panels()
+			_refresh_overlay()
+			accept_event()
+		elif key.ctrl_pressed and key.keycode == KEY_C:
+			doc.copy_selection()
+			_set_status("%d élément(s) copié(s)." % doc.clipboard_size())
+			accept_event()
+		elif key.ctrl_pressed and key.keycode == KEY_X:
+			doc.copy_selection()
+			doc.remove_elements(doc.selection())
+			_sync_view()
+			_refresh_panels()
+			accept_event()
+		elif key.ctrl_pressed and key.keycode == KEY_V:
+			doc.paste()
+			_sync_view()
+			_refresh_panels()
+			accept_event()
+		elif key.ctrl_pressed and key.keycode == KEY_D:
+			doc.duplicate_selection()
+			_sync_view()
+			_refresh_panels()
+			accept_event()
 		elif key.keycode in [KEY_DELETE, KEY_BACKSPACE] and not doc.selection().is_empty():
 			doc.remove_elements(doc.selection())
 			_sync_view()
+			accept_event()
+		elif key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and not doc.selection().is_empty():
+			var step := nudge_step(key.shift_pressed)
+			var dx := 0.0
+			var dy := 0.0
+			match key.keycode:
+				KEY_LEFT:
+					dx = -step
+				KEY_RIGHT:
+					dx = step
+				KEY_UP:
+					dy = -step
+				KEY_DOWN:
+					dy = step
+			nudge_selection(dx, dy)
 			accept_event()
 		elif key.keycode == KEY_ESCAPE:
 			if not doc.selection().is_empty():
