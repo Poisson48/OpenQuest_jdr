@@ -29,6 +29,9 @@ var removed_bot_ids: Array = []
 var saved_games: Array = []
 var active_game: Dictionary = {}
 var editor_scenario_id: String = ""
+## Pendant une opération de carte (delta réseau), on persiste mais on ne
+## rediffuse pas l'état complet : l'appelant diffuse l'opération seule.
+var _suppress_full_map_sync: bool = false
 
 func _ready() -> void:
 	load_all_data()
@@ -1766,6 +1769,8 @@ func set_map_render_mode_override(map_id: String, mode: String) -> void:
 
 func save_map_play_and_sync() -> void:
 	save_active_game()
+	if _suppress_full_map_sync:
+		return
 	if MultiplayerManager.is_p2p_host() and MultiplayerManager.is_p2p_active():
 		MultiplayerManager.broadcast_state()
 
@@ -2470,10 +2475,23 @@ func _player_owns_token(map_id: String, token_id: String, player_id: String) -> 
 	return false
 
 ## Applique une opération déjà autorisée. Ne diffuse rien : l'appelant décide.
+## Les helpers internes (pose, brouillard, porte…) persistent mais ne
+## rediffusent pas l'état complet grâce à `_suppress_full_map_sync`.
 func apply_map_op(map_id: String, op: Dictionary) -> bool:
 	if active_game.is_empty() or map_id.is_empty():
 		return false
 	var entry := get_map_play_entry(map_id)
+	var previous := _suppress_full_map_sync
+	_suppress_full_map_sync = true
+	var ok := _apply_map_op_inner(map_id, op, entry)
+	_suppress_full_map_sync = previous
+	if ok and not previous:
+		save_active_game()
+	return ok
+
+func _apply_map_op_inner(map_id: String, op: Dictionary, entry: Dictionary) -> bool:
+	var map_def := MapData.get_by_id(map_id)
+	var simple_map := not map_def.is_empty() and not MapData.is_complex_map(map_def)
 	var type := str(op.get("type", ""))
 	match type:
 		MAP_OP_MOVE_TOKEN:
@@ -2498,18 +2516,41 @@ func apply_map_op(map_id: String, op: Dictionary) -> bool:
 				# Glisser/poser un pion révèle autour de la destination : brouillard
 				# local simple comme mémoire d'exploration du monde.
 				reveal_fog_around(map_id, dest_x, dest_y, SIMPLE_FOG_MOVE_RADIUS)
+			return true
 		MAP_OP_PLACE:
-			apply_complex_map_click_local(map_id, float(op.get("x", 0)), float(op.get("y", 0)), op.get("tool", {}))
+			var tool = op.get("tool", {})
+			if not tool is Dictionary:
+				return false
+			var mode := str((tool as Dictionary).get("mode", ""))
+			if mode.is_empty() or mode in ["select", "pan"]:
+				return false
+			if simple_map:
+				apply_map_play_action(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))), tool)
+			else:
+				apply_complex_map_click_local(map_id, float(op.get("x", 0)), float(op.get("y", 0)), tool)
+			return true
 		MAP_OP_ERASE:
-			erase_map_visuals_at(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))))
-			_remove_token_near(map_id, float(op.get("x", 0)), float(op.get("y", 0)))
+			if simple_map:
+				erase_session_element_at(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))))
+			else:
+				erase_map_visuals_at(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))))
+				_remove_token_near(map_id, float(op.get("x", 0)), float(op.get("y", 0)))
+			return true
 		MAP_OP_FOG_REVEAL:
-			for key in op.get("cells", []):
-				if not entry["fogRevealed"].has(str(key)):
-					entry["fogRevealed"].append(str(key))
+			var reveal_cells: Array = op.get("cells", [])
+			reveal_fog_cells(map_id, reveal_cells)
+			if not map_def.is_empty() and MapData.is_world_map(map_def):
+				for key in reveal_cells:
+					var k := str(key)
+					if not entry["explored"].has(k):
+						entry["explored"].append(k)
+			return true
 		MAP_OP_FOG_HIDE:
 			for key in op.get("cells", []):
-				entry["fogRevealed"].erase(str(key))
+				var k := str(key)
+				entry["fogRevealed"].erase(k)
+				entry["explored"].erase(k)
+			return true
 		MAP_OP_DOOR:
 			var door_id := str(op.get("doorId", ""))
 			if door_id.is_empty():
@@ -2517,16 +2558,20 @@ func apply_map_op(map_id: String, op: Dictionary) -> bool:
 			var states: Dictionary = entry.get("doorStates", {})
 			states[door_id] = bool(op.get("open", not is_door_open(map_id, door_id)))
 			entry["doorStates"] = states
-			recompute_dynamic_fog(map_id)
+			if is_los_enabled(map_id):
+				recompute_dynamic_fog(map_id)
+			return true
 		MAP_OP_EFFECT_TRIGGER:
 			var effect_id := str(op.get("effectId", ""))
 			for effect_variant in entry["effects"]:
 				var effect: Dictionary = effect_variant
 				if str(effect.get("id", "")) == effect_id:
 					effect["triggered"] = bool(op.get("triggered", true))
-					break
+					return true
+			return false
 		MAP_OP_SELECT:
 			entry["selectedTokenId"] = str(op.get("tokenId", ""))
+			return true
 		_:
 			return false
 	return true

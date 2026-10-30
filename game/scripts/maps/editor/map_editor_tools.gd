@@ -113,7 +113,7 @@ const DEFS := [
 	},
 	{
 		"id": LINK, "icon": "🔗", "label": "Lier", "shortcut": "L", "group": "tools",
-		"hint": "Clic sur la source puis sur la cible : crée un lien orienté (patrouille, passage, chaîne d'indices).",
+		"hint": "Clic source puis clic cible : lien orienté entre deux éléments (carte locale), ou entre une case du monde et une scène locale (carte monde).",
 	},
 	{
 		"id": MEASURE, "icon": "📏", "label": "Mesurer", "shortcut": "M", "group": "tools",

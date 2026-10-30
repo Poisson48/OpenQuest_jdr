@@ -470,3 +470,24 @@ multi-cases, rives organiques, police/cadres pixel, ambiance jour/nuit.
 `simple_pixel_visual_test`, `simple_zones_effects_test`, `session_turn_test`,
 `scene_load_test` → **PASS**. Suite complète : **45 tests / 7 échecs
 pré-existants sur `main`** (hors carte 2D).
+
+---
+
+## 12. Post-scriptum Lead — round 6 : liens, deltas réseau, ambiance
+
+| Manque | Traitement round 6 | Preuve |
+|---|---|---|
+| Liens entre éléments (§4 #7) | **Fait** : outil Lier en 2 clics sur carte locale (source → cible), **overlay d'arêtes** orientées (flèches, surbrillance, suit pan/zoom, masquable), boutons « Délier » sortants/entrants dans l'inspecteur, persistance/round-trip ; comportement carte monde → `locationLinks` conservé | `simple_editor_links_test` (~50 checks) |
+| Multijoueur par deltas | **Fait côté code** : pose, gomme, brouillard, porte, déclenchement d'effet et déplacement en session simple passent par `submit_map_op`/`apply_map_op` (le MJ valide et rediffuse l'opération seule, plus l'état complet), persistance côté client ; `apply_map_op` couvre la pose/gomme simple (zones/effets, gmOnly, couleur) et le fog monde+local | `simple_map_ops_test` (~35 checks), `session_map_input_test` |
+| Ambiance / rives / marqueurs | **Fait** : atmosphère (teinte+vignettage), nuit (assombrissement + halos par source), rives organiques procédurales (écume/cailloux/roseaux), marqueurs de bâtiments plafonnés à 2 cases | `simple_ambience_test` (47 checks), captures `carte_2d_nuit.png`, `carte_2d_rives.png` |
+
+**Reste (finitions)** : test multijoueur 2 PC réel, undo de la gomme de session,
+cartes monde 48×32 par défaut, import d'un id de démo non persistant, marche
+animée en déplacement, police/cadres pixel de l'UI globale.
+
+**Tests** (headless, sans `--quit`) : `simple_editor_links_test`,
+`simple_map_ops_test`, `simple_ambience_test`, `simple_los_test`,
+`simple_fog_test` (103), `simple_pixel_render_test`, `simple_pixel_visual_test`,
+`simple_zones_effects_test`, `session_map_input_test`, `session_turn_test`,
+`map_vision_test`, `scene_load_test` → **PASS**. Suite complète : **48 tests /
+7 échecs pré-existants sur `main`** (hors carte 2D).

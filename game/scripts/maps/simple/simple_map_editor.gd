@@ -13,6 +13,7 @@ const ToolsScript := preload("res://scripts/maps/editor/map_editor_tools.gd")
 const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
 const EffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
 const TemplatesScript := preload("res://scripts/maps/editor/map_editor_templates.gd")
+const LinkOverlayScript := preload("res://scripts/maps/simple/simple_link_overlay.gd")
 
 var doc = DocumentScript.new()
 var _editable: bool = true
@@ -42,6 +43,9 @@ var _prop_size: float = 2.0
 var _brush_size: int = 0
 var _link_target: String = ""
 var _link_label: String = ""
+## Lien générique en cours de création (carte locale) : id de la source.
+var _link_source: String = ""
+var _links_visible: bool = true
 var _note_text: String = "Note MJ"
 var _moving: bool = false
 var _move_origin: Vector2 = Vector2.ZERO
@@ -81,6 +85,7 @@ var _link_target_select: OptionButton
 var _link_label_input: LineEdit
 var _world_select: OptionButton
 var _integration_status: Label
+var _link_overlay: Control
 
 func _ready() -> void:
 	_bind_ui()
@@ -98,6 +103,7 @@ func set_editable(on: bool) -> void:
 	_sync_view()
 
 func load_map(map_data: Dictionary) -> void:
+	_link_source = ""
 	doc.load_map(map_data)
 	_paint_tile = _default_tile()
 	_marker_type = _default_marker()
@@ -179,14 +185,30 @@ func _bind_ui() -> void:
 	_imap.cell_dragged.connect(_on_dragged)
 	_imap.cell_drag_ended.connect(_on_drag_ended)
 	_imap.rect_preview.connect(_on_rect_preview)
-	_imap.zoom_changed.connect(func(_z): _update_zoom_label())
+	_imap.zoom_changed.connect(func(_z):
+		_update_zoom_label()
+		if _link_overlay:
+			_link_overlay.refresh()
+	)
 	stage.get_node("%MapHost").add_child(_imap)
+
+	# Overlay des arêtes de liens, au-dessus du renderer (n'intercepte pas la souris).
+	_link_overlay = LinkOverlayScript.new()
+	_link_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_link_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_link_overlay.clip_contents = true
+	stage.get_node("%MapHost").add_child(_link_overlay)
+	_link_overlay.set_document(doc)
+	_link_overlay.set_renderer(_imap)
+	_link_overlay.set_links_visible(_links_visible)
 
 	_inspector.set_document(doc)
 	_outliner.set_document(doc)
 	_inspector.focus_requested.connect(func(id): doc.select_only(id))
 	_inspector.child_map_requested.connect(_create_child_map)
 	_inspector.open_map_requested.connect(func(map_id): open_map_requested.emit(map_id))
+	_inspector.unlink_requested.connect(_on_inspector_unlink_requested)
+	_inspector.link_mode_requested.connect(_on_inspector_link_mode_requested)
 	_outliner.focus_requested.connect(func(id):
 		_select_group_or_element(id)
 		_focus_selection()
@@ -344,7 +366,10 @@ func _rebuild_tool_options() -> void:
 			hint.text = "Choisissez un décor dans l'onglet Biblio, puis cliquez la grille."
 			_tool_options.add_child(hint)
 		ToolsScript.LINK:
-			_build_link_options()
+			if MapData.is_world_map(doc.map_data):
+				_build_link_options()
+			else:
+				_build_element_link_options()
 		ToolsScript.FOG_REVEAL, ToolsScript.FOG_HIDE:
 			_add_brush_spin()
 		ToolsScript.TEMPLATE:
@@ -614,6 +639,83 @@ func _build_link_options() -> void:
 	_tool_options.add_child(_link_label_input)
 	_refresh_link_ui()
 
+## Options de l'outil Lier sur une carte LOCALE : liens orientés entre
+## éléments (1er clic = source, 2e clic = cible).
+func _build_element_link_options() -> void:
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.theme_type_variation = &"CaptionLabel"
+	hint.text = "1er clic : élément source · 2e clic : élément cible → lien orienté (patrouille, porte liée, indice). Échap ou clic dans le vide annule."
+	_tool_options.add_child(hint)
+
+	var source_lbl := Label.new()
+	source_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	source_lbl.theme_type_variation = &"HeadingLabel"
+	source_lbl.add_theme_font_size_override("font_size", 11)
+	source_lbl.text = "Source : %s" % _element_label(_link_source) if not _link_source.is_empty() else "Source : — aucun (cliquez un élément)"
+	_tool_options.add_child(source_lbl)
+
+	if not _link_source.is_empty():
+		var cancel_btn := Button.new()
+		cancel_btn.text = "✕ Annuler le lien en cours"
+		cancel_btn.pressed.connect(_cancel_link)
+		_tool_options.add_child(cancel_btn)
+
+	var links_check := CheckBox.new()
+	links_check.text = "Afficher les arêtes de liens"
+	links_check.tooltip_text = "Affiche les flèches entre éléments liés sur la carte (éditeur et aperçu)."
+	links_check.button_pressed = _links_visible
+	links_check.toggled.connect(func(on): set_links_visible(on))
+	_tool_options.add_child(links_check)
+
+	var count_lbl := Label.new()
+	count_lbl.theme_type_variation = &"CaptionLabel"
+	count_lbl.add_theme_font_size_override("font_size", 11)
+	count_lbl.text = "%d lien(s) sur la carte." % doc.link_segments().size()
+	_tool_options.add_child(count_lbl)
+
+func _element_label(element_id: String) -> String:
+	if element_id.is_empty():
+		return "—"
+	var elem: Dictionary = doc.get_element(element_id)
+	if elem.is_empty():
+		return "—"
+	return str(elem.get("label", element_id))
+
+## Annule un lien générique en cours de création.
+func _cancel_link() -> void:
+	if _link_source.is_empty():
+		return
+	_link_source = ""
+	_set_status("Lien annulé.")
+	if _tool == ToolsScript.LINK:
+		_rebuild_tool_options()
+	_refresh_overlay()
+
+## Affiche / masque les arêtes de liens (les données ne sont pas modifiées).
+func set_links_visible(on: bool) -> void:
+	_links_visible = on
+	if _link_overlay:
+		_link_overlay.set_links_visible(on)
+	_set_status("Arêtes de liens : %s." % ("affichées" if on else "masquées"))
+
+func links_visible() -> bool:
+	return _links_visible
+
+func _on_inspector_unlink_requested(source_id: String, target_id: String) -> void:
+	doc.unlink_elements(source_id, target_id)
+	doc.select_only(source_id)
+	_sync_view()
+	_refresh_panels()
+	_set_status("Lien supprimé.")
+
+func _on_inspector_link_mode_requested(source_id: String) -> void:
+	if source_id.is_empty():
+		return
+	_link_source = source_id
+	_set_tool(ToolsScript.LINK)
+	_set_status("Source « %s » — cliquez maintenant l'élément cible." % _element_label(source_id))
+
 func _build_integration_options() -> void:
 	var title := Label.new()
 	title.text = "🌍 Carte monde"
@@ -701,16 +803,16 @@ func _rebuild_library() -> void:
 func _set_tool(tool_id: String) -> void:
 	if not ToolsScript.is_simple_tool(tool_id):
 		tool_id = ToolsScript.PAINT
-	if tool_id == ToolsScript.LINK and not MapData.is_world_map(doc.map_data):
-		tool_id = ToolsScript.PAINT
+	if tool_id != ToolsScript.LINK and not _link_source.is_empty():
+		_link_source = ""
 	_tool = tool_id
 	for key in _tool_buttons:
 		_tool_buttons[key].button_pressed = key == tool_id
-		if key == ToolsScript.LINK:
-			_tool_buttons[key].visible = MapData.is_world_map(doc.map_data)
+	# LINK sert au monde (scènes) comme en local (liens entre éléments).
 	_apply_interaction_mode()
 	_rebuild_tool_options()
 	_update_hint()
+	_refresh_overlay()
 
 func _apply_interaction_mode() -> void:
 	if _imap == null:
@@ -854,6 +956,15 @@ func _refresh_overlay() -> void:
 	if _tool == ToolsScript.MEASURE and _preview_from.x >= 0:
 		data["measure"] = {"from": _preview_from, "to": _preview_to}
 	_imap.set_overlay(data)
+	_refresh_link_overlay()
+
+## Met à jour l'overlay des arêtes (sélection + source en cours de lien).
+func _refresh_link_overlay() -> void:
+	if _link_overlay == null:
+		return
+	_link_overlay.set_selected_ids(doc.selection())
+	_link_overlay.set_pending_source(_link_source if _tool == ToolsScript.LINK else "")
+	_link_overlay.refresh()
 
 func _focus_selection() -> void:
 	if doc.selection().is_empty() or _imap == null:
@@ -1324,8 +1435,13 @@ func _place_prop(x: int, y: int) -> void:
 	_sync_view()
 
 func _place_link(x: int, y: int) -> void:
-	if not MapData.is_world_map(doc.map_data):
+	if MapData.is_world_map(doc.map_data):
+		_place_world_link(x, y)
 		return
+	_place_element_link(x, y)
+
+## Carte MONDE : crée un lien « lieu → scène locale » (locationLinks).
+func _place_world_link(x: int, y: int) -> void:
 	var target := _link_target
 	if _link_target_select and _link_target_select.selected >= 0:
 		target = str(_link_target_select.get_item_metadata(_link_target_select.selected))
@@ -1345,6 +1461,37 @@ func _place_link(x: int, y: int) -> void:
 	}, DocumentScript.KIND_LINK, "Lien")
 	doc.select_only(id)
 	_sync_view()
+
+## Carte LOCALE : lien orienté entre deux éléments (1er clic source, 2e cible).
+func _place_element_link(x: int, y: int) -> void:
+	var id: String = _pick_element_at(x, y)
+	if id.is_empty():
+		if not _link_source.is_empty():
+			_cancel_link()
+		else:
+			_set_status("Cliquez un élément source, puis l'élément cible.")
+		return
+	if _link_source.is_empty():
+		_link_source = id
+		doc.select_only(id)
+		_set_status("Source « %s » — cliquez maintenant l'élément cible." % _element_label(id))
+		_rebuild_tool_options()
+		_refresh_overlay()
+		return
+	if id == _link_source:
+		_cancel_link()
+		_set_status("Lien annulé (même élément).")
+		return
+	var source_id := _link_source
+	_link_source = ""
+	if doc.link_elements(source_id, id):
+		_set_status("Lien créé : « %s » → « %s »." % [_element_label(source_id), _element_label(id)])
+	else:
+		_set_status("Lien impossible (déjà existant ou élément invalide).")
+	_sync_view()
+	_refresh_panels()
+	if _tool == ToolsScript.LINK:
+		_rebuild_tool_options()
 
 func _create_area(from: Vector2i, to: Vector2i) -> void:
 	var min_x := mini(from.x, to.x)
@@ -1638,7 +1785,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			nudge_selection(dx, dy)
 			accept_event()
 		elif key.keycode == KEY_ESCAPE:
-			if not doc.selection().is_empty():
+			if not _link_source.is_empty():
+				_cancel_link()
+			elif not doc.selection().is_empty():
 				doc.clear_selection()
 			else:
 				_esc.open_centered()

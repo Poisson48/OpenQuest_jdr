@@ -167,8 +167,8 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 - [x] **Carte 2D simple — contenu & échanges** : import/export JSON de carte, import de décors dans la biblio simple, carte monde démo `demo-valbois-monde` (navigation monde ↔ local, brouillard de monde)
 - [x] **Carte 2D simple — finition pixel & édition** : 26 variantes de décors, 11 marqueurs en sprites pixel, brume de brouillard avec lisière, sélection multiple / rectangle / déplacement de groupe / flèches / presse-papiers, gomme zones/effets en session, vue MJ sans brouillard, intérieur démo `demo-auberge-simple`
 - [x] **Carte 2D simple — ligne de vue & blocs réutilisables** : LOS par token (murs + tuiles `wall`), 3 états brume/souvenir/visible, portes pixel ouvrables, groupes d'éléments (Ctrl+G) et templates (enregistrer/reposer une sélection)
-- [ ] **Carte 2D simple — reste « tout faire »** : liens entre éléments, multijoueur par deltas, finitions éditeur (cartes monde 48×32, undo gomme session)
-- [ ] **Carte 2D simple — finition graphique** : rives d'eau organiques, variantes saisonnières/nuit, marqueurs multi-cases à caler, police/cadres pixel, ambiance jour/nuit ([AUDIT_CARTE_2D_SIMPLE](docs/AUDIT_CARTE_2D_SIMPLE.md) §6.2)
+- [x] **Carte 2D simple — liens, ambiance, réseau** : liens orientés entre éléments + overlay d'arêtes, ambiance jour/nuit (halos), rives d'eau organiques, marqueurs de bâtiments discrets, interactions de session en **deltas réseau** (opérations de carte) au lieu d'états complets
+- [ ] **Carte 2D simple — finitions** : test multijoueur 2 PC réel, undo de la gomme de session, cartes monde 48×32 par défaut, animation de marche en déplacement, police/cadres pixel de l'UI
 - [x] Éditeur battlemap 3D (outils, calques, undo, templates)
 - [x] Cartes Valbois illustrées + navigation village → Place du Marché
 - [x] Portrait / fiche Kael + boot démo Valbois
@@ -187,7 +187,7 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 
 ### À faire (priorité)
 
-1. **Carte 2D simple** — compléter les fonctionnalités restantes (liens/templates, LOS, deltas P2P) puis finir la direction artistique (rives, police pixel, ambiance)
+1. **Carte 2D simple** — finitions : test multijoueur 2 PC réel, animation de marche en déplacement, polish UI (police/cadres pixel) ; le cœur « tout faire » et la cible graphique RPG Maker/DS sont livrés
 2. **Stabiliser le rendu Valbois** (qualité PNG, pas de cache périmé, cadrage village entier hors HUD)
 3. **Passer l’audit clarté UI** et corriger les bugs bloquants listés dedans
 4. **Calibrer Kael** — taille lisible, un token, portrait net en diorama

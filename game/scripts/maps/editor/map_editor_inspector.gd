@@ -281,6 +281,8 @@ func _build_links(elem: Dictionary) -> void:
 	if next_list.is_empty() and prev_list.is_empty():
 		_add_note("Aucun lien.")
 		return
+	if not next_list.is_empty():
+		_add_note("%d lien(s) sortant(s) — « Délier » retire l'arête sans supprimer les éléments." % next_list.size())
 	for target_variant in next_list:
 		var target_id := str(target_variant)
 		var row := _row()
@@ -291,17 +293,29 @@ func _build_links(elem: Dictionary) -> void:
 		lbl.clip_text = true
 		row.add_child(lbl)
 		var btn := Button.new()
-		btn.text = "✕"
-		btn.custom_minimum_size = Vector2(26, 22)
+		btn.text = "✕ Délier"
+		btn.add_theme_font_size_override("font_size", 10)
+		btn.custom_minimum_size = Vector2(72, 22)
+		btn.tooltip_text = "Supprimer ce lien (les deux éléments restent)"
 		btn.pressed.connect(func(): unlink_requested.emit(id, target_id))
 		row.add_child(btn)
 	for source_variant in prev_list:
 		var source_id := str(source_variant)
+		var row := _row()
 		var lbl := Label.new()
 		lbl.text = "← %s" % doc.get_element(source_id).get("label", source_id)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.clip_text = true
 		lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
-		add_child(lbl)
+		row.add_child(lbl)
+		var btn := Button.new()
+		btn.text = "✕ Délier"
+		btn.add_theme_font_size_override("font_size", 10)
+		btn.custom_minimum_size = Vector2(72, 22)
+		btn.tooltip_text = "Supprimer ce lien entrant (les deux éléments restent)"
+		btn.pressed.connect(func(): unlink_requested.emit(source_id, id))
+		row.add_child(btn)
 
 # ===========================================================================
 # Sélecteurs spécialisés

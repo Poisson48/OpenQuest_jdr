@@ -289,6 +289,9 @@ func _on_net_dice_result(res: Dictionary, formatted: String) -> void:
 	dice_result.emit(_plain(text), false)
 
 func _on_net_map_op(_map_id: String, _op: Dictionary) -> void:
+	# Le MJ a appliqué et rediffusé l'opération : on la persiste localement.
+	if GameData.has_active_game():
+		GameData.save_active_game()
 	map_changed.emit()
 
 # ---------------------------------------------------------------------------

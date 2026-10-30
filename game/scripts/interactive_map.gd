@@ -63,6 +63,30 @@ const FOG_VIGNETTE := Color(0.02, 0.02, 0.035, 0.55)
 ## mais assombri (3e état entre le rendu normal et la brume des cases inconnues).
 const LOS_MEMORY_VEIL := Color(0.02, 0.03, 0.06, 0.42)
 
+## Rives organiques : petits éléments pixel procéduraux (aucun PNG, palette
+## proche du tileset). Dessinés sous les acteurs, sur la terre au bord de l'eau.
+const SHORE_PEBBLE := Color(0.42, 0.43, 0.50, 1.0)
+const SHORE_PEBBLE_DARK := Color(0.27, 0.28, 0.34, 1.0)
+const SHORE_REED := Color(0.24, 0.40, 0.23, 1.0)
+const SHORE_REED_TIP := Color(0.40, 0.55, 0.30, 1.0)
+const SHORE_FOAM := Color(0.80, 0.88, 0.94, 0.85)
+const WATER_TERRAINS := ["water", "ocean"]
+## Terrains naturels où une rive végétale a du sens (pas route/pierre/bâtiment).
+const SHORE_LAND_TERRAINS := ["grass", "sand", "forest", "plains", "hills", "swamp", "coast", "desert", "snow"]
+
+## Marqueurs « bâtiment » : largeur plafonnée pour rester discrets (2 cases).
+const MARKER_MAX_WIDTH_CELLS := {
+	"city": 2.0,
+	"capital": 2.0,
+	"dungeon": 2.0,
+	"ruin": 2.0,
+}
+
+## Ambiance : teinte/vignettage (atmosphere) + nuit éclairée (lighting).
+const AMBIENCE_DEFAULT_TINT := Color(0.10, 0.08, 0.06, 1.0)
+const AMBIENCE_DEFAULT_AMBIENT := Color(0.07, 0.06, 0.10, 1.0)
+const AMBIENCE_DEFAULT_LIGHT := Color(1.0, 0.82, 0.45, 1.0)
+
 const MIN_CELL := 6
 const MAX_CELL := 64
 const MIN_ZOOM := 0.5
@@ -116,6 +140,7 @@ var _pixel_masks: PackedInt32Array = PackedInt32Array()
 var _pixel_used_terrains: Dictionary = {}
 var _pixel_draw_order: Array = []
 var _pixel_decor_plan: Array = []
+var _pixel_shore_plan: Array = []
 var _pixel_water_frames: int = 0
 var _pixel_has_characters: bool = false
 var _pixel_anim_time: float = 0.0
@@ -402,6 +427,9 @@ func _draw() -> void:
 
 	# Effets MJ : au-dessus du sol et des acteurs (pulsation / flash).
 	_draw_effects(explored_set)
+	# Ambiance jour/nuit : teinte/vignettage + assombrissement + halos lumineux.
+	if _pixel_active and ambience_active():
+		_draw_pixel_ambience(w, h, cs)
 	# Ligne de vue : voile « souvenir » sur le déjà-vu qui n'est plus éclairé
 	# (3e état entre le rendu normal et la brume des cases jamais vues).
 	if is_los_active():
@@ -517,6 +545,7 @@ func _ensure_pixel_plan() -> void:
 	_pixel_masks = PackedInt32Array()
 	_pixel_masks.resize(w * h)
 	_pixel_decor_plan.clear()
+	_pixel_shore_plan.clear()
 	_pixel_used_terrains.clear()
 	_pixel_water_frames = 0
 	_pixel_base_terrain = SimpleTilesetScript.base_terrain_for(map_data, tiles)
@@ -538,6 +567,14 @@ func _ensure_pixel_plan() -> void:
 					decor["x"] = x
 					decor["y"] = y
 					_pixel_decor_plan.append(decor)
+	# Rives : éléments déterministes sur les cases de terre bordant l'eau.
+	for y in range(h):
+		for x in range(w):
+			for element_variant in shore_decor_for_cell(x, y):
+				var element: Dictionary = element_variant
+				element["x"] = x
+				element["y"] = y
+				_pixel_shore_plan.append(element)
 	_pixel_draw_order = _build_terrain_draw_order()
 	_pixel_has_characters = _has_animatable_characters()
 	_refresh_anim_process()
@@ -625,6 +662,8 @@ func _draw_pixel_ground(w: int, h: int, cs: int, explored_set: Dictionary) -> vo
 		SimpleTilesetScript.draw_decor(self, cell_rect(dx, dy), int(decor.get("row", 0)), int(decor.get("variant", 0)), cs)
 	# Props plats (catégorie ground / standing = false) : collés au sol.
 	_draw_flat_props()
+	# Rives organiques : cailloux / roseaux / écume au bord de l'eau, sous les acteurs.
+	_draw_pixel_shores(w, h, cs, explored_set)
 	if fog_enabled:
 		_draw_pixel_fog(w, h, cs, explored_set)
 		_draw_pixel_vignette(w, h, cs)
@@ -783,6 +822,231 @@ func _draw_pixel_vignette(w: int, h: int, cs: int) -> void:
 		var d := depth * (1.0 - 0.25 * float(i))
 		var alpha := 0.18 * (1.0 - 0.25 * float(i))
 		var col := Color(FOG_VIGNETTE.r, FOG_VIGNETTE.g, FOG_VIGNETTE.b, alpha)
+		draw_rect(Rect2(map_rect.position, Vector2(map_rect.size.x, d)), col)
+		draw_rect(Rect2(Vector2(map_rect.position.x, map_rect.end.y - d), Vector2(map_rect.size.x, d)), col)
+		draw_rect(Rect2(map_rect.position, Vector2(d, map_rect.size.y)), col)
+		draw_rect(Rect2(Vector2(map_rect.end.x - d, map_rect.position.y), Vector2(d, map_rect.size.y)), col)
+
+# ---------------------------------------------------------------------------
+# Rives d'eau organiques (procédural déterministe, aucun PNG)
+# ---------------------------------------------------------------------------
+
+## Éléments de rive d'une case de terre bordant l'eau (tableau stable, vide
+## sinon). Chaque élément : {kind (0=caillou,1=roseau,2=écume), along, inward,
+## phase, dir}. Déterministe : même case → mêmes éléments, aucune frame.
+func shore_decor_for_cell(x: int, y: int) -> Array:
+	var w := int(map_data.get("width", 0))
+	var h := int(map_data.get("height", 0))
+	var tiles: Array = map_data.get("tiles", [])
+	if w <= 0 or h <= 0 or tiles.size() < w * h:
+		return []
+	if x < 0 or y < 0 or x >= w or y >= h:
+		return []
+	var terrain := str(tiles[y * w + x])
+	if terrain in WATER_TERRAINS or not terrain in SHORE_LAND_TERRAINS:
+		return []
+	var water_dir := Vector2i.ZERO
+	for direction in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var nx: int = x + direction.x
+		var ny: int = y + direction.y
+		if nx < 0 or ny < 0 or nx >= w or ny >= h:
+			continue
+		if str(tiles[ny * w + nx]) in WATER_TERRAINS:
+			water_dir = direction
+			break
+	if water_dir == Vector2i.ZERO:
+		return []
+	var seed := _fog_hash(x, y, 611)
+	if seed % 100 >= 82:
+		return []
+	# Écume systématique sur la ligne d'eau + 2-3 éléments de terre (caillou/roseau).
+	var out: Array = []
+	for i in range(2):
+		var hf := _fog_hash(x, y, 650 + i)
+		out.append({
+			"kind": 2,
+			"along": 0.12 + float(hf % 70) / 100.0 * 0.74,
+			"inward": -0.04 - float((hf >> 8) % 8) / 100.0,
+			"phase": 0,
+			"dir": water_dir,
+		})
+	var land_count := 2 + (seed >> 9) % 2
+	for i in range(land_count):
+		var hh := _fog_hash(x, y, 700 + i)
+		var kind := (1 + ((seed >> 16) + i + (hh >> 16)) % 2)  # 0=caillou, 1=roseau
+		var along := 0.14 + float(hh % 68) / 100.0 * 0.72
+		var inward := 0.14 + float((hh >> 8) % 30) / 100.0
+		if (seed >> 20) % 4 == 0 and i == 0:
+			# Petit caillou posé juste dans l'eau, au bord (jamais au centre).
+			kind = 0
+			inward = -0.12
+		out.append({
+			"kind": kind,
+			"along": along,
+			"inward": inward,
+			"phase": (hh >> 24) % 2,
+			"dir": water_dir,
+		})
+	return out
+
+## Vrai si des éléments de rive sont effectivement rendus (mode pixel actif).
+func is_shore_decor_active() -> bool:
+	return _pixel_active and not _pixel_shore_plan.is_empty()
+
+func _draw_pixel_shores(w: int, h: int, cs: int, explored_set: Dictionary) -> void:
+	if _pixel_shore_plan.is_empty():
+		return
+	var cell := float(cs)
+	var unit := maxf(1.0, floor(cell / 16.0))  # 1 px à 16, 2 à 32, 3 à 48
+	for element_variant in _pixel_shore_plan:
+		var element: Dictionary = element_variant
+		var ex := int(element.get("x", 0))
+		var ey := int(element.get("y", 0))
+		if fog_enabled and not explored_set.has(_cell_key(ex, ey)):
+			continue
+		var dir: Vector2i = element.get("dir", Vector2i.ZERO)
+		if dir == Vector2i.ZERO:
+			continue
+		var along := float(element.get("along", 0.5))
+		var inward := float(element.get("inward", 0.2))
+		var edge_pos := Vector2.ZERO
+		var inward_dir := Vector2.ZERO
+		if dir.x != 0:
+			edge_pos = pan_offset + Vector2(
+				(float(ex) + 0.5 + float(dir.x) * 0.5) * cell,
+				(float(ey) + along) * cell
+			)
+			inward_dir = Vector2(-float(dir.x), 0.0)
+		else:
+			edge_pos = pan_offset + Vector2(
+				(float(ex) + along) * cell,
+				(float(ey) + 0.5 + float(dir.y) * 0.5) * cell
+			)
+			inward_dir = Vector2(0.0, -float(dir.y))
+		var pos := edge_pos + inward_dir * (inward * cell)
+		match int(element.get("kind", 0)):
+			0:
+				_draw_shore_pebble(pos, unit)
+			1:
+				_draw_shore_reeds(pos, unit, int(element.get("phase", 0)))
+			_:
+				_draw_shore_foam(pos, unit)
+
+func _draw_shore_pebble(pos: Vector2, unit: float) -> void:
+	draw_rect(Rect2(pos, Vector2(unit * 2.0, unit)), SHORE_PEBBLE)
+	draw_rect(Rect2(pos + Vector2(0.0, unit), Vector2(unit * 2.0, unit * 0.6)), SHORE_PEBBLE_DARK)
+
+func _draw_shore_reeds(pos: Vector2, unit: float, phase: int) -> void:
+	var stem := maxf(1.0, unit * 0.6)
+	for i in range(3):
+		var dx := (float(i) - 1.0) * unit * 0.9
+		var height := unit * (3.0 + 0.8 * float((i + phase) % 2))
+		draw_rect(Rect2(pos + Vector2(dx, -height), Vector2(stem, height)), SHORE_REED)
+		draw_rect(Rect2(pos + Vector2(dx, -height - stem), Vector2(stem, stem)), SHORE_REED_TIP)
+
+func _draw_shore_foam(pos: Vector2, unit: float) -> void:
+	var dot := maxf(1.0, floor(unit * 0.8))
+	draw_rect(Rect2(pos, Vector2(dot, dot)), SHORE_FOAM)
+	draw_rect(Rect2(pos + Vector2(dot * 1.6, dot * 0.4), Vector2(dot, dot)), SHORE_FOAM)
+	draw_rect(Rect2(pos + Vector2(-dot * 1.4, dot * 0.6), Vector2(dot, dot)), SHORE_FOAM)
+
+# ---------------------------------------------------------------------------
+# Ambiance jour/nuit (atmosphere + lighting), rendu canvas déterministe
+# ---------------------------------------------------------------------------
+
+## État d'ambiance dérivé de `atmosphere` et `lighting` (exposé pour tests).
+func get_ambience_state() -> Dictionary:
+	var atmo: Dictionary = {}
+	var atmo_raw = map_data.get("atmosphere", {})
+	if atmo_raw is Dictionary:
+		atmo = atmo_raw
+	var lighting: Dictionary = MapData.get_lighting_config(map_data)
+	var tint := AMBIENCE_DEFAULT_TINT
+	var tint_raw := str(atmo.get("tint", "")).strip_edges()
+	if not tint_raw.is_empty() and Color.html_is_valid(tint_raw):
+		tint = Color.html(tint_raw)
+	var ambient := AMBIENCE_DEFAULT_AMBIENT
+	var ambient_raw := str(lighting.get("ambient", "")).strip_edges()
+	if not ambient_raw.is_empty() and Color.html_is_valid(ambient_raw):
+		ambient = Color.html(ambient_raw)
+	var sources: Array = []
+	for source_variant in lighting.get("sources", []):
+		if not source_variant is Dictionary:
+			continue
+		var source: Dictionary = source_variant
+		if bool(source.get("hidden", false)):
+			continue
+		sources.append(source)
+	return {
+		"atmosphere_enabled": bool(atmo.get("enabled", false)),
+		"tint": tint,
+		"opacity": clampf(float(atmo.get("opacity", 0.0)), 0.0, 0.85),
+		"vignette": clampf(float(atmo.get("vignette", 0.0)), 0.0, 1.0),
+		"night": bool(lighting.get("nightMode", false)),
+		"night_ambient": clampf(float(lighting.get("nightAmbient", 0.22)), 0.02, 1.0),
+		"ambient": ambient,
+		"sources": sources,
+	}
+
+## Ambiance active seulement en rendu pixel (historique `pixelArt:false` intact).
+func ambience_active() -> bool:
+	if not _pixel_active:
+		return false
+	var state := get_ambience_state()
+	return bool(state["atmosphere_enabled"]) or bool(state["night"])
+
+func _draw_pixel_ambience(w: int, h: int, cs: int) -> void:
+	var state := get_ambience_state()
+	var map_rect := Rect2(pan_offset, Vector2(w * cs, h * cs))
+	if bool(state["atmosphere_enabled"]):
+		var tint: Color = state["tint"]
+		tint.a = float(state["opacity"])
+		draw_rect(map_rect, tint)
+		if float(state["vignette"]) > 0.0:
+			_draw_ambience_vignette(map_rect, float(state["vignette"]))
+	if bool(state["night"]):
+		var ambient: Color = state["ambient"]
+		var dark_alpha := clampf(1.0 - float(state["night_ambient"]), 0.0, 0.88)
+		draw_rect(map_rect, Color(ambient.r, ambient.g, ambient.b, dark_alpha))
+		_draw_ambience_halos(state, cs)
+		_draw_ambience_vignette(map_rect, maxf(0.25, float(state["vignette"])))
+
+## Halos lumineux doux autour des sources de lumière (cercles dégradés, sans
+## texture ni animation ; intensité par source). Plusieurs cercles concentriques
+## très transparents pour éviter les anneaux durs.
+func _draw_ambience_halos(state: Dictionary, cs: int) -> void:
+	var cell := float(cs)
+	for source_variant in state["sources"]:
+		var source: Dictionary = source_variant
+		var center := pan_offset + Vector2(
+			float(source.get("x", 0.0)) * cell,
+			float(source.get("y", 0.0)) * cell
+		)
+		var radius_cells := maxf(0.5, float(source.get("radius", 3.0)))
+		var intensity := clampf(float(source.get("intensity", 1.0)), 0.0, 3.0)
+		if intensity <= 0.0:
+			continue
+		var light := AMBIENCE_DEFAULT_LIGHT
+		var light_raw := str(source.get("color", "")).strip_edges()
+		if not light_raw.is_empty() and Color.html_is_valid(light_raw):
+			light = Color.html(light_raw)
+		# 8 halos du plus large au plus petit : dégradé doux sans anneaux visibles.
+		var max_radius := radius_cells * cell
+		for layer in range(8):
+			var t := 1.0 - float(layer) / 8.0
+			var radius := max_radius * t
+			var alpha := (0.026 + 0.020 * (1.0 - t)) * intensity
+			draw_circle(center, maxf(radius, 1.0), Color(light.r, light.g, light.b, minf(alpha, 0.12)))
+		draw_circle(center, max_radius * 0.30, Color(light.r, light.g, light.b, minf(0.14 * intensity, 0.4)))
+
+## Vignettage d'ambiance : 3 bandes alpha par côté, déterministe.
+func _draw_ambience_vignette(map_rect: Rect2, strength: float) -> void:
+	var depth := minf(map_rect.size.x, map_rect.size.y) * 0.16
+	var base_alpha := clampf(strength, 0.0, 1.0) * 0.16
+	for i in range(3):
+		var d := depth * (1.0 - 0.26 * float(i))
+		var alpha := base_alpha * (1.0 - 0.24 * float(i))
+		var col := Color(0.01, 0.01, 0.03, alpha)
 		draw_rect(Rect2(map_rect.position, Vector2(map_rect.size.x, d)), col)
 		draw_rect(Rect2(Vector2(map_rect.position.x, map_rect.end.y - d), Vector2(map_rect.size.x, d)), col)
 		draw_rect(Rect2(map_rect.position, Vector2(d, map_rect.size.y)), col)
@@ -1565,6 +1829,21 @@ func marker_pixel_entry(marker_type: String) -> Dictionary:
 		return {}
 	return SimplePropsScript.find_entry_by_id(prop_id)
 
+## Largeur maximale (cases) d'un marqueur « bâtiment » ; 0 = aucune limite.
+func marker_pixel_max_width_cells(marker_type: String) -> float:
+	return float(MARKER_MAX_WIDTH_CELLS.get(marker_type.strip_edges().to_lower(), 0.0))
+
+## Largeur réellement dessinée d'un marqueur, en cases (0 si aucun sprite).
+func marker_pixel_draw_width_cells(marker_type: String) -> float:
+	var entry := marker_pixel_entry(marker_type)
+	if entry.is_empty():
+		return 0.0
+	var cells: Vector2 = entry.get("cells", Vector2(1, 1))
+	var cap := marker_pixel_max_width_cells(marker_type)
+	if cap > 0.0:
+		return minf(cells.x, cap)
+	return cells.x
+
 ## Dessine un marqueur comme décor pixel (ombre + variante déterministe).
 func _draw_marker_pixel_visual(anchor: Vector2, marker_type: String, entry: Dictionary) -> bool:
 	var cell := get_cell_size()
@@ -1576,7 +1855,8 @@ func _draw_marker_pixel_visual(anchor: Vector2, marker_type: String, entry: Dict
 		entry, stable_id,
 		anchor.x / maxf(float(cell), 1.0), anchor.y / maxf(float(cell), 1.0)
 	)
-	return SimplePropsScript.draw_prop(self, entry, anchor, cell, variant)
+	var max_cells := marker_pixel_max_width_cells(marker_type)
+	return SimplePropsScript.draw_prop(self, entry, anchor, cell, variant, Color.WHITE, max_cells)
 
 ## Porte `walls` la plus proche du centre d'un rect écran (grille), ou {}.
 func _door_near_rect(rect: Rect2) -> Dictionary:

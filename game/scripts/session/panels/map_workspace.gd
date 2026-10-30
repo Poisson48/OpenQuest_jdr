@@ -337,7 +337,16 @@ func _on_cell_clicked(x: int, y: int) -> void:
 		return
 	if not SessionToolRegistry.is_place_tool(_tool):
 		return
-	GameData.apply_map_play_action(map_id, x, y, SessionToolRegistry.to_simple_tool(_tool))
+	# Delta réseau : on n'envoie que l'opération (le MJ valide/diffuse), jamais
+	# l'état complet de la partie.
+	var mode := str(_tool.get("mode", ""))
+	var op := {
+		"type": GameData.MAP_OP_ERASE if mode == SessionToolRegistry.ERASE else GameData.MAP_OP_PLACE,
+		"x": float(x), "y": float(y),
+		"tool": SessionToolRegistry.to_simple_tool(_tool),
+	}
+	if not GameData.submit_map_op(map_id, op):
+		notice_requested.emit("Action refusée ou indisponible.")
 	refresh()
 
 func _on_grid_clicked(gx: float, gy: float, tool: Dictionary) -> void:
@@ -385,7 +394,7 @@ func _on_fog_revealed(cells: Array) -> void:
 	var map_id := _current_map_id()
 	if map_id.is_empty():
 		return
-	GameData.reveal_fog_cells(map_id, cells)
+	GameData.submit_map_op(map_id, { "type": GameData.MAP_OP_FOG_REVEAL, "cells": cells })
 	refresh()
 
 func _on_fog_hidden(cells: Array) -> void:
@@ -400,8 +409,13 @@ func _on_door_toggle_requested(door_id: String) -> void:
 	var map_id := _current_map_id()
 	if map_id.is_empty() or door_id.is_empty() or not _is_gm:
 		return
-	var now_open := GameData.toggle_map_door(map_id, door_id)
-	notice_requested.emit("Porte %s." % ("ouverte" if now_open else "fermée"))
+	var target_open := not GameData.is_door_open(map_id, door_id)
+	if not GameData.submit_map_op(map_id, {
+		"type": GameData.MAP_OP_DOOR, "doorId": door_id, "open": target_open,
+	}):
+		notice_requested.emit("Impossible de basculer cette porte.")
+		return
+	notice_requested.emit("Porte %s." % ("ouverte" if target_open else "fermée"))
 	refresh()
 
 func _on_token_selected(token_id: String) -> void:
@@ -424,8 +438,14 @@ func _on_token_selected(token_id: String) -> void:
 func _on_effect_triggered(effect_id: String) -> void:
 	if not _is_gm:
 		return
-	GameData.trigger_map_effect(_current_map_id(), effect_id)
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return
+	GameData.submit_map_op(map_id, {
+		"type": GameData.MAP_OP_EFFECT_TRIGGER, "effectId": effect_id, "triggered": true,
+	})
 	stage.play_effect(effect_id)
+	refresh()
 
 func _on_trigger_effects() -> void:
 	if not _is_gm:
@@ -434,11 +454,19 @@ func _on_trigger_effects() -> void:
 	if map_id.is_empty():
 		return
 	var selected := GameData.get_selected_token_id(map_id)
+	var targets: Array = []
 	if selected.is_empty():
 		for effect_variant in GameData.get_map_effects(map_id):
-			GameData.trigger_map_effect(map_id, str((effect_variant as Dictionary).get("id", "")))
+			targets.append(str((effect_variant as Dictionary).get("id", "")))
 	else:
-		GameData.trigger_map_effect(map_id, selected)
+		targets.append(selected)
+	for effect_id in targets:
+		if str(effect_id).is_empty():
+			continue
+		GameData.submit_map_op(map_id, {
+			"type": GameData.MAP_OP_EFFECT_TRIGGER, "effectId": str(effect_id), "triggered": true,
+		})
+		stage.play_effect(str(effect_id))
 	for effect_variant in GameData.get_map_effects(map_id):
 		var effect: Dictionary = effect_variant
 		if bool(effect.get("triggered", false)):
