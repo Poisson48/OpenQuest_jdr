@@ -9,6 +9,11 @@ class_name MapWorkspacePanel
 
 signal speaker_focus_requested(npc_name: String)
 signal notice_requested(text: String)
+## Interaction de lieu qui réclame un dé : la coquille le fait rouler avec
+## l'autorité existante du modèle (hôte en P2P).
+signal interaction_dice_requested(formula: String)
+## Interaction de lieu qui révèle un objet : la coquille ouvre `MapObjectCard`.
+signal object_card_requested(card: Dictionary)
 
 @onready var navigator: MapNavigatorPanel = %MapNavigator
 @onready var stage: MapStagePanel = %MapStage
@@ -27,6 +32,10 @@ var _gm_view: bool = true
 var _immersive: bool = false
 var _pending_nav: Dictionary = {}
 var _inspect_hint: String = ""
+## Dernière interaction de lieu jouée (surface de test) : { areaId, type, effect }.
+var _last_interaction: Dictionary = {}
+## Une carte objet est-elle ouverte ? La coquille prévient quand elle se ferme.
+var _object_card_open: bool = false
 
 func _ready() -> void:
 	navigator.map_selected.connect(_on_map_selected)
@@ -52,6 +61,10 @@ func _ready() -> void:
 	stage.inspect_requested.connect(_on_inspect_requested)
 	if stage.has_signal("area_activate_requested"):
 		stage.area_activate_requested.connect(_on_area_activate_requested)
+	# Carte simple illustrée : un clic simple sur un lieu interactif joue son
+	# interaction. Le double-clic / bouton Entrer gardent la navigation.
+	if stage.has_signal("simple_area_activated"):
+		stage.simple_area_activated.connect(_on_simple_area_activated)
 	stage.navigation_requested.connect(_on_navigation_requested)
 	stage.view_changed.connect(_sync_scale)
 
@@ -115,7 +128,14 @@ func refresh() -> void:
 		return
 	var map_id := str(display_map.get("id", ""))
 
-	_explore_mode = not str(display_map.get("backgroundImage", "")).strip_edges().is_empty()
+	# Les cartes illustrées portent elles aussi un `backgroundImage` (le fond
+	# généré par IA) mais restent des cartes SIMPLES : ne pas les confondre
+	# avec l'ancien mode « exploration » qui bascule sur le moteur complexe.
+	var illustrated := false
+	if MapData.has_method("is_illustrated_simple"):
+		illustrated = bool(MapData.is_illustrated_simple(display_map))
+	_explore_mode = not illustrated \
+		and not str(display_map.get("backgroundImage", "")).strip_edges().is_empty()
 	_mode = MapMode.COMPLEX if _explore_mode else GameData.get_effective_render_mode(active_id)
 	_is_gm = _gm_view and GameData.is_gm_view_for_map(map_id) and not _player_preview
 	if _tool.is_empty() or (not _is_gm and SessionToolRegistry.is_place_tool(_tool)):
@@ -172,6 +192,8 @@ func describe() -> Dictionary:
 		"explored_cells": stage.get_explored_cell_count() if stage else 0,
 		"los_active": stage.is_simple_los_active() if stage else false,
 		"simple_overlay": stage.get_simple_overlay() if stage else {},
+		"last_interaction": _last_interaction.duplicate(true),
+		"object_card_open": _object_card_open,
 	}
 
 func show_npc_speech(speaker: String, text: String) -> void:
@@ -490,6 +512,155 @@ func _on_area_clicked(area: Dictionary) -> void:
 func _on_area_activate_requested(area: Dictionary) -> void:
 	_enter_area(area)
 
+# ---------------------------------------------------------------------------
+# Interactions de lieux (carte simple illustrée)
+# ---------------------------------------------------------------------------
+#
+# Un clic simple sur un lieu portant une interaction déclenche celle-ci ; le
+# double-clic et le bouton Entrer gardent la navigation (mode complexe inclus).
+
+func _on_simple_area_activated(area: Dictionary) -> void:
+	_run_area_interaction(area)
+
+## Joue l'interaction d'un lieu. Vrai si une interaction a été reconnue.
+func _run_area_interaction(area: Dictionary) -> bool:
+	if area.is_empty() or _readonly or _player_preview:
+		return false
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return false
+	if not _area_is_activatable(area):
+		return false
+	var interaction := _area_interaction(area)
+	var type := str(interaction.get("type", "none"))
+	var effect := str(interaction.get("effect", ""))
+	_last_interaction = {
+		"areaId": str(area.get("id", "")),
+		"type": type,
+		"effect": effect,
+	}
+	match type:
+		"message":
+			_activate_area_message(area, interaction)
+		"effect":
+			_activate_area_effect(map_id, area, interaction, effect)
+		_:
+			return false
+	refresh()
+	return true
+
+## Normalise une interaction de lieu, que les clés soient plates (document) ou
+## déjà regroupées par `MapData.get_area_interaction`.
+func _area_interaction(area: Dictionary) -> Dictionary:
+	var source: Dictionary = area
+	if MapData.has_method("get_area_interaction"):
+		var normalized = MapData.get_area_interaction(area)
+		if normalized is Dictionary and not (normalized as Dictionary).is_empty():
+			source = normalized
+	var type := str(source.get("type", source.get("interactionType", "none"))).strip_edges().to_lower()
+	if type.is_empty():
+		type = "none"
+	var out := {
+		"type": type,
+		"text": str(source.get("text", source.get("interactionText", ""))),
+		"speaker": str(source.get("speaker", source.get("interactionSpeaker", ""))),
+		"effect": str(source.get("effect", source.get("interactionEffect", ""))).strip_edges().to_lower(),
+		"data": {},
+	}
+	var raw_data = source.get("data", area.get("interactionData", {}))
+	if raw_data is Dictionary:
+		out["data"] = (raw_data as Dictionary).duplicate(true)
+	return out
+
+## Un lieu masqué ne s'active pas par l'API de test : le moteur ne le propose
+## déjà pas au clic (`MapData.get_area_at` ignore `hidden`).
+func _area_is_activatable(area: Dictionary) -> bool:
+	if bool(area.get("hidden", false)):
+		return false
+	var interaction := _area_interaction(area)
+	var type := str(interaction.get("type", "none"))
+	if type.is_empty() or type == "none":
+		return false
+	if type == "effect":
+		return not str(interaction.get("effect", "")).is_empty()
+	return type == "message"
+
+func _area_label(area: Dictionary) -> String:
+	var label := str(area.get("label", "")).strip_edges()
+	if label.is_empty():
+		label = str(area.get("name", "")).strip_edges()
+	return label if not label.is_empty() else "Lieu"
+
+## Données d'effet d'une interaction normalisée (jamais nulles).
+func _effect_data(interaction: Dictionary) -> Dictionary:
+	var data = interaction.get("data", {})
+	return (data as Dictionary) if data is Dictionary else {}
+
+func _activate_area_message(area: Dictionary, interaction: Dictionary) -> void:
+	var text := str(interaction.get("text", "")).strip_edges()
+	if text.is_empty():
+		notice_requested.emit("Interaction vide.")
+		return
+	var speaker := str(interaction.get("speaker", "")).strip_edges()
+	if speaker.is_empty():
+		speaker = _area_label(area)
+	# Journal + bulle/cinématique : la coquille décide selon la longueur
+	# (`_maybe_show_speech`). Type « npc » = canal des répliques de lieu.
+	GameData.add_log_entry(speaker, "« %s »" % text, "npc")
+
+func _activate_area_effect(map_id: String, area: Dictionary, interaction: Dictionary, effect: String) -> void:
+	match effect:
+		"reveal_fog":
+			_activate_reveal_fog(map_id, area, interaction)
+		"roll":
+			_activate_area_roll(area, interaction)
+		"show_object":
+			_activate_show_object(area, interaction)
+		_:
+			notice_requested.emit("Effet de lieu inconnu.")
+
+## Brouillard : le MJ (hôte) fait autorité, un client ne modifie que sa vue.
+func _activate_reveal_fog(map_id: String, area: Dictionary, interaction: Dictionary) -> void:
+	if MultiplayerManager.is_p2p_active() and not MultiplayerManager.is_p2p_host():
+		notice_requested.emit("Seul le MJ peut révéler cette zone.")
+		return
+	var data := _effect_data(interaction)
+	var radius := int(data.get("radius", 2))
+	if radius <= 0:
+		radius = 2
+	var cells: Array = GameData.reveal_fog_around(
+		map_id, float(area.get("x", 0.0)), float(area.get("y", 0.0)), radius
+	)
+	if cells.is_empty():
+		notice_requested.emit("Rien à révéler ici.")
+		return
+	# Même chemin que `_on_fog_revealed` : une opération, sauvegarde + diffusion.
+	GameData.submit_map_op(map_id, { "type": GameData.MAP_OP_FOG_REVEAL, "cells": cells })
+	notice_requested.emit("Zone révélée.")
+
+func _activate_area_roll(area: Dictionary, interaction: Dictionary) -> void:
+	var data := _effect_data(interaction)
+	var dice := str(data.get("dice", "")).strip_edges()
+	if dice.is_empty():
+		dice = "1d20"
+	notice_requested.emit("%s — jet de %s." % [_area_label(area), dice])
+	interaction_dice_requested.emit(dice)
+
+func _activate_show_object(area: Dictionary, interaction: Dictionary) -> void:
+	var data := _effect_data(interaction)
+	var label := str(data.get("objectLabel", "")).strip_edges()
+	if label.is_empty():
+		label = _area_label(area)
+	var card := {
+		"label": label,
+		"text": str(data.get("objectText", "")),
+		"image": str(data.get("objectImage", "")),
+	}
+	_object_card_open = true
+	object_card_requested.emit(card)
+	# Trace légère dans le journal : le détail vit dans la carte objet.
+	GameData.add_log_entry("Objet", label, "system")
+
 func _on_enter_requested() -> void:
 	if _pending_nav.is_empty():
 		return
@@ -628,6 +799,27 @@ func ui_select_select_tool() -> void:
 
 func ui_move_token(token_id: String, gx: float, gy: float) -> void:
 	_on_token_moved(token_id, gx, gy)
+
+## Active un lieu comme un clic simple : même chemin que le moteur (résolution
+## du lieu par id dans la carte affichée, puis interaction).
+func ui_activate_area(area_id: String) -> bool:
+	var aid := area_id.strip_edges()
+	if aid.is_empty():
+		return false
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return false
+	var area := MapData.get_area(MapData.get_by_id(map_id), aid)
+	if area.is_empty():
+		return false
+	return _run_area_interaction(area)
+
+## La coquille signale que la carte objet s'est fermée.
+func notify_object_card_closed() -> void:
+	_object_card_open = false
+
+func is_object_card_open() -> bool:
+	return _object_card_open
 
 func ui_click_grid(gx: float, gy: float) -> void:
 	_on_grid_clicked(gx, gy, _tool)

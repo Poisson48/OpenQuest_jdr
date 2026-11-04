@@ -78,6 +78,8 @@ const META_KEYS := [
 	"perspective", "lighting", "atmosphere", "backgroundImage",
 	"backgroundImageNight", "backgroundTransform", "scenarioId", "roster",
 	"mapKind", "measure", "renderStyle", "status",
+	# Carte simple illustrée (fond IA + grille discrète).
+	"groundMode", "cellPixels", "showGrid",
 ]
 
 # --- État -------------------------------------------------------------------
@@ -254,6 +256,17 @@ static func normalize_element(raw: Dictionary, kind: String, default_layer: int 
 	elem["notes"] = str(elem.get("notes", ""))
 	if str(elem.get("label", "")).is_empty():
 		elem["label"] = default_label(elem)
+	# Lieu polygonal : les sommets font foi pour l'emprise. x/y deviennent le
+	# centre de la boîte englobante et w/h son étendue (badge, sélection).
+	if kind == KIND_AREA and str(elem.get("shape", "")) == "polygon" and elem.get("points") is Array:
+		var polygon_points: Array = polygon_serialize(elem["points"])
+		if polygon_points.size() >= 3:
+			var polygon_box := polygon_bounds(polygon_points)
+			elem["points"] = polygon_points
+			elem["x"] = polygon_box.get_center().x
+			elem["y"] = polygon_box.get_center().y
+			elem["w"] = maxf(0.1, polygon_box.size.x)
+			elem["h"] = maxf(0.1, polygon_box.size.y)
 	var display: Dictionary = DEFAULT_DISPLAY.duplicate(true)
 	if elem.get("display") is Dictionary:
 		display.merge(elem["display"], true)
@@ -547,6 +560,67 @@ func _hit_kinds_at(gx: float, gy: float, kinds: Array) -> String:
 			return str(elem.get("id", ""))
 	return ""
 
+## Point {x,y} / Vector2 / Vector2i → Vector2 (coordonnées continues de grille).
+static func _polygon_point(value) -> Vector2:
+	if value is Vector2:
+		return value
+	if value is Vector2i:
+		return Vector2(value)
+	if value is Dictionary:
+		return Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0)))
+	if value is Array and (value as Array).size() >= 2:
+		return Vector2(float(value[0]), float(value[1]))
+	return Vector2.ZERO
+
+## Test d'appartenance d'un point à un polygone (ray casting, règle pair/impair).
+## Même convention que `MapData.polygon_contains` : points en coordonnées
+## continues de grille. Dupliqué ici pour éviter une dépendance circulaire.
+static func polygon_contains(points: Array, gx: float, gy: float) -> bool:
+	var count := points.size()
+	if count < 3:
+		return false
+	var inside := false
+	var j := count - 1
+	for i in range(count):
+		var pi := _polygon_point(points[i])
+		var pj := _polygon_point(points[j])
+		# Test sur les ordonnées : aucune division par zéro sur arête horizontale.
+		if (pi.y > gy) != (pj.y > gy) \
+				and gx < (pj.x - pi.x) * (gy - pi.y) / (pj.y - pi.y) + pi.x:
+			inside = not inside
+		j = i
+	return inside
+
+## Emprise d'un polygone : position = min, size = étendue (coordonnées grille).
+static func polygon_bounds(points: Array) -> Rect2:
+	if points.is_empty():
+		return Rect2()
+	var min_point := Vector2(INF, INF)
+	var max_point := Vector2(-INF, -INF)
+	for value in points:
+		var point := _polygon_point(value)
+		min_point.x = minf(min_point.x, point.x)
+		min_point.y = minf(min_point.y, point.y)
+		max_point.x = maxf(max_point.x, point.x)
+		max_point.y = maxf(max_point.y, point.y)
+	return Rect2(min_point, max_point - min_point)
+
+## Normalise des sommets en `[{x, y}]` (coordonnées continues de grille).
+static func polygon_serialize(points: Array) -> Array:
+	var out: Array = []
+	for value in points:
+		var point := _polygon_point(value)
+		out.append({"x": point.x, "y": point.y})
+	return out
+
+## Translate des sommets (déplacement d'un lieu polygonal : x/y est son centre).
+static func translate_polygon(points: Array, dx: float, dy: float) -> Array:
+	var out: Array = []
+	for value in points:
+		var point := _polygon_point(value)
+		out.append({"x": point.x + dx, "y": point.y + dy})
+	return out
+
 static func element_contains(elem: Dictionary, gx: float, gy: float) -> bool:
 	var kind := str(elem.get("kind", ""))
 	var x := float(elem.get("x", 0.0))
@@ -555,6 +629,12 @@ static func element_contains(elem: Dictionary, gx: float, gy: float) -> bool:
 	var h := float(elem.get("h", 1.0))
 	match kind:
 		KIND_AREA, KIND_PROP, KIND_ZONE:
+			if str(elem.get("shape", "rect")) == "polygon":
+				var points: Array = elem.get("points", []) if elem.get("points") is Array else []
+				if points.size() >= 3:
+					return polygon_contains(points, gx, gy)
+				# Polygone incomplet : repli sur son rectangle englobant.
+				return absf(gx - x) <= w * 0.5 and absf(gy - y) <= h * 0.5
 			if str(elem.get("shape", "rect")) == "circle":
 				return Vector2(gx - x, gy - y).length() <= maxf(w, h) * 0.5
 			return absf(gx - x) <= w * 0.5 and absf(gy - y) <= h * 0.5
@@ -849,6 +929,18 @@ func modify_element(id: String, mutations: Dictionary, note: String = "Modificat
 		return
 	var before: Dictionary = _shadow_state(id)
 	var elem: Dictionary = _elements[id]
+	# Un lieu polygonal a ses sommets en coordonnées absolues : bouger son
+	# centre (x/y) doit translater le tracé, sinon le hit-test se désaligne.
+	var shifted_points: Array = []
+	var polygon_drag: bool = (elem.get("shape") == "polygon" and elem.get("points") is Array
+		and (mutations.has("x") or mutations.has("y")))
+	if polygon_drag:
+		var from := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
+		var to := Vector2(
+			float(mutations.get("x", from.x)),
+			float(mutations.get("y", from.y))
+		)
+		shifted_points = translate_polygon(elem["points"], to.x - from.x, to.y - from.y)
 	for key in mutations.keys():
 		if key == "display" and mutations[key] is Dictionary:
 			var display: Dictionary = (elem.get("display", {}) as Dictionary).duplicate(true)
@@ -856,6 +948,8 @@ func modify_element(id: String, mutations: Dictionary, note: String = "Modificat
 			elem["display"] = display
 		else:
 			elem[key] = mutations[key]
+	if polygon_drag:
+		elem["points"] = shifted_points
 	_elements[id] = elem
 	if _states_equal(before, elem):
 		return  # Aucun changement réel : pas de delta parasite dans l'historique.
@@ -874,6 +968,12 @@ func set_live_position(id: String, gx: float, gy: float) -> void:
 	if not _elements.has(id):
 		return
 	var elem: Dictionary = _elements[id]
+	# Polygone : le centre se déplace avec les sommets (coordonnées absolues).
+	if elem.get("shape") == "polygon" and elem.get("points") is Array:
+		var dx := gx - float(elem.get("x", 0.0))
+		var dy := gy - float(elem.get("y", 0.0))
+		if not is_zero_approx(dx) or not is_zero_approx(dy):
+			elem["points"] = translate_polygon(elem["points"], dx, dy)
 	elem["x"] = gx
 	elem["y"] = gy
 	_elements[id] = elem
@@ -1416,6 +1516,9 @@ func paste(gx: float = INF, gy: float = INF) -> Array:
 		var old_id := str(elem.get("id", ""))
 		elem["x"] = float(elem.get("x", 0.0)) + offset.x
 		elem["y"] = float(elem.get("y", 0.0)) + offset.y
+		# Lieu polygonal : translater aussi les sommets (coordonnées absolues).
+		if elem.get("shape") == "polygon" and elem.get("points") is Array:
+			elem["points"] = translate_polygon(elem["points"], offset.x, offset.y)
 		elem["id"] = MapData.generate_id(str(elem.get("kind", "elem")).substr(0, 3))
 		var group := str(elem.get("group", ""))
 		if not group.is_empty():

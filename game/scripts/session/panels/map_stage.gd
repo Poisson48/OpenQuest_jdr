@@ -21,6 +21,9 @@ signal effect_trigger_requested(effect_id: String)
 signal area_clicked(area: Dictionary)
 signal area_hovered(area: Dictionary)
 signal area_activate_requested(area: Dictionary)
+## Clic simple sur un lieu interactif du mode simple : le moteur signale le
+## lieu, le panneau parent décide de l'interaction à jouer.
+signal simple_area_activated(area: Dictionary)
 signal navigation_requested(action: String, data: Dictionary)
 signal door_toggle_requested(door_id: String)
 signal view_changed
@@ -66,6 +69,8 @@ func _ready() -> void:
 		_simple.inspect_requested.connect(func(info: Dictionary): inspect_requested.emit(info))
 	if _simple.has_signal("area_hovered"):
 		_simple.area_hovered.connect(func(area: Dictionary): area_hovered.emit(area))
+	if _simple.has_signal("area_activated"):
+		_simple.area_activated.connect(func(area: Dictionary): simple_area_activated.emit(area))
 	if _simple.has_signal("effect_trigger_requested"):
 		_simple.effect_trigger_requested.connect(func(id: String): effect_trigger_requested.emit(id))
 	# Mesure et peinture du brouillard (mode simple) : le moteur signale, la

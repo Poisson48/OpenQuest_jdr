@@ -16,6 +16,8 @@ signal prop_moved(prop_id: String, gx: float, gy: float)
 signal inspect_requested(info: Dictionary)
 signal effect_trigger_requested(effect_id: String)
 signal area_hovered(area: Dictionary)
+## Clic simple sur un lieu portant une interaction active (carte illustrée).
+signal area_activated(area: Dictionary)
 
 const INTERACT_CLICK := "click"
 const INTERACT_PAINT := "paint"
@@ -131,6 +133,8 @@ var selected_token_id: String = ""
 ## Éditeur de carte simple : les lieux restent visibles. En session, survol seul.
 var always_show_areas: bool = false
 var _hovered_area_id: String = ""
+## Texture du fond illustré (résolue à `configure()`, jamais décodée pendant `_draw`).
+var _illustrated_texture: Texture2D = null
 
 ## Rendu pixel-art (atlas 16 px) : actif seulement si l'atlas est disponible.
 var _pixel_active: bool = false
@@ -195,6 +199,11 @@ func configure(p_map: Dictionary, p_tokens: Array, p_party: Array, p_explored: A
 	visible_now = p_visible_now
 	door_states = p_door_states
 	_loaded_map_id = new_map_id
+	# Carte simple illustrée : la texture est résolue ici (configure est appelé à
+	# chaque synchronisation) ; le cache MapData est clé par chemin + mtime.
+	_illustrated_texture = null
+	if MapData.is_illustrated_simple(map_data):
+		_illustrated_texture = MapData.get_background_texture(map_data)
 	if not same_map:
 		_hovered_area_id = ""
 	# Brouillard : carte monde toujours (hors navigation locale), ou carte
@@ -348,7 +357,7 @@ func _recalc_base_cell() -> void:
 	_base_cell = maxi(MIN_CELL, mini(max_fit, mini(by_w, by_h)))
 	# Pixel-art : le cadrage complet resterait net en multiples entiers de la
 	# tuile source (16 px). Les zooms manuels restent libres.
-	if _compute_pixel_active():
+	if _compute_pixel_active() and not is_illustrated_active():
 		_base_cell = maxi(16, mini(MAX_CELL, (_base_cell / 16) * 16))
 
 ## Borne le déplacement, axe par axe. Quand la carte tient dans le cadre elle
@@ -416,7 +425,9 @@ func _draw() -> void:
 	var cluster_info: Dictionary = _build_marker_cluster_info(w, h, cs)
 
 	_refresh_pixel_state()
-	if _pixel_active:
+	if is_illustrated_active():
+		_draw_illustrated(w, h, cs, explored_set, cluster_info)
+	elif _pixel_active:
 		_draw_pixel_ground(w, h, cs, explored_set)
 		_draw_areas()
 		_draw_zones(explored_set)
@@ -458,7 +469,11 @@ func _draw_historical(w: int, h: int, cs: int, explored_set: Dictionary, cluster
 	_draw_areas()
 	_draw_zones(explored_set)
 	_draw_marker_cluster_backgrounds(cluster_info)
+	_draw_actors_pass(w, h, cs, explored_set, cluster_info)
 
+## Marqueurs statiques, liens et jetons — passe commune au rendu historique et
+## au rendu illustré (mêmes positions, même filtrage brouillard).
+func _draw_actors_pass(w: int, h: int, cs: int, explored_set: Dictionary, cluster_info: Dictionary) -> void:
 	for y in range(h):
 		for x in range(w):
 			var key := "%d,%d" % [x, y]
@@ -484,6 +499,43 @@ func _draw_historical(w: int, h: int, cs: int, explored_set: Dictionary, cluster
 					draw_rect(rect.grow(-1), ThemeColors.GOLD, false, 2.0)
 					_draw_nameplate(rect, str(token.get("label", token.get("name", ""))))
 
+## Carte simple illustrée : l'image IA remplace les tuiles plein cadre, puis
+## grille optionnelle, brume, décors, lieux, zones, fonds de clusters et acteurs.
+## Les effets / ambiance / voile LOS / notes / overlay restent dessinés par
+## `_draw()` comme pour les autres cartes.
+func _draw_illustrated(w: int, h: int, cs: int, explored_set: Dictionary, cluster_info: Dictionary) -> void:
+	var map_rect := Rect2(pan_offset, Vector2(w * cs, h * cs))
+	draw_texture_rect(_illustrated_texture, map_rect, false)
+	if bool(map_data.get("showGrid", false)):
+		_draw_illustrated_grid(w, h, cs)
+	if fog_enabled:
+		_draw_pixel_fog(w, h, cs, explored_set)
+		_draw_pixel_vignette(w, h, cs)
+	_draw_props(explored_set)
+	_draw_areas()
+	_draw_zones(explored_set)
+	_draw_marker_cluster_backgrounds(cluster_info)
+	_draw_actors_pass(w, h, cs, explored_set, cluster_info)
+
+## Grille optionnelle du fond illustré : `grid.opacity` / `grid.color` du document.
+func _draw_illustrated_grid(w: int, h: int, cs: int) -> void:
+	var config: Dictionary = MapData.get_grid_config(map_data)
+	var color := Color(1, 1, 1, 0.22)
+	var hex := str(config.get("color", "#ffffff")).strip_edges()
+	if Color.html_is_valid(hex):
+		color = Color.html(hex)
+	color.a = clampf(float(config.get("opacity", 0.22)), 0.0, 1.0)
+	var line_width := maxf(1.0, float(cs) * 0.03)
+	var origin := pan_offset
+	var bottom := pan_offset.y + float(h) * float(cs)
+	var right := pan_offset.x + float(w) * float(cs)
+	for x in range(w + 1):
+		var px := pan_offset.x + float(x * cs)
+		draw_line(Vector2(px, origin.y), Vector2(px, bottom), color, line_width)
+	for y in range(h + 1):
+		var py := pan_offset.y + float(y * cs)
+		draw_line(Vector2(origin.x, py), Vector2(right, py), color, line_width)
+
 # ---------------------------------------------------------------------------
 # Rendu pixel-art (atlas 16 px, contrat docs/CARTE_2D_CONTRAT_ATLAS.md)
 # ---------------------------------------------------------------------------
@@ -491,6 +543,14 @@ func _draw_historical(w: int, h: int, cs: int, explored_set: Dictionary, cluster
 func is_pixel_art_active() -> bool:
 	_refresh_pixel_state()
 	return _pixel_active
+
+## Carte simple illustrée active : fond IA chargé (sinon repli tuiles).
+func is_illustrated_active() -> bool:
+	if map_data.is_empty():
+		return false
+	if not MapData.is_illustrated_simple(map_data):
+		return false
+	return _illustrated_texture != null
 
 func get_draw_count() -> int:
 	return _draw_count
@@ -523,6 +583,9 @@ func _refresh_pixel_state() -> void:
 	if not _pixel_active:
 		_refresh_anim_process()
 		return
+	# Fond illustré : filtrage linéaire (image IA) même si l'atlas pixel existe.
+	if is_illustrated_active():
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_ensure_pixel_plan()
 
 func _map_signature() -> int:
@@ -1364,11 +1427,9 @@ func _draw_areas() -> void:
 		var hovered := aid == _hovered_area_id and not aid.is_empty()
 		if not always_show_areas and not hovered:
 			continue
-		var ax := float(area.get("x", 0.0))
-		var ay := float(area.get("y", 0.0))
-		var aw := maxf(0.5, float(area.get("w", 2.0)))
-		var ah := maxf(0.5, float(area.get("h", 2.0)))
-		var rect := Rect2(pan_offset + Vector2((ax - aw * 0.5) * cs, (ay - ah * 0.5) * cs), Vector2(aw * cs, ah * cs))
+		var rect := _area_bbox_screen(area, cs)
+		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+			continue
 		var fill := Color(0.2, 0.45, 0.7, 0.10)
 		if str(area.get("category", "")) == "exit":
 			fill = Color(0.55, 0.42, 0.22, 0.08)
@@ -1378,19 +1439,82 @@ func _draw_areas() -> void:
 			fill.a = 0.22
 		elif not always_show_areas:
 			continue
-		draw_rect(rect, fill)
-		draw_rect(rect, Color(fill.r, fill.g, fill.b, 0.85 if hovered else 0.35), false, 2.0 if hovered else 1.0)
+		var outline := Color(fill.r, fill.g, fill.b, 0.85 if hovered else 0.35)
+		var outline_width := 2.0 if hovered else 1.0
+		var shape := str(area.get("shape", "rect"))
+		if shape == "circle":
+			var center := rect.get_center()
+			var radius := maxf(rect.size.x, rect.size.y) * 0.5
+			draw_circle(center, radius, fill)
+			draw_arc(center, radius, 0.0, TAU, 48, outline, outline_width)
+		elif shape == "polygon":
+			var points := _area_polygon_screen(area, cs)
+			if points.size() >= 3:
+				draw_colored_polygon(points, fill)
+				var loop := points.duplicate()
+				loop.append(points[0])
+				draw_polyline(loop, outline, outline_width)
+			else:
+				# Moins de 3 points : repli rect (même règle que get_area_at).
+				draw_rect(rect, fill)
+				draw_rect(rect, outline, false, outline_width)
+		else:
+			draw_rect(rect, fill)
+			draw_rect(rect, outline, false, outline_width)
+		# Badge d'interaction : visible même sans survol (lieu cliquable).
+		if MapData.area_interaction_active(area):
+			_draw_area_badge(area, rect, cs)
 		if hovered:
 			var label := str(area.get("label", "")).strip_edges()
 			if not label.is_empty():
 				var font := ThemeDB.fallback_font
 				var fs := 13
 				var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-				var box := Rect2(rect.get_center() - Vector2(tw.x * 0.5 + 8.0, ah * cs * 0.5 + tw.y + 10.0), tw + Vector2(16, 10))
+				var box := Rect2(rect.get_center() - Vector2(tw.x * 0.5 + 8.0, rect.size.y * 0.5 + tw.y + 10.0), tw + Vector2(16, 10))
 				draw_rect(box.grow(1.0), Color(0.18, 0.14, 0.10, 0.88), true)
 				draw_rect(box, Color(0.96, 0.92, 0.80, 0.96), true)
 				draw_string(font, Vector2(box.position.x + 8.0, box.position.y + tw.y + 2.0),
 					label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.16, 0.12, 0.08))
+
+## Emprise écran d'un lieu : x/y = centre de la bbox, w/h = taille en cases.
+func _area_bbox_screen(area: Dictionary, cs: float) -> Rect2:
+	var ax := float(area.get("x", 0.0))
+	var ay := float(area.get("y", 0.0))
+	var aw := maxf(0.5, float(area.get("w", 2.0)))
+	var ah := maxf(0.5, float(area.get("h", 2.0)))
+	return Rect2(
+		pan_offset + Vector2((ax - aw * 0.5) * cs, (ay - ah * 0.5) * cs),
+		Vector2(aw * cs, ah * cs)
+	)
+
+## Sommets écran d'un lieu polygone (`points` en coordonnées continues de grille).
+func _area_polygon_screen(area: Dictionary, cs: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var raw = area.get("points", [])
+	if not raw is Array:
+		return points
+	for value in raw:
+		var point := Vector2.ZERO
+		if value is Dictionary:
+			point = Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0)))
+		elif value is Vector2:
+			point = value
+		points.append(pan_offset + point * cs)
+	return points
+
+## Petit badge 💬 (message) ou ✨ (effet) en haut à droite du lieu interactif.
+func _draw_area_badge(area: Dictionary, rect: Rect2, cs: float) -> void:
+	var interaction := MapData.get_area_interaction(area)
+	var glyph := "💬" if str(interaction.get("type", "")) == "message" else "✨"
+	var font := ThemeDB.fallback_font
+	var font_size := clampi(int(cs * 0.5), 10, 18)
+	var text_size := font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var pad := Vector2(3.0, 2.0)
+	var box_size := text_size + pad * 2.0
+	var box_pos := Vector2(rect.end.x - box_size.x - 2.0, rect.position.y + 2.0)
+	draw_rect(Rect2(box_pos, box_size), Color(0.10, 0.08, 0.06, 0.66), true)
+	draw_string(font, box_pos + Vector2(pad.x, text_size.y + pad.y), glyph,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1.0, 0.95, 0.82, 0.96))
 
 # ---------------------------------------------------------------------------
 # Zones et effets MJ (canvas pixel, éditeur + session simple)
@@ -1622,6 +1746,22 @@ func _draw_overlay() -> void:
 	var hover = overlay.get("hover_cell", Vector2i(-1, -1))
 	if hover is Vector2i and hover.x >= 0:
 		draw_rect(cell_rect(hover.x, hover.y), Color(1, 1, 1, 0.12))
+	# Aperçu de tracé polygone (éditeur) : points + segments ouverts.
+	var polygon_preview = overlay.get("polygon_preview", [])
+	if polygon_preview is Array and not (polygon_preview as Array).is_empty():
+		var preview_points := PackedVector2Array()
+		for value in polygon_preview:
+			var point := Vector2.ZERO
+			if value is Dictionary:
+				point = Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0)))
+			elif value is Vector2:
+				point = value
+			preview_points.append(pan_offset + point * cs)
+		if preview_points.size() >= 2:
+			draw_polyline(preview_points, Color(0.45, 0.7, 1.0, 0.9), 2.0)
+		var dot := maxf(2.0, cs * 0.1)
+		for point in preview_points:
+			draw_circle(point, dot, Color(0.95, 0.82, 0.35, 0.95))
 
 func _build_marker_cluster_info(w: int, h: int, cs: int) -> Dictionary:
 	var cell_info: Dictionary = {}
@@ -2385,6 +2525,16 @@ func _handle_cell_click(x: int, y: int, double_click: bool = false) -> void:
 	if _is_place_tool():
 		cell_clicked.emit(x, y)
 		return
+
+	# Lieu interactif (fond illustré) : clic simple = interaction du lieu.
+	# Le double-clic navigation (targetMapId) est traité plus haut et reste actif.
+	if not suppress_navigation:
+		var clicked_area := MapData.get_area_at(map_data, float(x) + 0.5, float(y) + 0.5)
+		if not clicked_area.is_empty() \
+				and not suppressed_areas.has(str(clicked_area.get("id", ""))) \
+				and MapData.area_interaction_active(clicked_area):
+			area_activated.emit(clicked_area)
+			return
 
 	# Clic sur un effet (outil Sélection, session MJ) : le déclencher visuellement.
 	var effect := _effect_at(x, y)

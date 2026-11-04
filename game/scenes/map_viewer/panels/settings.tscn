@@ -8,6 +8,66 @@ size_flags_vertical = 3
 theme_override_constants/separation = 6
 script = ExtResource("1_script")
 
+[node name="LblBg" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_font_sizes/font_size = 12
+text = "🖼 Fond de carte (IA)"
+
+[node name="LblBgStatus" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 11
+text = "Aucun fond — carte en tuiles"
+autowrap_mode = 3
+
+[node name="BtnBgImport" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Importer un fond…"
+tooltip_text = "Importer une image générée par une IA externe (PNG, JPG, WebP)"
+
+[node name="BtnBgRemove" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Retirer le fond"
+tooltip_text = "Revenir au rendu par tuiles (la carte reste utilisable)"
+
+[node name="BgPixelsRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LblBgPixels" type="Label" parent="BgPixelsRow"]
+layout_mode = 2
+text = "Pixels par case"
+tooltip_text = "Taille d'une case en pixels de l'image (défaut 70)"
+
+[node name="SpinCellPixels" type="SpinBox" parent="BgPixelsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 20.0
+max_value = 160.0
+step = 1.0
+value = 70.0
+
+[node name="ChkShowGrid" type="CheckBox" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Afficher la grille"
+tooltip_text = "Grille discrète (utile pour caler les lieux, à masquer en session)"
+
+[node name="BtnBgPrompt" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "💡 Comment générer un fond ?"
+tooltip_text = "Ouvre un prompt IA prêt à copier et les recommandations d'image"
+
+[node name="BgSeparator" type="HSeparator" parent="."]
+layout_mode = 2
+
 [node name="LblSize" type="Label" parent="."]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"

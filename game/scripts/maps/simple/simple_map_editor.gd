@@ -14,6 +14,24 @@ const AssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
 const EffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
 const TemplatesScript := preload("res://scripts/maps/editor/map_editor_templates.gd")
 const LinkOverlayScript := preload("res://scripts/maps/simple/simple_link_overlay.gd")
+## Interaction des lieux (cartes 2D simples illustrées) : preload plutôt que
+## `class_name` pour ne pas dépendre de l'ordre de scan du projet.
+const MapInteractionScript := preload("res://scripts/maps/map_interaction.gd")
+
+## Filtres du dialogue d'import de fond de carte (mêmes familles que la biblio).
+const BACKGROUND_IMAGE_FILTERS := [
+	"*.png ; Images PNG",
+	"*.jpg, *.jpeg ; Images JPEG",
+	"*.webp ; Images WebP",
+]
+
+## Formes de l'outil Lieu : rectangle au glisser, cercle au glisser, polygone
+## point par point (double-clic / Entrée pour fermer, Échap pour annuler).
+const AREA_SHAPES := [
+	{"id": "rect", "label": "▭ Rectangle"},
+	{"id": "circle", "label": "⭕ Cercle"},
+	{"id": "polygon", "label": "⬡ Polygone"},
+]
 
 var doc = DocumentScript.new()
 var _editable: bool = true
@@ -38,6 +56,15 @@ var _effect_label: String = ""
 var _effect_gm_only: bool = false
 var _area_label: String = ""
 var _area_category: String = "building"
+## Forme de l'outil Lieu : "rect", "circle" ou "polygon".
+var _area_shape: String = "rect"
+## Sommets du polygone en cours (coordonnées continues de grille).
+var _area_points: Array = []
+var _last_click_cell: Vector2i = Vector2i(-1, -1)
+var _last_click_ms: int = 0
+## Fond de carte illustré : dialogue d'import + dernière erreur d'E/S.
+var _background_import_dialog: FileDialog
+var _last_io_error: String = ""
 var _prop_asset: String = ""
 var _prop_size: float = 2.0
 var _brush_size: int = 0
@@ -104,6 +131,7 @@ func set_editable(on: bool) -> void:
 
 func load_map(map_data: Dictionary) -> void:
 	_link_source = ""
+	_cancel_polygon(false)
 	doc.load_map(map_data)
 	_paint_tile = _default_tile()
 	_marker_type = _default_marker()
@@ -137,6 +165,237 @@ func mark_saved() -> void:
 ## Vrai si le document a des modifications non enregistrées (garde de sortie).
 func has_unsaved_changes() -> bool:
 	return doc != null and doc.is_dirty()
+
+# ===========================================================================
+# Fond de carte illustré (image générée par une IA externe)
+# ===========================================================================
+
+## Dernière erreur d'import/retrait du fond (chaîne vide si tout va bien).
+func last_io_error() -> String:
+	return _last_io_error
+
+## Importe une image comme fond de carte simple illustrée, puis recharge le
+## document et la vue. Renvoie le chemin copié dans `user://`, ou "" en échec
+## (le message est alors disponible via `last_io_error()`).
+func import_background_from_path(path: String) -> String:
+	_last_io_error = ""
+	var source := path.strip_edges()
+	var map_id := str(doc.map_data.get("id", ""))
+	if map_id.is_empty():
+		return _background_error("Aucune carte ouverte.")
+	if source.is_empty() or not FileAccess.file_exists(source):
+		return _background_error("Image introuvable : « %s »." % source)
+	if not MapData.has_method("set_simple_background"):
+		return _background_error("Le moteur 2D ne prend pas en charge les fonds illustrés.")
+	# Ne jamais perdre l'édition en cours : on la pousse dans MapData avant import.
+	if doc.is_dirty():
+		MapData.update_map(apply_to_map_data())
+	var pixels := 0
+	if _settings != null:
+		pixels = _settings.background_cell_pixels()
+	var result: Dictionary = MapData.set_simple_background(map_id, source, pixels)
+	if not bool(result.get("ok", false)):
+		return _background_error(str(result.get("error", "Import impossible.")))
+	var dest := str(result.get("path", ""))
+	var stored := MapData.get_by_id(map_id)
+	if stored.is_empty():
+		return _background_error("Carte introuvable après import.")
+	doc.load_map(stored)
+	if _settings:
+		_settings.sync_from(doc.map_data)
+	_refresh_panels()
+	_sync_view(true)
+	var pixel_size := MapData.get_image_pixel_size(dest) if MapData.has_method("get_image_pixel_size") else Vector2i.ZERO
+	var image_note := ""
+	if pixel_size != Vector2i.ZERO:
+		image_note = " · %d×%d px" % [pixel_size.x, pixel_size.y]
+	_set_status("Fond importé : %s (%d×%d cases, %d px/case%s)" % [
+		dest.get_file(), int(result.get("width", 0)), int(result.get("height", 0)),
+		int(result.get("cellPixels", pixels)), image_note])
+	return dest
+
+## Retire le fond illustré et revient au rendu par tuiles.
+func remove_background() -> void:
+	_last_io_error = ""
+	var map_id := str(doc.map_data.get("id", ""))
+	if map_id.is_empty():
+		_background_error("Aucune carte ouverte.")
+		return
+	if doc.is_dirty():
+		MapData.update_map(apply_to_map_data())
+	if MapData.has_method("clear_simple_background"):
+		MapData.clear_simple_background(map_id)
+	var stored := MapData.get_by_id(map_id)
+	if not stored.is_empty():
+		doc.load_map(stored)
+	if _settings:
+		_settings.sync_from(doc.map_data)
+	_refresh_panels()
+	_sync_view(true)
+	_set_status("Fond retiré — rendu par tuiles.")
+
+## Règle « Pixels par case » (miroir `grid.size` / `cellPixels`) et l'affichage
+## de la grille (`showGrid`) sur une carte illustrée.
+func set_background_options(pixels_per_case: int, show_grid: bool) -> void:
+	if doc.map_data.is_empty():
+		return
+	var pixels := clampi(pixels_per_case, 20, 160)
+	var grid: Dictionary = doc.map_data.get("grid", {}) if doc.map_data.get("grid") is Dictionary else {}
+	grid = grid.duplicate(true)
+	grid["size"] = pixels
+	doc.set_meta_values({
+		"grid": grid,
+		"cellPixels": pixels,
+		"showGrid": show_grid,
+	}, "Fond de carte")
+	if _settings:
+		_settings.sync_from(doc.map_data)
+	_sync_view()
+
+## Ouvre l'onglet Réglages sur la section « Fond de carte (IA) » (Hub →
+## « Carte illustrée »). `section_id` : "background" pour l'instant.
+func open_settings_section(section_id: String) -> void:
+	if _right_tabs == null:
+		return
+	_right_tabs.current_tab = 2
+	if section_id == "background" and _settings != null and _settings.has_method("focus_background"):
+		_settings.focus_background()
+	_set_status("Importez un fond de carte généré par IA, puis tracez vos lieux interactifs.")
+
+func _background_error(message: String) -> String:
+	_last_io_error = message
+	_set_status(message)
+	return ""
+
+func _open_background_import_dialog() -> void:
+	if not _editable:
+		_set_status("Passez en mode édition pour importer un fond.")
+		return
+	var dialog := _ensure_background_import_dialog()
+	dialog.popup_centered(Vector2i(900, 560))
+
+func _ensure_background_import_dialog() -> FileDialog:
+	if _background_import_dialog != null:
+		return _background_import_dialog
+	_background_import_dialog = FileDialog.new()
+	_background_import_dialog.title = "Importer un fond de carte (image IA)"
+	_background_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_background_import_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_background_import_dialog.filters = PackedStringArray(BACKGROUND_IMAGE_FILTERS)
+	_background_import_dialog.file_selected.connect(func(path): import_background_from_path(path))
+	add_child(_background_import_dialog)
+	return _background_import_dialog
+
+func _on_background_options_changed() -> void:
+	if _settings == null or doc.map_data.is_empty():
+		return
+	set_background_options(_settings.background_cell_pixels(), _settings.show_grid())
+
+# ===========================================================================
+# Lieux (outil AREA) : rectangle, cercle, polygone
+# ===========================================================================
+
+## Change la forme de l'outil Lieu. `shape_id` : "rect", "circle", "polygon".
+func set_area_shape(shape_id: String) -> void:
+	var normalized := shape_id
+	if normalized not in ["rect", "circle", "polygon"]:
+		normalized = "rect"
+	if normalized == _area_shape:
+		return
+	_cancel_polygon(false)
+	_area_shape = normalized
+	if _tool == ToolsScript.AREA:
+		_apply_interaction_mode()
+		_rebuild_tool_options()
+	_update_hint()
+	_refresh_overlay()
+	if normalized == "polygon":
+		_set_status("Polygone : cliquez les sommets · double-clic ou Entrée pour fermer · Échap annule.")
+	else:
+		_set_status("Lieu « %s » — glissez sur la carte pour le tracer." % normalized)
+
+## Sommets du polygone en cours de tracé (coordonnées continues de grille).
+func polygon_points() -> Array:
+	return _area_points.duplicate()
+
+## Crée un lieu polygonal à partir de sommets (Vector2 / Vector2i / {x,y}).
+## Les sommets sont convertis en coordonnées continues (centre de case + 0.5)
+## et le lieu est positionné sur le centre de sa boîte englobante.
+## Renvoie l'identifiant créé, ou "" si moins de 3 sommets.
+func add_polygon_area(points: Array) -> String:
+	var serialized: Array = []
+	for value in points:
+		if value is Vector2i:
+			serialized.append(Vector2(float(value.x) + 0.5, float(value.y) + 0.5))
+		else:
+			serialized.append(value)
+	if serialized.size() < 3:
+		_set_status("Un polygone demande au moins 3 sommets.")
+		return ""
+	var bounds := DocumentScript.polygon_bounds(serialized)
+	var label := _area_label.strip_edges()
+	if label.is_empty():
+		label = "Nouveau lieu"
+	doc.begin_transaction()
+	var id: String = doc.add_element({
+		"x": bounds.get_center().x,
+		"y": bounds.get_center().y,
+		"w": maxf(0.5, bounds.size.x),
+		"h": maxf(0.5, bounds.size.y),
+		"shape": "polygon",
+		"points": serialized,
+		"category": _area_category,
+		"label": label,
+		"targetMapId": "",
+		"showCallout": true,
+		"layer": 5,
+	}, DocumentScript.KIND_AREA, "Lieu polygone")
+	doc.commit_transaction()
+	doc.select_only(id)
+	if _right_tabs:
+		_right_tabs.current_tab = 0
+	_sync_view()
+	_refresh_panels()
+	_set_status("Lieu polygonal « %s » créé (%d sommets)." % [label, serialized.size()])
+	return id
+
+## Ajoute un sommet au polygone en cours ; un double-clic sur le dernier
+## sommet ferme le tracé.
+func _add_polygon_point(cell: Vector2i) -> void:
+	var now := Time.get_ticks_msec()
+	var is_double := cell == _last_click_cell and now - _last_click_ms <= 400
+	_last_click_cell = cell
+	_last_click_ms = now
+	if is_double and not _area_points.is_empty():
+		_close_polygon()
+		return
+	var point := Vector2(float(cell.x) + 0.5, float(cell.y) + 0.5)
+	if not _area_points.is_empty() and _area_points[_area_points.size() - 1] == point:
+		_close_polygon()
+		return
+	_area_points.append(point)
+	_set_status("Polygone : %d sommet(s) — double-clic ou Entrée pour fermer, Échap pour annuler." % _area_points.size())
+	_refresh_overlay()
+
+## Ferme le polygone en cours et crée le lieu (>= 3 sommets).
+func _close_polygon() -> String:
+	var points := _area_points.duplicate()
+	_area_points.clear()
+	if points.size() < 3:
+		_refresh_overlay()
+		if not points.is_empty():
+			_set_status("Polygone annulé : il faut au moins 3 sommets.")
+		return ""
+	return add_polygon_area(points)
+
+## Abandonne le tracé en cours. `notify` = false lors d'un changement d'outil.
+func _cancel_polygon(notify: bool = true) -> void:
+	if _area_points.is_empty():
+		return
+	_area_points.clear()
+	_refresh_overlay()
+	if notify:
+		_set_status("Tracé du polygone annulé.")
 
 # ===========================================================================
 # UI
@@ -225,6 +484,10 @@ func _bind_ui() -> void:
 		doc.reveal_all_fog()
 		_sync_view()
 	)
+	_settings.background_import_requested.connect(_open_background_import_dialog)
+	_settings.background_remove_requested.connect(remove_background)
+	_settings.grid_changed.connect(_on_background_options_changed)
+	_settings.background_options_changed.connect(_on_background_options_changed)
 
 	_library.tile_picked.connect(func(tile_id):
 		_paint_tile = tile_id
@@ -334,6 +597,24 @@ func _rebuild_tool_options() -> void:
 		ToolsScript.ZONE_RECT:
 			_build_zone_options()
 		ToolsScript.AREA:
+			_add_option_label("Forme")
+			var shape_opt := OptionButton.new()
+			for shape_index in range(AREA_SHAPES.size()):
+				var shape_def: Dictionary = AREA_SHAPES[shape_index]
+				shape_opt.add_item(str(shape_def.get("label", shape_index)), shape_index)
+				shape_opt.set_item_metadata(shape_index, str(shape_def.get("id", "rect")))
+				if str(shape_def.get("id", "rect")) == _area_shape:
+					shape_opt.select(shape_index)
+			shape_opt.item_selected.connect(func(index):
+				set_area_shape(str(shape_opt.get_item_metadata(index)))
+			)
+			_tool_options.add_child(shape_opt)
+			if _area_shape == "polygon":
+				var poly_hint := Label.new()
+				poly_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				poly_hint.theme_type_variation = &"CaptionLabel"
+				poly_hint.text = "Cliquez les sommets sur la carte · double-clic ou Entrée ferme · Échap annule."
+				_tool_options.add_child(poly_hint)
 			_add_option_label("Nom du lieu")
 			var edit := LineEdit.new()
 			edit.placeholder_text = "Taverne, place…"
@@ -805,6 +1086,8 @@ func _set_tool(tool_id: String) -> void:
 		tool_id = ToolsScript.PAINT
 	if tool_id != ToolsScript.LINK and not _link_source.is_empty():
 		_link_source = ""
+	if tool_id != ToolsScript.AREA:
+		_cancel_polygon(false)
 	_tool = tool_id
 	for key in _tool_buttons:
 		_tool_buttons[key].button_pressed = key == tool_id
@@ -822,6 +1105,10 @@ func _apply_interaction_mode() -> void:
 		_imap.readonly = true
 		return
 	_imap.readonly = false
+	# InteractiveMap n'émet `cell_clicked` qu'en mode « pose ». L'éditeur 2D
+	# n'a pas de session active : on déclare donc ce mode pour les outils qui
+	# posent un élément au clic, sinon leurs clics seraient ignorés.
+	_imap.set_session_tool(_editor_session_tool())
 	match _tool:
 		ToolsScript.PAN:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_PAN)
@@ -830,13 +1117,30 @@ func _apply_interaction_mode() -> void:
 		ToolsScript.SELECT:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_SELECT)
 		ToolsScript.AREA:
-			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_RECT)
+			# Rectangle/cercle : tracé au glisser. Polygone : clics successifs.
+			if _area_shape == "polygon":
+				_imap.set_interaction_mode(InteractiveMapScript.INTERACT_CLICK)
+			else:
+				_imap.set_interaction_mode(InteractiveMapScript.INTERACT_RECT)
 		ToolsScript.ZONE_RECT:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_RECT)
 		ToolsScript.MEASURE:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_MEASURE)
 		_:
 			_imap.set_interaction_mode(InteractiveMapScript.INTERACT_CLICK)
+
+## Mode « pose » à déclarer à InteractiveMap pour que `cell_clicked` soit émis.
+## Hors session, seuls les outils qui posent ou cliquent un élément en ont besoin.
+func _editor_session_tool() -> String:
+	match _tool:
+		ToolsScript.TOKEN, ToolsScript.MARKER, ToolsScript.NOTE, ToolsScript.PROP, \
+		ToolsScript.EFFECT, ToolsScript.ZONE, ToolsScript.TEMPLATE:
+			return "zone"
+		ToolsScript.LINK, ToolsScript.BUCKET:
+			return "zone"
+		ToolsScript.AREA:
+			return "zone" if _area_shape == "polygon" else "select"
+	return "select"
 
 func _default_tile() -> String:
 	if MapData.is_world_map(doc.map_data):
@@ -857,6 +1161,9 @@ func _update_hint() -> void:
 		return
 	if not _editable:
 		_hint_lbl.text = "Aperçu 2D — molette pour zoomer, glisser pour déplacer."
+		return
+	if _tool == ToolsScript.AREA and _area_shape == "polygon":
+		_hint_lbl.text = "Polygone : cliquez les sommets · double-clic ou Entrée ferme · Échap annule."
 		return
 	_hint_lbl.text = ToolsScript.hint(_tool)
 
@@ -953,6 +1260,13 @@ func _refresh_overlay() -> void:
 	}
 	if _preview_from.x >= 0:
 		data["preview_rect"] = {"from": _preview_from, "to": _preview_to}
+	# Tracé du polygone en cours (mêmes coordonnées continues que les lieux).
+	if not _area_points.is_empty():
+		var preview_points: Array = []
+		for point_variant in _area_points:
+			var point: Vector2 = point_variant
+			preview_points.append({"x": point.x, "y": point.y})
+		data["polygon_preview"] = preview_points
 	if _tool == ToolsScript.MEASURE and _preview_from.x >= 0:
 		data["measure"] = {"from": _preview_from, "to": _preview_to}
 	_imap.set_overlay(data)
@@ -1219,6 +1533,9 @@ func _on_cell_clicked(x: int, y: int) -> void:
 			_place_zone(x, y)
 		ToolsScript.LINK:
 			_place_link(x, y)
+		ToolsScript.AREA:
+			if _area_shape == "polygon":
+				_add_polygon_point(Vector2i(x, y))
 		ToolsScript.BUCKET:
 			doc.bucket_fill(x, y, _paint_tile)
 			_sync_view()
@@ -1310,7 +1627,8 @@ func _on_drag_ended(x: int, y: int) -> void:
 		_marquee_active = false
 		_set_status("%d élément(s) sélectionné(s)." % doc.selection_size())
 	elif _tool == ToolsScript.AREA:
-		_create_area(_rect_from, Vector2i(x, y))
+		if _area_shape != "polygon":
+			_create_area(_rect_from, Vector2i(x, y))
 	elif _tool == ToolsScript.ZONE_RECT:
 		_create_zone_rect(_rect_from, Vector2i(x, y))
 	_preview_from = Vector2i(-1, -1)
@@ -1493,6 +1811,7 @@ func _place_element_link(x: int, y: int) -> void:
 	if _tool == ToolsScript.LINK:
 		_rebuild_tool_options()
 
+## Crée un lieu au glisser : rectangle ou cercle (le polygone se trace au clic).
 func _create_area(from: Vector2i, to: Vector2i) -> void:
 	var min_x := mini(from.x, to.x)
 	var min_y := mini(from.y, to.y)
@@ -1504,11 +1823,19 @@ func _create_area(from: Vector2i, to: Vector2i) -> void:
 		w = 3.0
 	if h < 1.0:
 		h = 3.0
+	var shape_id := "circle" if _area_shape == "circle" else "rect"
+	var center_x := float(min_x) + w * 0.5
+	var center_y := float(min_y) + h * 0.5
+	if shape_id == "circle":
+		# Cercle : diamètre = plus grand côté du glisser, centre de l'emprise.
+		var diameter := maxf(w, h)
+		w = diameter
+		h = diameter
 	var id: String = doc.add_element({
-		"x": float(min_x) + w * 0.5,
-		"y": float(min_y) + h * 0.5,
+		"x": center_x,
+		"y": center_y,
 		"w": w, "h": h,
-		"shape": "rect",
+		"shape": shape_id,
 		"category": _area_category,
 		"label": _area_label if not _area_label.is_empty() else "Nouveau lieu",
 		"targetMapId": "",
@@ -1519,6 +1846,11 @@ func _create_area(from: Vector2i, to: Vector2i) -> void:
 	if _right_tabs:
 		_right_tabs.current_tab = 0
 	_sync_view()
+	_refresh_panels()
+	if shape_id == "circle":
+		_set_status("Lieu circulaire créé — configurez son interaction dans l'inspecteur.")
+	else:
+		_set_status("Lieu créé — configurez son interaction dans l'inspecteur.")
 
 ## Pose un effet animé (KIND_EFFECT) à la case cliquée.
 func _place_effect(x: int, y: int) -> void:
@@ -1701,7 +2033,7 @@ func _on_doc_changed(reason: String) -> void:
 	if reason in ["undo", "redo", "meta", "load"]:
 		if _settings:
 			_settings.sync_from(doc.map_data)
-	if reason in ["add", "remove", "undo", "redo", "modify", "commit", "tiles", "fog"]:
+	if reason in ["add", "remove", "undo", "redo", "modify", "commit", "tiles", "fog", "meta"]:
 		if not _moving:
 			_refresh_panels()
 		_sync_view()
@@ -1784,8 +2116,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					dy = step
 			nudge_selection(dx, dy)
 			accept_event()
+		elif key.keycode in [KEY_ENTER, KEY_KP_ENTER] and _tool == ToolsScript.AREA and not _area_points.is_empty():
+			_close_polygon()
+			accept_event()
 		elif key.keycode == KEY_ESCAPE:
-			if not _link_source.is_empty():
+			if not _area_points.is_empty():
+				_cancel_polygon()
+			elif not _link_source.is_empty():
 				_cancel_link()
 			elif not doc.selection().is_empty():
 				doc.clear_selection()

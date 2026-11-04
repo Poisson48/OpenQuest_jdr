@@ -435,6 +435,19 @@ func _load_map() -> void:
 	_update_hint()
 	_sync_editor_mode()
 	_refresh_map_view(true)
+	_apply_pending_simple_section()
+
+## Le Hub peut demander d'ouvrir directement une section des réglages 2D
+## (bouton « Carte illustrée » → section Fond de carte).
+func _apply_pending_simple_section() -> void:
+	if not MapData.has_meta("pending_simple_section"):
+		return
+	var section := str(MapData.get_meta("pending_simple_section"))
+	MapData.remove_meta("pending_simple_section")
+	if _simple_editor == null or not _simple_editor.visible:
+		return
+	if _simple_editor.has_method("open_settings_section"):
+		_simple_editor.call("open_settings_section", section)
 
 func _sync_title_from_map() -> void:
 	var title: String = _map_data.get("title", "Carte")

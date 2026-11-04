@@ -5,6 +5,9 @@ const DocumentScript := preload("res://scripts/maps/editor/map_edit_document.gd"
 const MapVisionScript := preload("res://scripts/maps/map_vision.gd")
 const MapEffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
 const MapAssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
+## Interaction des lieux (cartes 2D simples illustrées). Preload plutôt que
+## `class_name` : évite toute dépendance à l'ordre de scan du projet.
+const MapInteractionScript := preload("res://scripts/maps/map_interaction.gd")
 
 ## Inspecteur de l'élément (ou du lot) sélectionné : identité, transformation,
 ## effets visuels, propriétés spécifiques au type et liens sortants/entrants.
@@ -256,6 +259,7 @@ func _build_kind_fields(elem: Dictionary, kind: String) -> void:
 		_shape_selector(str(elem.get("shape", "rect")))
 		_check(_row(), "Afficher le cartouche", bool(elem.get("showCallout", true)),
 			func(on): _apply({"showCallout": on}, "Cartouche"))
+		_build_interaction_section(elem)
 		var offset: Dictionary = elem.get("labelOffset", {}) if elem.get("labelOffset") is Dictionary else {}
 		var offset_row := _row()
 		_spin(offset_row, "Cartouche X", -24.0, 24.0, float(offset.get("x", 0.0)), 0.25,
@@ -316,6 +320,193 @@ func _build_links(elem: Dictionary) -> void:
 		btn.tooltip_text = "Supprimer ce lien entrant (les deux éléments restent)"
 		btn.pressed.connect(func(): unlink_requested.emit(source_id, id))
 		row.add_child(btn)
+
+# ===========================================================================
+# Interaction des lieux (cartes 2D simples illustrées)
+# ===========================================================================
+
+## L'interaction n'est proposée que sur les cartes simples : le mode complexe
+## 3D garde son inspecteur historique (pas de régression).
+func _supports_area_interaction() -> bool:
+	if doc == null or doc.map_data.is_empty():
+		return false
+	return not MapData.is_complex_map(doc.map_data)
+
+## État d'interaction normalisé d'un lieu (clés plates → forme unique).
+func _area_interaction_state(elem: Dictionary) -> Dictionary:
+	return MapData.get_area_interaction(elem)
+
+## Données d'effet éditables, copiées depuis l'état normalisé.
+func _interaction_data(state: Dictionary) -> Dictionary:
+	var raw = state.get("data", {})
+	return (raw as Dictionary).duplicate(true) if raw is Dictionary else {}
+
+## Section « Interaction » : Aucune / Message / Effet simple.
+## Toutes les écritures passent par `_apply` avec des clés PLATES, comme le
+## stockage sérialisé des lieux.
+func _build_interaction_section(elem: Dictionary) -> void:
+	if not _supports_area_interaction():
+		return
+	var state := _area_interaction_state(elem)
+	_section("Interaction")
+	_add_note("Un clic sur ce lieu en session déclenche l'interaction. Facultatif : sans interaction, le lieu reste survolable (navigation éventuelle).")
+	var type_option := OptionButton.new()
+	var types := [
+		[MapInteractionScript.TYPE_NONE, "— Aucune —"],
+		[MapInteractionScript.TYPE_MESSAGE, "💬 Message"],
+		[MapInteractionScript.TYPE_EFFECT, "✨ Effet simple"],
+	]
+	for i in range(types.size()):
+		type_option.add_item(str(types[i][1]), i)
+		type_option.set_item_metadata(i, str(types[i][0]))
+		if str(types[i][0]) == str(state.get("type", MapInteractionScript.TYPE_NONE)):
+			type_option.select(i)
+	type_option.item_selected.connect(func(index):
+		var new_type := str(type_option.get_item_metadata(index))
+		_apply({"interactionType": new_type}, "Interaction")
+	)
+	add_child(type_option)
+	var type_id := str(state.get("type", MapInteractionScript.TYPE_NONE))
+	if type_id == MapInteractionScript.TYPE_MESSAGE:
+		_build_interaction_message_fields(state)
+	elif type_id == MapInteractionScript.TYPE_EFFECT:
+		_build_interaction_effect_fields(state)
+
+func _build_interaction_message_fields(state: Dictionary) -> void:
+	_multiline("Texte affiché", str(state.get("text", "")),
+		func(text):
+			_apply({"interactionType": MapInteractionScript.TYPE_MESSAGE, "interactionText": text}, "Interaction")
+	)
+	_line_edit("Orateur", str(state.get("speaker", "")),
+		func(text): _apply({"interactionSpeaker": text}, "Interaction"))
+	_add_note("L'orateur est optionnel ; à défaut, le nom du lieu est utilisé en session.")
+
+func _build_interaction_effect_fields(state: Dictionary) -> void:
+	_add_option_label("Type d'effet")
+	var effect_option := OptionButton.new()
+	var effects := [
+		[MapInteractionScript.EFFECT_NONE, "— Choisir —"],
+		[MapInteractionScript.EFFECT_REVEAL_FOG, "🌫 Révéler le brouillard"],
+		[MapInteractionScript.EFFECT_ROLL, "🎲 Lancer un dé"],
+		[MapInteractionScript.EFFECT_SHOW_OBJECT, "🎒 Afficher un objet"],
+	]
+	for i in range(effects.size()):
+		effect_option.add_item(str(effects[i][1]), i)
+		effect_option.set_item_metadata(i, str(effects[i][0]))
+		if str(effects[i][0]) == str(state.get("effect", MapInteractionScript.EFFECT_NONE)):
+			effect_option.select(i)
+	effect_option.item_selected.connect(func(index):
+		var effect_id := str(effect_option.get_item_metadata(index))
+		_apply({
+			"interactionType": MapInteractionScript.TYPE_EFFECT,
+			"interactionEffect": effect_id,
+			"interactionData": _interaction_data(state),
+		}, "Interaction")
+	)
+	add_child(effect_option)
+
+	var effect_id := str(state.get("effect", MapInteractionScript.EFFECT_NONE))
+	var data := _interaction_data(state)
+	if effect_id == MapInteractionScript.EFFECT_REVEAL_FOG:
+		_spin(_row(), "Rayon (cases)", 0.0, 20.0, float(data.get("radius", MapInteractionScript.DEFAULT_REVEAL_RADIUS)), 1.0,
+			func(v):
+				var new_data := _interaction_data(state)
+				new_data["radius"] = int(round(v))
+				_apply({
+					"interactionType": MapInteractionScript.TYPE_EFFECT,
+					"interactionEffect": MapInteractionScript.EFFECT_REVEAL_FOG,
+					"interactionData": new_data,
+				}, "Interaction")
+		)
+		_add_note("Révèle les cases autour du lieu au clic (appliqué par le MJ / l'hôte en session).")
+	elif effect_id == MapInteractionScript.EFFECT_ROLL:
+		_line_edit("Formule", str(data.get("dice", MapInteractionScript.DEFAULT_DICE)),
+			func(text):
+				var formula: String = str(text).strip_edges()
+				if formula.is_empty():
+					formula = MapInteractionScript.DEFAULT_DICE
+				var new_data := _interaction_data(state)
+				new_data["dice"] = formula
+				_apply({
+					"interactionType": MapInteractionScript.TYPE_EFFECT,
+					"interactionEffect": MapInteractionScript.EFFECT_ROLL,
+					"interactionData": new_data,
+				}, "Interaction")
+		)
+		_add_note("Formules acceptées : 1d20, 2d6+1, 1d100…")
+	elif effect_id == MapInteractionScript.EFFECT_SHOW_OBJECT:
+		_line_edit("Nom de l'objet", str(data.get("objectLabel", "")),
+			func(text):
+				var new_data := _interaction_data(state)
+				new_data["objectLabel"] = text
+				_apply({
+					"interactionType": MapInteractionScript.TYPE_EFFECT,
+					"interactionEffect": MapInteractionScript.EFFECT_SHOW_OBJECT,
+					"interactionData": new_data,
+				}, "Interaction")
+		)
+		_multiline("Description de l'objet", str(data.get("objectText", "")),
+			func(text):
+				var new_data := _interaction_data(state)
+				new_data["objectText"] = text
+				_apply({
+					"interactionType": MapInteractionScript.TYPE_EFFECT,
+					"interactionEffect": MapInteractionScript.EFFECT_SHOW_OBJECT,
+					"interactionData": new_data,
+				}, "Interaction")
+		)
+		_object_image_field(state)
+
+## Image de la fiche objet : liste des décors déjà importés (sinon chemin libre).
+func _object_image_field(state: Dictionary) -> void:
+	var data := _interaction_data(state)
+	var current := str(data.get("objectImage", ""))
+	var known: Array = MapAssetLibraryScript.list_assets()
+	if known.is_empty():
+		_line_edit("Chemin image", current,
+			func(text):
+				var new_data := _interaction_data(state)
+				new_data["objectImage"] = text.strip_edges()
+				_apply({
+					"interactionType": MapInteractionScript.TYPE_EFFECT,
+					"interactionEffect": MapInteractionScript.EFFECT_SHOW_OBJECT,
+					"interactionData": new_data,
+				}, "Interaction")
+		)
+		return
+	var row := _row()
+	var lbl := Label.new()
+	lbl.text = "Image"
+	lbl.custom_minimum_size = Vector2(76, 0)
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
+	row.add_child(lbl)
+	var picker := OptionButton.new()
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.add_item("— Aucune —", 0)
+	picker.set_item_metadata(0, "")
+	for i in range(known.size()):
+		var entry: Dictionary = known[i]
+		picker.add_item(str(entry.get("name", str(entry.get("path", "")).get_file())), i + 1)
+		picker.set_item_metadata(i + 1, str(entry.get("path", "")))
+		if str(entry.get("path", "")) == current:
+			picker.select(i + 1)
+	picker.item_selected.connect(func(index):
+		var new_data := _interaction_data(state)
+		new_data["objectImage"] = str(picker.get_item_metadata(index))
+		_apply({
+			"interactionType": MapInteractionScript.TYPE_EFFECT,
+			"interactionEffect": MapInteractionScript.EFFECT_SHOW_OBJECT,
+			"interactionData": new_data,
+		}, "Interaction")
+	)
+	row.add_child(picker)
+	if not current.is_empty():
+		var hint := Label.new()
+		hint.text = current.get_file()
+		hint.add_theme_font_size_override("font_size", 10)
+		hint.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
+		add_child(hint)
 
 # ===========================================================================
 # Sélecteurs spécialisés
@@ -565,6 +756,14 @@ func _add_note(text: String) -> void:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
+	add_child(lbl)
+
+## Petit libellé de champ (au-dessus d'un OptionButton, par exemple).
+func _add_option_label(text: String) -> void:
+	var lbl := Label.new()
+	lbl.text = text
 	lbl.add_theme_font_size_override("font_size", 11)
 	lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
 	add_child(lbl)

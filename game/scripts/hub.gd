@@ -53,6 +53,7 @@ func _ready() -> void:
 	btn_new_map_adv.pressed.connect(func(): _create_map("general", "local"))
 	btn_new_map_inv.pressed.connect(func(): _create_map("investigation", "local"))
 	_add_vtt_map_button()
+	_add_illustrated_map_button()
 	confirm_delete_map.confirmed.connect(_on_confirm_delete_map)
 	confirm_publish_map.confirmed.connect(_on_confirm_publish_map)
 	confirm_delete_bot.confirmed.connect(_on_confirm_delete_bot)
@@ -342,6 +343,40 @@ func _create_complex_map(roster: String) -> void:
 	var map := MapData.create_complex_map(label, roster, "local", 24, 16)
 	MapData.preview_map_id = map.get("id", "")
 	MapData.editor_mode = "edit"
+	get_tree().change_scene_to_file("res://scenes/map_viewer.tscn")
+
+## Carte 2D simple prête à recevoir un fond généré par l'IA du MJ.
+## S'ouvre dans l'éditeur 2D, onglet Réglages sur la section Fond de carte.
+func _add_illustrated_map_button() -> void:
+	var row: Node = find_child("MapsCreateRow", true, false)
+	if row == null:
+		row = get_node_or_null("%MapsCreateRow")
+	if row == null:
+		if btn_new_map_adv == null or btn_new_map_adv.get_parent() == null:
+			return
+		row = btn_new_map_adv.get_parent()
+	var btn := Button.new()
+	btn.text = "🖼 Carte illustrée (fond IA)"
+	btn.tooltip_text = "Crée une carte 2D simple avec un fond généré par IA et des lieux interactifs"
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0, 40)
+	btn.pressed.connect(func(): _create_illustrated_map("general"))
+	row.add_child(btn)
+
+func _create_illustrated_map(roster: String) -> void:
+	_maps_library_tab = "draft"
+	_sync_maps_library_tab_buttons()
+	var map: Dictionary = {}
+	if MapData.has_method("create_illustrated_map"):
+		map = MapData.create_illustrated_map("Carte illustrée", roster)
+	else:
+		map = MapData.create_blank_map("Carte illustrée", roster, "local")
+	if map.is_empty():
+		return
+	MapData.preview_map_id = str(map.get("id", ""))
+	MapData.editor_mode = "edit"
+	# Ouvre directement la section « Fond de carte (IA) » dans l'éditeur 2D.
+	MapData.set_meta("pending_simple_section", "background")
 	get_tree().change_scene_to_file("res://scenes/map_viewer.tscn")
 
 func _ask_delete_map(map_id: String, title: String) -> void:
