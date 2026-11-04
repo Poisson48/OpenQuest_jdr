@@ -88,6 +88,9 @@ MapPanel (UI session)
   "schemaVersion": 2,
   "renderMode": "simple | complex",
   "backgroundImage": "user://map_assets/map-xxx.png",
+  "groundMode": "tiles | illustrated",
+  "cellPixels": 70,
+  "showGrid": false,
   "fogEnabled": true,
   "perspective": "topdown | isometric | perspective",
   "grid": { "size": 70, "opacity": 0.14, "color": "#ffffff", "enabled": true },
@@ -114,9 +117,24 @@ MapPanel (UI session)
     "zones": [{ "id", "shape", "x", "y", "radius", "label", "color" }],
     "fogRevealed": ["3,4"],
     "viewState": { "zoom", "panX", "panY" }
-  }
+  },
+  "areas": [
+    {
+      "id": "area-taverne", "x": 8.1, "y": 5.3, "w": 4.0, "h": 3.0,
+      "shape": "rect | circle | polygon", "points": [{ "x": 6.0, "y": 4.0 }],
+      "label": "Taverne du Cerf", "category": "building", "targetMapId": "",
+      "interactionType": "none | message | effect",
+      "interactionText": "…", "interactionSpeaker": "…",
+      "interactionEffect": "reveal_fog | roll | show_object",
+      "interactionData": { "radius": 2, "dice": "1d20", "objectLabel": "…",
+        "objectText": "…", "objectImage": "res://…" }
+    }
+  ]
 }
 ```
+
+> Cartes 2D simples illustrées (fond IA + lieux interactifs) : voir
+> [CARTE_2D_FONDS_IA.md](./CARTE_2D_FONDS_IA.md) pour le détail des champs.
 
 ### Configuration via Gestion des cartes
 

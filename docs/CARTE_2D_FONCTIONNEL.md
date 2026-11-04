@@ -491,3 +491,32 @@ animée en déplacement, police/cadres pixel de l'UI globale.
 `simple_zones_effects_test`, `session_map_input_test`, `session_turn_test`,
 `map_vision_test`, `scene_load_test` → **PASS**. Suite complète : **48 tests /
 7 échecs pré-existants sur `main`** (hors carte 2D).
+
+---
+
+## 13. Post-scriptum Lead — round 7 : fonds de carte générés par IA + zones interactives
+
+Nouvelle brique produit : une carte **simple** peut afficher une **illustration
+générée par l'IA du MJ** (importée, l'application n'appelle aucune API) à la place
+des tuiles, avec des **lieux cliquables** portant une **interaction simple**.
+Guide complet : [CARTE_2D_FONDS_IA.md](./CARTE_2D_FONDS_IA.md).
+
+| Brique | Traitement round 7 | Preuve |
+|---|---|---|
+| Fond de carte IA (mode simple) | **Fait** : `groundMode: "illustrated"` + `backgroundImage` + `cellPixels`/`grid.size` + `showGrid` ; rendu du fond plein cadre (filtrage linéaire) avant brume/décors/lieux/tokens ; cache texture chemin+mtime ; repli tuiles si image absente ; `MapData.set_simple_background` ne force plus le mode complexe | `simple_illustrated_map_test` (139 checks), capture `carte_2d_ia_render.png` |
+| Import + aide au prompt | **Fait** : section Réglages « 🖼 Fond de carte (IA) » (importer/retirer, pixels par case, afficher la grille), dialogue « 💡 Comment générer un fond ? » (prompt pré-rempli copiable, recommandations résolution/vue sans texte ni grille) | `simple_editor_illustrated_test`, capture `carte_2d_ia_editeur.png` |
+| Zones : formes | **Fait** : outil Lieu avec formes « ▭ Rectangle » / « ⭕ Cercle » / « ⬡ Polygone » (clics successifs, double-clic/Entrée ferme, Échap annule, aperçu overlay) ; hit-test `MapData.get_area_at` polygone (ray casting), dessin rect/cercle/polygone, badges 💬/✨ | `simple_illustrated_map_test`, `simple_editor_illustrated_test`, capture `carte_2d_ia_zones.png` |
+| Interactions simples | **Fait** : section « Interaction » de l'inspecteur = Aucune / 💬 Message (texte + orateur) / ✨ Effet simple (révéler le brouillard + rayon, lancer un dé + formule, afficher un objet + nom/description/image) ; stockage à clés plates ; session : clic lieu → journal/bulle, dé via autorité hôte, fiche objet `MapObjectCard` (z-index au-dessus du HUD), brouillard révélé côté hôte + opération synchronisée | `simple_area_interactions_test` (68 checks), captures `carte_2d_ia_session.png`, `carte_2d_ia_objet.png`, `carte_2d_ia_editeur_inspecteur.png` |
+| Hub + démo | **Fait** : bouton Hub « 🖼 Carte illustrée (fond IA) » (création + ouverture directe sur la section Fond) ; démo `demo-valbois-illustre` (29×16) avec 8 lieux interactifs | `carte_2d_ia_*.png` |
+
+**Limites v1** : messages/fiches d'objet locaux au client qui clique (pas de
+diffusion réseau), révélation de brouillard réservée hôte/solo, pas de conditions
+ni de délais, pas de polygone pixel-perfect (image étirée sur la grille).
+
+**Tests** (headless) : `simple_illustrated_map_test` (139), `simple_editor_illustrated_test`,
+`simple_area_interactions_test` (68), `simple_ia_shot_test`, `simple_pixel_render_test` (72),
+`simple_fog_test` (103), `simple_zones_effects_test` (146), `simple_los_test` (69),
+`simple_map_editor_test`, `map_editor_test`, `map_areas_test`, `map_mode_test`,
+`session_map_input_test`, `scene_load_test` → **PASS**. Suite complète : **52 tests /
+6 échecs pré-existants** (`map_camera_test`, `map_props_test`, captures
+`table_poc_screenshot_test`/`valbois_screenshot_test`, `webrtc_*`), hors carte 2D.

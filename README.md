@@ -11,7 +11,7 @@ Création de personnages, scénarios et cartes, puis session solo ou à plusieur
 
 > **État des lieux** : section [TODO](#todo--état-des-lieux) ci-dessous (source de vérité). Audits détaillés dans `docs/`.
 >
-> **Branche `feat/carte-2d-simple`** : refonte pixel-art de la carte 2D simple (cible RPG Maker / Pokémon DS) — voir [docs/AUDIT_CARTE_2D_SIMPLE.md](docs/AUDIT_CARTE_2D_SIMPLE.md). Le chantier carte 2.5D reste sur `feat/carte-2.5d-editeur`.
+> **Branche `feat/carte-2d-fonds-ia`** (depuis `feat/carte-2d-simple`) : **fonds de carte générés par IA + zones interactives** sur la carte 2D simple — voir [docs/CARTE_2D_FONDS_IA.md](docs/CARTE_2D_FONDS_IA.md). La branche `feat/carte-2d-simple` porte la refonte pixel-art (cible RPG Maker / Pokémon DS) — voir [docs/AUDIT_CARTE_2D_SIMPLE.md](docs/AUDIT_CARTE_2D_SIMPLE.md). Le chantier carte 2.5D reste sur `feat/carte-2.5d-editeur`.
 
 ---
 
@@ -24,6 +24,10 @@ Création de personnages, scénarios et cartes, puis session solo ou à plusieur
     animés, 38 décors pixel substitués aux découpes peintes, tri Y + ombres,
     décors de sol semés — voir [docs/AUDIT_CARTE_2D_SIMPLE.md](docs/AUDIT_CARTE_2D_SIMPLE.md).
     Repli automatique sur l'ancien rendu peint si les assets manquent (`pixelArt: false` par carte).
+  - **Fond de carte IA + zones interactives** : le MJ importe une image générée par son IA (PNG/JPG)
+    à la place des tuiles, règle pixels/case et grille, trace des zones (rectangle, cercle, polygone)
+    avec interaction simple (message, révéler le brouillard, lancer un dé, afficher un objet) —
+    voir [docs/CARTE_2D_FONDS_IA.md](docs/CARTE_2D_FONDS_IA.md).
   - Style **diorama** (défaut complexe) : fond illustré, tokens découpes, navigation lieux
   - Style **VTT** : battlemap tactique (murs, ombres, tokens cylindriques)
 - **Valbois** — cartes illustrées HD (`valbois_village.png`, `place_du_marche.png`), zoom lieu → Place du Marché, personnage **Kael** (voleur + portrait)
@@ -43,6 +47,7 @@ Création de personnages, scénarios et cartes, puis session solo ou à plusieur
 | `demo-village-simple` | Valbois — Bourg (2D simple) | **Carte vitrine** simple 36×24 : rivière, pont, place pavée, commerces, PNJ, lieux |
 | `demo-valbois-monde` | Valbois — Carte du monde (2D simple) | **Monde** simple 36×24 : biomes autotilés, liens monde → bourg/Brumeval, brouillard de monde |
 | `demo-auberge-simple` | Valbois — Auberge du Cerf (intérieur 2D) | **Intérieur** simple 16×12 relié au lieu « Auberge du Cerf » (murs, sol, mobilier, PNJ) |
+| `demo-valbois-illustre` | Valbois — carte illustrée (fond IA) | **Fond IA** `valbois_table_map.png` 29×16 + lieux interactifs (messages, dé, objet, navigation) |
 
 Raccourcis de lancement :
 
@@ -120,7 +125,7 @@ godot --headless --path game -s res://scripts/tests/map_mode_test.gd
 godot --headless --path game -s res://scripts/tests/quest_navigation_test.gd
 ```
 
-Suites utiles : `simple_*` (carte 2D pixel), `map_*`, `quest_navigation_test`, `scenario_editor_test`, `valbois_*`.
+Suites utiles : `simple_*` (carte 2D pixel et carte illustrée), `map_*`, `quest_navigation_test`, `scenario_editor_test`, `valbois_*`.
 
 ### Captures carte 2D (avant/après)
 
@@ -128,6 +133,10 @@ Suites utiles : `simple_*` (carte 2D pixel), `map_*`, `quest_navigation_test`, `
 # SANS --headless : produit docs/screenshots/<prefix>_{render,village,session,editeur}.png
 godot --path game --user-data-dir .test_userdata `
   --script res://scripts/tests/simple_2d_shot_test.gd -- --prefix=carte_2d_final
+
+# Captures carte illustrée (fond IA + zones interactives)
+godot --path game --user-data-dir .test_userdata `
+  --script res://scripts/tests/simple_ia_shot_test.gd
 ```
 
 Échecs connus de la suite (pré-existants, hors carte 2D) : `map_camera_test`,
@@ -168,6 +177,7 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 - [x] **Carte 2D simple — finition pixel & édition** : 26 variantes de décors, 11 marqueurs en sprites pixel, brume de brouillard avec lisière, sélection multiple / rectangle / déplacement de groupe / flèches / presse-papiers, gomme zones/effets en session, vue MJ sans brouillard, intérieur démo `demo-auberge-simple`
 - [x] **Carte 2D simple — ligne de vue & blocs réutilisables** : LOS par token (murs + tuiles `wall`), 3 états brume/souvenir/visible, portes pixel ouvrables, groupes d'éléments (Ctrl+G) et templates (enregistrer/reposer une sélection)
 - [x] **Carte 2D simple — liens, ambiance, réseau** : liens orientés entre éléments + overlay d'arêtes, ambiance jour/nuit (halos), rives d'eau organiques, marqueurs de bâtiments discrets, interactions de session en **deltas réseau** (opérations de carte) au lieu d'états complets
+- [x] **Carte 2D simple — fonds IA & zones interactives** : import d'un fond généré par l'IA du MJ (PNG/JPG) à la place des tuiles, pixels/case + grille, zones rectangle/cercle/polygone, interactions simples (message, révéler le brouillard, lancer un dé, afficher un objet), aide au prompt, démo `demo-valbois-illustre` — voir [docs/CARTE_2D_FONDS_IA.md](docs/CARTE_2D_FONDS_IA.md)
 - [ ] **Carte 2D simple — finitions** : test multijoueur 2 PC réel, undo de la gomme de session, cartes monde 48×32 par défaut, animation de marche en déplacement, police/cadres pixel de l'UI
 - [x] Éditeur battlemap 3D (outils, calques, undo, templates)
 - [x] Cartes Valbois illustrées + navigation village → Place du Marché
@@ -207,6 +217,7 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 | [docs/AUDIT_CARTE_2D_SIMPLE.md](docs/AUDIT_CARTE_2D_SIMPLE.md) | **Carte 2D simple** — état des lieux, cible RPG Maker/DS, résultats, reste à faire |
 | [docs/CARTE_2D_FONCTIONNEL.md](docs/CARTE_2D_FONCTIONNEL.md) | Audit fonctionnel vérifié du mode simple (76 fonctions, top manques) |
 | [docs/CARTE_2D_CONTRAT_ATLAS.md](docs/CARTE_2D_CONTRAT_ATLAS.md) | Contrat technique assets pixel-art ↔ moteur (atlas, sprites, décors) |
+| [docs/CARTE_2D_FONDS_IA.md](docs/CARTE_2D_FONDS_IA.md) | **Carte 2D illustrée** — fonds générés par IA, zones interactives, prompts, schéma, tests |
 | [docs/AUDIT_CARTES.md](docs/AUDIT_CARTES.md) | Audit moteur diorama / caméra / P1–P3 |
 | [docs/AUDIT_UI_CLARTE.md](docs/AUDIT_UI_CLARTE.md) | Audit clarté UI *(disponible)* |
 | [docs/MAP_DIORAMA_PLAN.md](docs/MAP_DIORAMA_PLAN.md) | Plan diorama 2.5D (appliqué) |
