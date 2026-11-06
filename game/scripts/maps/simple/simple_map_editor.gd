@@ -95,13 +95,35 @@ var _paint_tx: bool = false
 var _imap: Control
 var _tool_buttons: Dictionary = {}
 var _left_scroll: ScrollContainer
+var _left_dock: VBoxContainer
 var _right_tabs: TabContainer
 var _tool_options: VBoxContainer
 var _hint_lbl: Label
 var _status_lbl: Label
+var _status_icon: TextureRect
 var _zoom_lbl: Label
 var _undo_btn: Button
 var _redo_btn: Button
+## Chrome « Atelier » : metadata de carte, barre de statut, infos d'outil.
+var _map_meta_lbl: Label
+var _scale_lbl: Label
+var _map_mode_lbl: Label
+var _tool_name_lbl: Label
+var _tool_help_lbl: Label
+var _btn_toggle_rail: Button
+## Barre d'action (undo/redo + nom d'outil) : édition uniquement.
+var _action_bar: Control
+## Bande de stage (pills hors canvas) : méta flottante masquée en aperçu.
+var _meta_pill: PanelContainer
+var _stage_footer: HBoxContainer
+var _canvas_area: Control
+var _rail_margin: MarginContainer
+var _rail_heading: Label
+var _rail_card: PanelContainer
+var _tool_group_labels: Array = []
+## Rail compact (icônes seules) sous 1180 px ; bascule manuelle du bouton.
+var _rail_compact: bool = false
+var _rail_auto_compact: bool = false
 var _inspector
 var _outliner
 var _settings
@@ -119,13 +141,73 @@ func _ready() -> void:
 	doc.changed.connect(_on_doc_changed)
 	doc.selection_changed.connect(_on_selection_changed)
 	doc.history_changed.connect(_on_history_changed)
+	resized.connect(_on_editor_resized)
+
+## Responsive : sous 1180 px, le rail passe automatiquement en icônes seules
+## (56-64 px) pour laisser ≥ 55-60 % de largeur à la carte.
+func _on_editor_resized() -> void:
+	var compact := size.x > 0.0 and size.x < 1180.0
+	if compact == _rail_auto_compact:
+		return
+	_rail_auto_compact = compact
+	set_rail_compact(compact)
+
+## Rail compact (icônes + tooltips, 64 px) ou complet (libellés + options).
+## Conserve les ids `_tool_buttons`, les noms de nœuds et le repli.
+func set_rail_compact(compact: bool) -> void:
+	_rail_compact = compact
+	if _left_dock:
+		_left_dock.custom_minimum_size = Vector2(64 if compact else 210, 0)
+	var bottom_dock := get_node_or_null("%BottomDock")
+	if bottom_dock:
+		bottom_dock.visible = not compact
+	if _rail_margin:
+		var margin := 4 if compact else 10
+		_rail_margin.add_theme_constant_override("margin_left", margin)
+		_rail_margin.add_theme_constant_override("margin_right", margin)
+	if _rail_card:
+		if compact:
+			# Rail en pastilles : on retire le padding de carte pour rester étroit.
+			_rail_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		else:
+			_rail_card.remove_theme_stylebox_override("panel")
+	if _rail_heading:
+		_rail_heading.visible = not compact
+	for group_label in _tool_group_labels:
+		if is_instance_valid(group_label):
+			(group_label as Label).visible = not compact
+	for key in _tool_buttons:
+		var btn: Button = _tool_buttons[key]
+		btn.text = "" if compact else ToolsScript.label(str(key))
+		if compact:
+			btn.theme_type_variation = &"IconButton"
+			btn.custom_minimum_size = Vector2(34, 34)
+		else:
+			btn.theme_type_variation = &"RailButton"
+			btn.custom_minimum_size = Vector2(0, 40)
+		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
+		btn.tooltip_text = ToolsScript.tooltip(str(key))
+	if _right_tabs:
+		_right_tabs.custom_minimum_size = Vector2(240 if compact else 280, 0)
+	if _btn_toggle_rail:
+		UiStyle2D.apply_icon(_btn_toggle_rail, "panel-right" if compact else "panel-left")
+		_btn_toggle_rail.tooltip_text = ("Déplier le rail (libellés et options)"
+			if compact else "Replier le rail (icônes seules)")
 
 func set_editable(on: bool) -> void:
 	_editable = on
-	if _left_scroll:
-		_left_scroll.visible = on
+	# Rail + options/aimantation épinglés forment un seul dock à masquer.
+	if _left_dock:
+		_left_dock.visible = on
 	if _right_tabs:
 		_right_tabs.visible = on
+	# En aperçu, la méta d'édition n'a pas de sens : on dégage le canvas.
+	if _meta_pill:
+		_meta_pill.visible = on
+	# La barre d'action (undo/redo, outils) ne sert qu'à l'édition : en aperçu
+	# l'aide est déjà dans la bande basse du stage.
+	if _action_bar:
+		_action_bar.visible = on
 	_update_hint()
 	_sync_view()
 
@@ -143,6 +225,7 @@ func load_map(map_data: Dictionary) -> void:
 	_sync_view(true)
 	_update_hint()
 	_on_history_changed()
+	_set_status("Prêt — carte chargée.")
 
 func apply_to_map_data() -> Dictionary:
 	return doc.to_map_data()
@@ -284,6 +367,7 @@ func _ensure_background_import_dialog() -> FileDialog:
 	_background_import_dialog.filters = PackedStringArray(BACKGROUND_IMAGE_FILTERS)
 	_background_import_dialog.file_selected.connect(func(path): import_background_from_path(path))
 	add_child(_background_import_dialog)
+	UiStyle2D.style_file_dialog(_background_import_dialog)
 	return _background_import_dialog
 
 func _on_background_options_changed() -> void:
@@ -403,32 +487,55 @@ func _cancel_polygon(notify: bool = true) -> void:
 
 func _bind_ui() -> void:
 	_left_scroll = %LeftScroll
+	_left_dock = %LeftDock
+	_rail_margin = %LeftPanel.get_node_or_null("RailCard/RailMargin") as MarginContainer
+	_rail_heading = %LeftPanel.get_node_or_null(
+		"RailCard/RailMargin/RailBox/RailHeader/LblTools") as Label
+	_rail_card = %LeftPanel.get_node_or_null("RailCard") as PanelContainer
 	_right_tabs = %RightTabs
 	_tool_options = %ToolOptions
-	_hint_lbl = %LblHint
+	_hint_lbl = %SimpleStage.get_node("%LblHint")
 	_inspector = %Inspector
 	_outliner = %Outliner
 	_settings = %Settings
 	_library = %Library
 	_history = %History
 	_esc = %EscMenu
+	_status_lbl = %LblStatus
+	_scale_lbl = %LblScale
+	_map_mode_lbl = %LblMapMode
+	_map_meta_lbl = %SimpleStage.get_node("%LblMapMeta")
+	# Icône de tonalité de la barre de statut (info/erreur/succès).
+	var status_row := _status_lbl.get_parent()
+	_status_icon = UiStyle2D.icon_rect("info", 14, UiStyle2D.TEXT_MUTED)
+	status_row.add_child(_status_icon)
+	status_row.move_child(_status_icon, _status_lbl.get_index())
+	_apply_chrome_theme()
 
 	_populate_tools(%ToolHost)
 	_populate_snap(%SnapOption)
 
 	var action := %ActionBar
+	_action_bar = action
 	_undo_btn = action.get_node("%BtnUndo")
 	_redo_btn = action.get_node("%BtnRedo")
-	_zoom_lbl = action.get_node("%LblZoom")
-	_status_lbl = action.get_node("%LblStatus")
+	_tool_name_lbl = action.get_node("%LblToolName")
+	_tool_help_lbl = action.get_node("%LblToolHelp")
+	_btn_toggle_rail = action.get_node("%BtnToggleRail")
+	_btn_toggle_rail.pressed.connect(_toggle_rail)
+	UiStyle2D.apply_icon(_btn_toggle_rail, "panel-left")
 	_undo_btn.pressed.connect(func(): doc.undo())
 	_redo_btn.pressed.connect(func(): doc.redo())
-	action.get_node("%BtnZoomOut").pressed.connect(func(): _imap.zoom_out())
-	action.get_node("%BtnZoomIn").pressed.connect(func(): _imap.zoom_in())
-	action.get_node("%BtnZoomReset").pressed.connect(func(): _imap.reset_zoom())
 	action.get_node("%BtnMenu").pressed.connect(func(): _esc.open_centered())
 
 	var stage := %SimpleStage
+	_zoom_lbl = stage.get_node("%LblZoom")
+	_meta_pill = stage.get_node("%MetaPill")
+	_stage_footer = stage.get_node("%Footer")
+	_canvas_area = stage.get_node("%CanvasArea")
+	stage.get_node("%BtnZoomOut").pressed.connect(func(): _imap.zoom_out())
+	stage.get_node("%BtnZoomIn").pressed.connect(func(): _imap.zoom_in())
+	stage.get_node("%BtnZoomReset").pressed.connect(func(): _imap.reset_zoom())
 	stage.get_node("%MapHeader").visible = false
 	_imap = InteractiveMapScript.new()
 	_imap.always_show_areas = true
@@ -526,32 +633,34 @@ func _populate_tools(host: VBoxContainer) -> void:
 	for child in host.get_children():
 		child.queue_free()
 	_tool_buttons.clear()
+	_tool_group_labels.clear()
+	var first_group := true
 	for group in ToolsScript.GROUP_ORDER:
 		var defs: Array = ToolsScript.simple_defs_in_group(group)
 		if defs.is_empty():
 			continue
+		if not first_group:
+			UiStyle2D.divider(host)
+		first_group = false
 		var lbl := Label.new()
-		lbl.text = str(ToolsScript.GROUP_LABELS.get(group, group))
-		lbl.theme_type_variation = &"HeadingLabel"
-		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.text = str(ToolsScript.GROUP_LABELS.get(group, group)).to_upper()
+		lbl.theme_type_variation = &"EyebrowLabel"
 		host.add_child(lbl)
-		var row := HFlowContainer.new()
-		row.add_theme_constant_override("h_separation", 4)
-		row.add_theme_constant_override("v_separation", 4)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		host.add_child(row)
+		_tool_group_labels.append(lbl)
 		for def_variant in defs:
 			var def: Dictionary = def_variant
-			var btn := Button.new()
-			btn.toggle_mode = true
-			btn.text = "%s %s" % [def.get("icon", ""), def.get("label", "")]
-			btn.tooltip_text = ToolsScript.tooltip(str(def["id"]))
-			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			btn.custom_minimum_size = Vector2(0, 30)
 			var tool_id := str(def["id"])
+			var btn := UiStyle2D.rail_button(
+				str(def.get("label", tool_id)), UiStyle2D.tool_icon(tool_id))
+			btn.toggle_mode = true
+			btn.tooltip_text = ToolsScript.tooltip(tool_id)
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.pressed.connect(func(): _set_tool(tool_id))
-			row.add_child(btn)
+			host.add_child(btn)
 			_tool_buttons[tool_id] = btn
+	# Reconstruit en mode compact : on réapplique l'état courant.
+	if _rail_compact:
+		set_rail_compact(true)
 
 func _populate_snap(opt: OptionButton) -> void:
 	opt.clear()
@@ -661,8 +770,8 @@ func _rebuild_tool_options() -> void:
 
 func _add_option_label(text: String) -> void:
 	var lbl := Label.new()
-	lbl.text = text
-	lbl.theme_type_variation = &"CaptionLabel"
+	lbl.text = text.to_upper()
+	lbl.theme_type_variation = &"EyebrowLabel"
 	_tool_options.add_child(lbl)
 
 func _add_tile_buttons() -> void:
@@ -1091,6 +1200,9 @@ func _set_tool(tool_id: String) -> void:
 	_tool = tool_id
 	for key in _tool_buttons:
 		_tool_buttons[key].button_pressed = key == tool_id
+	# L'outil actif peut être hors du scroll du rail : on le ramène à l'écran.
+	if _left_scroll and _tool_buttons.has(tool_id):
+		_left_scroll.call_deferred("ensure_control_visible", _tool_buttons[tool_id])
 	# LINK sert au monde (scènes) comme en local (liens entre éléments).
 	_apply_interaction_mode()
 	_rebuild_tool_options()
@@ -1159,6 +1271,7 @@ func _default_marker() -> String:
 func _update_hint() -> void:
 	if _hint_lbl == null:
 		return
+	_update_tool_infos()
 	if not _editable:
 		_hint_lbl.text = "Aperçu 2D — molette pour zoomer, glisser pour déplacer."
 		return
@@ -1167,9 +1280,103 @@ func _update_hint() -> void:
 		return
 	_hint_lbl.text = ToolsScript.hint(_tool)
 
+## Icônes + typographie du chrome (aucun emoji, charte UI 2D).
+func _apply_chrome_theme() -> void:
+	var action := %ActionBar
+	UiStyle2D.apply_icon(action.get_node("%BtnUndo"), "undo-2")
+	UiStyle2D.apply_icon(action.get_node("%BtnRedo"), "redo-2")
+	UiStyle2D.apply_icon(action.get_node("%BtnMenu"), "more-horizontal")
+	if _btn_toggle_rail:
+		UiStyle2D.apply_icon(_btn_toggle_rail, "panel-left")
+	var stage := %SimpleStage
+	UiStyle2D.apply_icon(stage.get_node("%BtnZoomOut"), "zoom-out")
+	UiStyle2D.apply_icon(stage.get_node("%BtnZoomIn"), "zoom-in")
+	UiStyle2D.apply_icon(stage.get_node("%BtnZoomReset"), "maximize")
+	if _right_tabs:
+		_apply_tab_style()
+	# PopupPanel transparent : le menu Échap porte sa propre carte arrondie.
+	_esc.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+
+## Onglets du dock droit en icônes seules (5 tiennent dans 280 px).
+## Titres vides + infobulles ; ordre et `current_tab` inchangés.
+## Le clamp des icônes SVG (20 px) et la hauteur 40 px viennent du thème
+## (`TabContainer/constants/icon_max_width` posé par le socle).
+func _apply_tab_style() -> void:
+	var icons := ["sliders-horizontal", "layers", "map", "book-open", "history"]
+	var names := ["Inspecteur", "Calques", "Carte", "Biblio", "Historique"]
+	var count := mini(_right_tabs.get_tab_count(), icons.size())
+	for index in range(count):
+		_right_tabs.set_tab_title(index, "")
+		_right_tabs.set_tab_tooltip(index, names[index])
+		_right_tabs.set_tab_icon(index, UiStyle2D.icon(icons[index]))
+
+## Replie/déplie le rail : icônes seules (compact) ↔ libellés + options.
+func _toggle_rail() -> void:
+	if _left_dock == null:
+		return
+	set_rail_compact(not _rail_compact)
+
+## Nom de l'outil courant + raccourci dans la barre d'action ; l'aide complète
+## reste dans la pill du stage (pas de doublon).
+func _update_tool_infos() -> void:
+	if _tool_name_lbl:
+		_tool_name_lbl.text = "%s %s" % [ToolsScript.label(_tool), _shape_suffix()]
+	if _tool_help_lbl:
+		var shortcut := str(ToolsScript.get_def(_tool).get("shortcut", ""))
+		_tool_help_lbl.text = "Raccourci : %s" % shortcut if not shortcut.is_empty() else ""
+
+func _shape_suffix() -> String:
+	if _tool != ToolsScript.AREA:
+		return ""
+	match _area_shape:
+		"circle":
+			return "· cercle"
+		"polygon":
+			return "· polygone"
+	return "· rectangle"
+
+## Pastille de metadata du stage + barre de statut (dimensions, fond, échelle).
+func _refresh_status_bar() -> void:
+	if _map_meta_lbl:
+		var w := int(doc.map_data.get("width", 0))
+		var h := int(doc.map_data.get("height", 0))
+		var pixels := int(doc.map_data.get("cellPixels", 0))
+		if pixels <= 0:
+			pixels = 70
+		var ground := "Fond IA" if MapData.is_illustrated_simple(doc.map_data) else "Tuiles"
+		if MapData.is_illustrated_simple(doc.map_data) \
+				and MapData.get_simple_background_path(doc.map_data).is_empty():
+			ground = "Fond IA à importer"
+		var illustrated_note := " · %d px/case" % pixels if MapData.is_illustrated_simple(doc.map_data) else ""
+		_map_meta_lbl.text = "%d × %d cases%s · %s" % [w, h, illustrated_note, ground]
+	if _scale_lbl:
+		var measure: Dictionary = doc.map_data.get("measure", {}) if doc.map_data.get("measure") is Dictionary else {}
+		var per_cell := float(measure.get("perCell", 1.5))
+		var unit := str(measure.get("unit", "m"))
+		_scale_lbl.text = "1 case = %.2f %s" % [per_cell, unit]
+	if _map_mode_lbl:
+		var mode := "Illustré" if MapData.is_illustrated_simple(doc.map_data) else "Tuiles"
+		var areas := (doc.map_data.get("areas", []) as Array).size() if doc.map_data.get("areas") is Array else 0
+		_map_mode_lbl.text = "%s · %d lieu%s" % [mode, areas, "" if areas <= 1 else "x"]
+
 func _set_status(text: String) -> void:
 	if _status_lbl:
 		_status_lbl.text = text
+		if _status_icon:
+			_status_icon.visible = not text.strip_edges().is_empty()
+		if text.strip_edges().is_empty():
+			return
+		var lowered := text.to_lower()
+		var color := UiStyle2D.TEXT_MUTED
+		if lowered.contains("impossible") or lowered.contains("erreur") or lowered.contains("annulé"):
+			color = UiStyle2D.DANGER
+		elif lowered.contains("enregistrée") or lowered.contains("importé") \
+				or lowered.contains("créé") or lowered.contains("posé") \
+				or lowered.contains("retiré") or lowered.contains("prêt"):
+			color = UiStyle2D.SUCCESS
+		_status_lbl.add_theme_color_override("font_color", color)
+		if _status_icon:
+			_status_icon.modulate = color
 
 func _update_zoom_label() -> void:
 	if _zoom_lbl and _imap:
@@ -1229,6 +1436,7 @@ func _sync_view(reset_view: bool = false) -> void:
 		_imap.call_deferred("reset_zoom")
 	else:
 		_imap.queue_redraw()
+	_refresh_status_bar()
 	call_deferred("_update_zoom_label")
 
 func _refresh_overlay() -> void:
@@ -1319,6 +1527,7 @@ func _ensure_template_dialog() -> AcceptDialog:
 	_template_dialog.add_child(box)
 	_template_dialog.confirmed.connect(_on_template_name_confirmed)
 	add_child(_template_dialog)
+	UiStyle2D.style_dialog(_template_dialog)
 	return _template_dialog
 
 func _on_template_name_confirmed() -> void:
@@ -2003,6 +2212,7 @@ func _on_measure_changed() -> void:
 	if _settings == null:
 		return
 	doc.set_meta_values({"measure": _settings.measure_values()}, "Échelle")
+	_refresh_status_bar()
 
 func _refresh_panels() -> void:
 	if _inspector:

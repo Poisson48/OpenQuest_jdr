@@ -1,9 +1,13 @@
 extends PanelContainer
 class_name MapNavigatorPanel
 
-## Barre de navigation carte : où l'on est (onglets, fil d'Ariane) et à quelle
-## échelle on la regarde.
+## Barre de navigation carte : où l'on est (onglets en pilules, fil d'Ariane)
+## et à quelle échelle on la regarde.
 ## Structure dans `scenes/session/panels/map_navigator.tscn`.
+##
+## Refonte UI 2D (round 8) : onglets-pilules avec icône carte, bouton
+## « Remonter » discret, échelle en pastille, zoom en boutons-icônes Lucide.
+## APIs et signaux inchangés.
 
 signal map_selected(map_id: String)
 signal exit_area_requested
@@ -28,6 +32,11 @@ func _ready() -> void:
 	%BtnZoomOut.pressed.connect(func(): zoom_out_requested.emit())
 	%BtnZoomIn.pressed.connect(func(): zoom_in_requested.emit())
 	%BtnFit.pressed.connect(func(): fit_requested.emit())
+	# Icônes Lucide (le texte du bouton reste le libellé d'action).
+	UiStyle2D.apply_icon(_back, "chevron-left")
+	UiStyle2D.apply_icon(%BtnZoomOut, "zoom-out")
+	UiStyle2D.apply_icon(%BtnZoomIn, "zoom-in")
+	UiStyle2D.apply_icon(%BtnFit, "maximize")
 
 func set_tabs(maps: Array, active_id: String) -> void:
 	for child in _tabs.get_children():
@@ -38,12 +47,41 @@ func set_tabs(maps: Array, active_id: String) -> void:
 	for map_variant in maps:
 		var map_entry: Dictionary = map_variant
 		var map_id := str(map_entry.get("id", ""))
-		var btn := SessionStyle.tool_button(
-			str(map_entry.get("title", map_id)), "Basculer sur cette carte"
+		var btn := UiStyle2D.segmented_button(
+			str(map_entry.get("title", map_id)), "map", map_id == active_id
 		)
-		btn.set_pressed_no_signal(map_id == active_id)
+		btn.tooltip_text = "Basculer sur cette carte"
+		_style_tab_pill(btn)
 		btn.pressed.connect(func(): map_selected.emit(map_id))
 		_tabs.add_child(btn)
+
+## Style « pilule » des onglets de carte : fond transparent, bord hairline,
+## actif or (le thème SegmentedButton sert de base, on précise les bords).
+func _style_tab_pill(btn: Button) -> void:
+	btn.add_theme_stylebox_override("normal", _pill_style(false, false))
+	btn.add_theme_stylebox_override("hover", _pill_style(false, true))
+	btn.add_theme_stylebox_override("pressed", _pill_style(true, false))
+	btn.add_theme_stylebox_override("focus", _pill_style(false, true))
+	btn.add_theme_color_override("font_color", UiStyle2D.TEXT_MUTED)
+	btn.add_theme_color_override("font_hover_color", UiStyle2D.TEXT)
+	btn.add_theme_color_override("font_pressed_color", UiStyle2D.GOLD_LIGHT)
+	btn.add_theme_color_override("icon_normal_color", UiStyle2D.TEXT_MUTED)
+	btn.add_theme_color_override("icon_pressed_color", UiStyle2D.GOLD_LIGHT)
+
+func _pill_style(active: bool, hover: bool) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.set_corner_radius_all(10)
+	box.content_margin_left = 10.0
+	box.content_margin_right = 10.0
+	box.content_margin_top = 5.0
+	box.content_margin_bottom = 5.0
+	box.bg_color = UiStyle2D.SURFACE_RAISED if (active or hover) else Color(0, 0, 0, 0)
+	box.border_width_left = 1
+	box.border_width_top = 1
+	box.border_width_right = 1
+	box.border_width_bottom = 1
+	box.border_color = UiStyle2D.GOLD if active else (UiStyle2D.BORDER if hover else UiStyle2D.HAIRLINE)
+	return box
 
 ## `nav` provient de `GameData.get_session_display_map().navContext`.
 func set_breadcrumb(nav: Dictionary) -> void:

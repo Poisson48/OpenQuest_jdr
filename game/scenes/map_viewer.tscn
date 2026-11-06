@@ -23,77 +23,175 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.101961, 0.0784314, 0.0627451, 1)
+color = Color(0.0784314, 0.0588235, 0.0431373, 1)
 
-[node name="VBox" type="VBoxContainer" parent="."]
+[node name="RootVBox" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = 12.0
-offset_right = -16.0
-offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 0
 
-[node name="TopBar" type="HBoxContainer" parent="VBox"]
+[node name="Header" type="PanelContainer" parent="RootVBox"]
+custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_type_variation = &"ToolbarPanel"
 
-[node name="BtnBack" type="Button" parent="VBox/TopBar"]
+[node name="HeaderVBox" type="VBoxContainer" parent="RootVBox/Header"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="HeaderMargin" type="MarginContainer" parent="RootVBox/Header/HeaderVBox"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 8
+
+[node name="HeaderRow" type="HBoxContainer" parent="RootVBox/Header/HeaderVBox/HeaderMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnBack" type="Button" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+tooltip_text = "Retour au Hub (Échap depuis la liste)"
+text = "Hub"
+
+[node name="LblBreadcrumb" type="Label" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "← Retour au Hub"
+theme_type_variation = &"EyebrowLabel"
+text = "CARTES /"
+vertical_alignment = 1
 
-[node name="TitleInput" type="LineEdit" parent="VBox/TopBar"]
+[node name="TitleBox" type="VBoxContainer" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="TitleInput" type="LineEdit" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow/TitleBox"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Titre de la carte"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 22
 
-[node name="MapTitle" type="Label" parent="VBox/TopBar"]
+[node name="MapTitle" type="Label" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow/TitleBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TitleLabel"
 text = "Carte"
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
 
-[node name="BtnSave" type="Button" parent="VBox/TopBar"]
+[node name="LblDirty" type="Label" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "✓ Enregistré"
+vertical_alignment = 1
+
+[node name="ModeRow" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow" instance=ExtResource("3_mode")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+
+[node name="BtnModeSimple" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow/ModeRow" index="1"]
+unique_name_in_owner = true
+
+[node name="BtnModeComplex" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow/ModeRow" index="2"]
+unique_name_in_owner = true
+
+[node name="LblModeHint" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow/ModeRow" index="3"]
+unique_name_in_owner = true
+
+[node name="BtnPreview" type="Button" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
-text = "💾 Enregistrer"
+theme_type_variation = &"GhostButton"
+tooltip_text = "Aperçu joueur de la carte (non enregistré)"
+text = "Aperçu"
 
-[node name="BtnImportJson" type="Button" parent="VBox/TopBar"]
+[node name="BtnEdit" type="Button" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+tooltip_text = "Repasser en mode édition"
+text = "Modifier"
+
+[node name="BtnImportJson" type="Button" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
+theme_type_variation = &"IconButton"
 tooltip_text = "Importer une carte depuis un fichier JSON (remplace la carte si même id)."
-text = "⬇ Importer JSON…"
 
-[node name="BtnExportJson" type="Button" parent="VBox/TopBar"]
+[node name="BtnExportJson" type="Button" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
+theme_type_variation = &"IconButton"
 tooltip_text = "Exporter la carte courante dans un fichier JSON lisible."
-text = "⬆ Exporter JSON…"
 
-[node name="BtnEdit" type="Button" parent="VBox/TopBar"]
+[node name="BtnSave" type="Button" parent="RootVBox/Header/HeaderVBox/HeaderMargin/HeaderRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"AccentButton"
+tooltip_text = "Enregistrer la carte (Ctrl+S)"
+text = "Enregistrer"
+
+[node name="HeaderHairline" type="ColorRect" parent="RootVBox/Header/HeaderVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0.227451, 0.184314, 0.129412, 1)
+
+[node name="ContentMargin" type="MarginContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="ContentVBox" type="VBoxContainer" parent="RootVBox/ContentMargin"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="LblIoStatus" type="Label" parent="RootVBox/ContentMargin/ContentVBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "✏️ Modifier"
+theme_type_variation = &"CaptionLabel"
+text = ""
+autowrap_mode = 3
 
-[node name="BtnPreview" type="Button" parent="VBox/TopBar"]
+[node name="EmptyState" type="CenterContainer" parent="RootVBox/ContentMargin/ContentVBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-text = "👁 Aperçu"
+size_flags_horizontal = 3
+size_flags_vertical = 3
 
-[node name="EditorPanel" type="VBoxContainer" parent="VBox"]
+[node name="EditorPanel" type="VBoxContainer" parent="RootVBox/ContentMargin/ContentVBox"]
 unique_name_in_owner = true
 clip_contents = true
 layout_mode = 2
@@ -101,44 +199,22 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="ModeRow" parent="VBox/EditorPanel" instance=ExtResource("3_mode")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="BtnModeSimple" parent="VBox/EditorPanel/ModeRow" index="1"]
-unique_name_in_owner = true
-
-[node name="BtnModeComplex" parent="VBox/EditorPanel/ModeRow" index="2"]
-unique_name_in_owner = true
-
-[node name="LblModeHint" parent="VBox/EditorPanel/ModeRow" index="3"]
-unique_name_in_owner = true
-
-[node name="LblIoStatus" type="Label" parent="VBox/EditorPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 12
-text = ""
-autowrap_mode = 3
-
-[node name="LblHint" type="Label" parent="VBox/EditorPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 12
-text = ""
-autowrap_mode = 3
-
-[node name="SimpleEditor" parent="VBox/EditorPanel" instance=ExtResource("4_simple")]
+[node name="SimpleEditor" parent="RootVBox/ContentMargin/ContentVBox/EditorPanel" instance=ExtResource("4_simple")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="MapEditor" parent="VBox/EditorPanel" instance=ExtResource("5_editor")]
+[node name="MapEditor" parent="RootVBox/ContentMargin/ContentVBox/EditorPanel" instance=ExtResource("5_editor")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="LblHint" type="Label" parent="RootVBox/ContentMargin/ContentVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = ""
+autowrap_mode = 3

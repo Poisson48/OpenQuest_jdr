@@ -3,63 +3,132 @@
 [node name="SimpleStage" type="VBoxContainer"]
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 0
 
 [node name="MapHeader" type="HBoxContainer" parent="."]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
 [node name="LblGrid" type="Label" parent="MapHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"HeadingLabel"
+theme_type_variation = &"EyebrowLabel"
 text = "Grille"
 
-[node name="ZoomRow" type="HBoxContainer" parent="MapHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="BtnZoomOut" type="Button" parent="MapHeader/ZoomRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 30)
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-text = "−"
-
-[node name="LblZoom" type="Label" parent="MapHeader/ZoomRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 0)
-layout_mode = 2
-theme_type_variation = &"HeadingLabel"
-text = "100%"
-horizontal_alignment = 1
-
-[node name="BtnZoomIn" type="Button" parent="MapHeader/ZoomRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 30)
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-text = "+"
-
-[node name="BtnZoomReset" type="Button" parent="MapHeader/ZoomRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 30)
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-text = "⟲"
-
-[node name="MapFrame" type="PanelContainer" parent="."]
+[node name="StageFrame" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_type_variation = &"InsetPanel"
+theme_type_variation = &"StagePanel"
 
-[node name="MapHost" type="Control" parent="MapFrame"]
-unique_name_in_owner = true
+[node name="StageMargin" type="MarginContainer" parent="StageFrame"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="StageBox" type="VBoxContainer" parent="StageFrame/StageMargin"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="CanvasArea" type="Control" parent="StageFrame/StageMargin/StageBox"]
+unique_name_in_owner = true
+clip_contents = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MapHost" type="Control" parent="StageFrame/StageMargin/StageBox/CanvasArea"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MetaPill" type="PanelContainer" parent="StageFrame/StageMargin/StageBox/CanvasArea"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 348.0
+offset_bottom = 42.0
+mouse_filter = 2
+theme_type_variation = &"PillPanel"
+
+[node name="LblMapMeta" type="Label" parent="StageFrame/StageMargin/StageBox/CanvasArea/MetaPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Carte"
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Footer" type="HBoxContainer" parent="StageFrame/StageMargin/StageBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HintPill" type="PanelContainer" parent="StageFrame/StageMargin/StageBox/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_type_variation = &"PillPanel"
+
+[node name="LblHint" type="Label" parent="StageFrame/StageMargin/StageBox/Footer/HintPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = ""
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="ZoomPill" type="PanelContainer" parent="StageFrame/StageMargin/StageBox/Footer"]
+layout_mode = 2
+theme_type_variation = &"PillPanel"
+
+[node name="ZoomRow" type="HBoxContainer" parent="StageFrame/StageMargin/StageBox/Footer/ZoomPill"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="BtnZoomOut" type="Button" parent="StageFrame/StageMargin/StageBox/Footer/ZoomPill/ZoomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_type_variation = &"IconButton"
+tooltip_text = "Zoom arrière (molette)"
+
+[node name="LblZoom" type="Label" parent="StageFrame/StageMargin/StageBox/Footer/ZoomPill/ZoomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+theme_type_variation = &"HeaderMedium"
+text = "100%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnZoomIn" type="Button" parent="StageFrame/StageMargin/StageBox/Footer/ZoomPill/ZoomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_type_variation = &"IconButton"
+tooltip_text = "Zoom avant (molette)"
+
+[node name="BtnZoomReset" type="Button" parent="StageFrame/StageMargin/StageBox/Footer/ZoomPill/ZoomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_type_variation = &"IconButton"
+tooltip_text = "Recadrer la carte (F)"

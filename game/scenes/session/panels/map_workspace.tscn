@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/session/panels/map_workspace.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/session/panels/map_navigator.tscn" id="2_navigator"]
 [ext_resource type="PackedScene" path="res://scenes/session/panels/map_stage.tscn" id="3_stage"]
 [ext_resource type="PackedScene" path="res://scenes/session/panels/map_toolbar.tscn" id="4_toolbar"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/map.svg" id="5_map_icon"]
 
 [node name="MapWorkspace" type="VBoxContainer"]
 anchors_preset = 15
@@ -13,8 +14,58 @@ grow_horizontal = 2
 grow_vertical = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 script = ExtResource("1_script")
+
+[node name="MapHeader" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderIcon" type="TextureRect" parent="MapHeader"]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_map_icon")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.560784, 0.478431, 0.247059, 1)
+
+[node name="Titles" type="VBoxContainer" parent="MapHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="LblMapEyebrow" type="Label" parent="MapHeader/Titles"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "CARTE DE SESSION"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="LblMapTitle" type="Label" parent="MapHeader/Titles"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_font_sizes/font_size = 18
+text = "Carte"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="BadgeRow" type="HBoxContainer" parent="MapHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="Rule" type="ColorRect" parent="."]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0.227451, 0.184314, 0.129412, 1)
 
 [node name="MapNavigator" parent="." instance=ExtResource("2_navigator")]
 unique_name_in_owner = true
@@ -35,7 +86,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_type_variation = &"InsetPanel"
+theme_type_variation = &"CardPanel"
 
 [node name="EmptyVBox" type="VBoxContainer" parent="EmptyState"]
 layout_mode = 2
@@ -74,4 +125,5 @@ text = "← Retour au Hub"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 40)
 layout_mode = 2
+theme_type_variation = &"GhostButton"
 text = "Ouvrir les Cartes"

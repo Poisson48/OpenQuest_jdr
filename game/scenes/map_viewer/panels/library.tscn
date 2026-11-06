@@ -3,143 +3,177 @@
 [ext_resource type="Script" path="res://scripts/maps/simple/simple_library_panel.gd" id="1_script"]
 
 [node name="Library" type="VBoxContainer"]
+custom_minimum_size = Vector2(340, 0)
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 6
+theme_override_constants/separation = 12
 script = ExtResource("1_script")
 
-[node name="LblTiles" type="Label" parent="."]
+[node name="LblPanelTitle" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "BIBLIOTHÈQUE"
+
+[node name="CardTiles" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardTiles"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblTiles" type="Label" parent="CardTiles/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "🖌 Tuiles"
+text = "Tuiles"
 
-[node name="TileScroll" type="ScrollContainer" parent="."]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-vertical_scroll_mode = 0
-
-[node name="TileBox" type="HBoxContainer" parent="TileScroll"]
+[node name="TileBox" type="HFlowContainer" parent="CardTiles/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
-[node name="LblMarkers" type="Label" parent="."]
+[node name="CardMarkers" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardMarkers"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblMarkers" type="Label" parent="CardMarkers/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "📍 Marqueurs"
+text = "Marqueurs"
 
-[node name="MarkerScroll" type="ScrollContainer" parent="."]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-vertical_scroll_mode = 0
-
-[node name="MarkerBox" type="HBoxContainer" parent="MarkerScroll"]
+[node name="MarkerBox" type="HFlowContainer" parent="CardMarkers/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
-[node name="LblProps" type="Label" parent="."]
+[node name="CardProps" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardProps"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblProps" type="Label" parent="CardProps/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "🏚 Décors"
+text = "Décors"
 
-[node name="PropCategoryRow" type="HBoxContainer" parent="."]
+[node name="PropCategoryRow" type="HFlowContainer" parent="CardProps/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
-[node name="PropActions" type="HBoxContainer" parent="."]
+[node name="PropActions" type="HBoxContainer" parent="CardProps/Body"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="BtnImportProps" type="Button" parent="PropActions"]
+[node name="BtnImportProps" type="Button" parent="CardProps/Body/PropActions"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Importer des images de décors (PNG/WebP/JPG) dans la catégorie sélectionnée."
-text = "⬇ Importer un décor…"
+text = "Importer un décor…"
 
-[node name="BtnRefreshProps" type="Button" parent="PropActions"]
+[node name="BtnRefreshProps" type="Button" parent="CardProps/Body/PropActions"]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Rafraîchir la liste des décors"
-text = "↺"
+text = ""
 
-[node name="LblImportSize" type="Label" parent="PropActions"]
+[node name="PropSizeRow" type="HBoxContainer" parent="CardProps/Body"]
 layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 11
-text = "Taille"
+theme_override_constants/separation = 8
 
-[node name="PropImportSize" type="SpinBox" parent="PropActions"]
+[node name="LblImportSize" type="Label" parent="CardProps/Body/PropSizeRow"]
+layout_mode = 2
+theme_type_variation = &"FieldLabel"
+text = "Taille par défaut"
+
+[node name="PropImportSize" type="SpinBox" parent="CardProps/Body/PropSizeRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(86, 0)
 layout_mode = 2
+size_flags_horizontal = 3
 min_value = 0.25
 max_value = 16.0
 step = 0.25
 value = 2.0
 tooltip_text = "Taille par défaut (en cases) des décors importés."
 
-[node name="LblImportHint" type="Label" parent="."]
+[node name="LblImportHint" type="Label" parent="CardProps/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 11
 text = ""
 autowrap_mode = 3
 
-[node name="PropScroll" type="ScrollContainer" parent="."]
-custom_minimum_size = Vector2(0, 160)
+[node name="PropHost" type="VBoxContainer" parent="CardProps/Body"]
 layout_mode = 2
-size_flags_vertical = 3
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
 
-[node name="PropGrid" type="GridContainer" parent="PropScroll"]
+[node name="PropEmptyHost" type="VBoxContainer" parent="CardProps/Body/PropHost"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PropGrid" type="GridContainer" parent="CardProps/Body/PropHost"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 columns = 2
 
-[node name="LblTemplates" type="Label" parent="."]
+[node name="CardTemplates" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardTemplates"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblTemplates" type="Label" parent="CardTemplates/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "🧩 Templates"
+text = "Templates"
 
-[node name="TemplateActions" type="HBoxContainer" parent="."]
+[node name="TemplateActions" type="HBoxContainer" parent="CardTemplates/Body"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="BtnSaveTemplate" type="Button" parent="TemplateActions"]
+[node name="BtnSaveTemplate" type="Button" parent="CardTemplates/Body/TemplateActions"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Enregistrer la sélection courante comme bloc réutilisable."
-text = "＋ Enregistrer la sélection…"
+text = "Enregistrer…"
 
-[node name="BtnRefreshTemplates" type="Button" parent="TemplateActions"]
+[node name="BtnRefreshTemplates" type="Button" parent="CardTemplates/Body/TemplateActions"]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Rafraîchir la liste des templates"
-text = "↺"
+text = ""
 
-[node name="LblTemplateHint" type="Label" parent="."]
+[node name="LblTemplateHint" type="Label" parent="CardTemplates/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 11
 text = ""
 autowrap_mode = 3
 
-[node name="TemplateScroll" type="ScrollContainer" parent="."]
+[node name="TemplateScroll" type="ScrollContainer" parent="CardTemplates/Body"]
 custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 
-[node name="TemplateList" type="VBoxContainer" parent="TemplateScroll"]
+[node name="TemplateList" type="VBoxContainer" parent="CardTemplates/Body/TemplateScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+theme_override_constants/separation = 4

@@ -56,12 +56,24 @@ func _ready() -> void:
 			hide()
 		)
 	%LblHelp.text = ToolsScript.shortcuts_text()
+	%LblHelp.add_theme_font_size_override("font_size", 12)
+	_apply_icons()
+
+## Icônes Lucide du menu (aucun emoji dans le chrome).
+func _apply_icons() -> void:
+	UiStyle2D.apply_icon(%BtnSave, "save")
+	UiStyle2D.apply_icon(%BtnUndo, "undo-2")
+	UiStyle2D.apply_icon(%BtnRedo, "redo-2")
+	UiStyle2D.apply_icon(%BtnFit, "maximize")
+	UiStyle2D.apply_icon(%BtnClearSel, "x")
+	UiStyle2D.apply_icon(%BtnImportJson, "download")
+	UiStyle2D.apply_icon(%BtnExportJson, "upload")
 
 func sync_policy(policy: String) -> void:
 	_set_policy_ui(policy)
 
 func open_centered() -> void:
-	popup_centered(Vector2i(340, 520))
+	popup_centered(Vector2i(420, 640))
 
 func _set_policy_ui(policy: String) -> void:
 	for key in _policy_buttons:

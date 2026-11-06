@@ -14,6 +14,7 @@ custom_minimum_size = Vector2(0, 220)
 size_flags_horizontal = 3
 size_flags_vertical = 3
 clip_contents = true
+theme_type_variation = &"StagePanel"
 script = ExtResource("1_script")
 
 [node name="SimpleMap" type="Control" parent="."]
@@ -30,3 +31,132 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 script = ExtResource("3_complex")
+
+[node name="Chrome" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+z_index = 10
+
+[node name="Margin" type="MarginContainer" parent="Chrome"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Column" type="VBoxContainer" parent="Chrome/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Spacer" type="Control" parent="Chrome/Margin/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="BottomBar" type="HBoxContainer" parent="Chrome/Margin/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="InfoPill" type="PanelContainer" parent="Chrome/Margin/Column/BottomBar"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"PillPanel"
+
+[node name="InfoRow" type="HBoxContainer" parent="Chrome/Margin/Column/BottomBar/InfoPill"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="IconInfo" type="TextureRect" parent="Chrome/Margin/Column/BottomBar/InfoPill/InfoRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.560784, 0.478431, 0.247059, 1)
+
+[node name="LblStageTitle" type="Label" parent="Chrome/Margin/Column/BottomBar/InfoPill/InfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.909804, 0.862745, 0.784314, 1)
+theme_override_font_sizes/font_size = 14
+text = "Carte"
+clip_text = true
+
+[node name="Dot" type="Label" parent="Chrome/Margin/Column/BottomBar/InfoPill/InfoRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CaptionLabel"
+text = "·"
+
+[node name="LblStageMode" type="Label" parent="Chrome/Margin/Column/BottomBar/InfoPill/InfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CaptionLabel"
+theme_override_colors/font_color = Color(0.909804, 0.772549, 0.278431, 1)
+text = "Simple"
+
+[node name="Dot2" type="Label" parent="Chrome/Margin/Column/BottomBar/InfoPill/InfoRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CaptionLabel"
+text = "·"
+
+[node name="LblStageScale" type="Label" parent="Chrome/Margin/Column/BottomBar/InfoPill/InfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CaptionLabel"
+text = "—"
+
+[node name="BottomSpacer" type="Control" parent="Chrome/Margin/Column/BottomBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="ZoomPill" type="PanelContainer" parent="Chrome/Margin/Column/BottomBar"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PillPanel"
+
+[node name="ZoomRow" type="HBoxContainer" parent="Chrome/Margin/Column/BottomBar/ZoomPill"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="BtnStageZoomOut" type="Button" parent="Chrome/Margin/Column/BottomBar/ZoomPill/ZoomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_type_variation = &"IconButton"
+tooltip_text = "Dézoomer"
+text = ""
+
+[node name="BtnStageZoomIn" type="Button" parent="Chrome/Margin/Column/BottomBar/ZoomPill/ZoomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_type_variation = &"IconButton"
+tooltip_text = "Zoomer"
+text = ""
+
+[node name="BtnStageFit" type="Button" parent="Chrome/Margin/Column/BottomBar/ZoomPill/ZoomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_type_variation = &"IconButton"
+tooltip_text = "Cadrer la carte"
+text = ""

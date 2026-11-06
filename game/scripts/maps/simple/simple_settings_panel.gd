@@ -2,11 +2,15 @@ extends VBoxContainer
 
 ## Réglages 2D : taille de grille, brouillard, échelle, fond de carte illustré.
 ##
-## La section « 🖼 Fond de carte (IA) » permet d'importer une illustration
+## La section « Fond de carte (IA) » permet d'importer une illustration
 ## générée à l'extérieur (l'application n'appelle aucune IA), de régler la
 ## taille d'une case en pixels de l'image (`cellPixels` / `grid.size`) et
-## d'afficher une grille discrète (`showGrid`). Le bouton « 💡 Comment générer
+## d'afficher une grille discrète (`showGrid`). Le bouton « Comment générer
 ## un fond ? » ouvre une aide avec un prompt pré-rempli et copiable.
+##
+## Refonte visuelle (charte docs/UI_2D_CHARTE.md §5) : cartes de section,
+## statut en pastille, aperçu miniature du fond, icônes Lucide, dialogue IA
+## stylé. Aucun changement d'API ni de comportement.
 
 signal size_changed
 signal fog_setting_changed
@@ -30,6 +34,10 @@ var _prompt_dialog: AcceptDialog
 var _prompt_edit: TextEdit
 var _style_edit: LineEdit
 var _prompt_status: Label
+## Chemin de la miniature affichée (évite de recharger à chaque sync).
+var _preview_path: String = ""
+## Voile assombri derrière le dialogue prompt IA.
+var _prompt_dim: ColorRect
 
 func _ready() -> void:
 	%SpinWidth.value_changed.connect(func(_v): size_changed.emit())
@@ -48,6 +56,31 @@ func _ready() -> void:
 		grid_changed.emit()
 	)
 	%ChkShowGrid.toggled.connect(func(_on): background_options_changed.emit())
+	_style_controls()
+
+## Icônes + variations de boutons (aucun emoji dans le chrome).
+func _style_controls() -> void:
+	var import_btn := %BtnBgImport as Button
+	import_btn.theme_type_variation = &"AccentButton"
+	import_btn.custom_minimum_size = Vector2(0, 36)
+	UiStyle2D.apply_icon(import_btn, "image-plus")
+	import_btn.tooltip_text = "Importer une image générée par une IA externe (PNG, JPG, WebP)"
+
+	var remove_btn := %BtnBgRemove as Button
+	remove_btn.theme_type_variation = &"GhostButton"
+	remove_btn.custom_minimum_size = Vector2(0, 36)
+	UiStyle2D.apply_icon(remove_btn, "trash-2")
+
+	var prompt_btn := %BtnBgPrompt as Button
+	prompt_btn.theme_type_variation = &"GhostButton"
+	UiStyle2D.apply_icon(prompt_btn, "circle-help")
+
+	var hide_btn := %BtnFogHide as Button
+	UiStyle2D.apply_icon(hide_btn, "eye-off")
+	var reveal_btn := %BtnFogReveal as Button
+	UiStyle2D.apply_icon(reveal_btn, "eye")
+
+	_apply_status_pill("neutral")
 
 func sync_from(map_data: Dictionary) -> void:
 	_map_ref = map_data
@@ -67,6 +100,75 @@ func _sync_background(map_data: Dictionary) -> void:
 	%BtnBgRemove.disabled = not _is_illustrated(map_data)
 	%SpinCellPixels.set_value_no_signal(float(cell_pixels(map_data)))
 	%ChkShowGrid.set_pressed_no_signal(bool(map_data.get("showGrid", false)))
+	_update_preview(map_data)
+	_update_status_tone(map_data)
+
+## Miniature du fond illustré (vignette cadrée 56×56 ; rien si aucun fond).
+func _update_preview(map_data: Dictionary) -> void:
+	var preview := %BgPreview as TextureRect
+	var frame := %BgPreviewFrame as Control
+	var path := _background_path(map_data) if _is_illustrated(map_data) else ""
+	if path == _preview_path:
+		return
+	_preview_path = path
+	if path.is_empty():
+		preview.texture = null
+		frame.visible = false
+		return
+	var texture := _load_preview_texture(path)
+	preview.texture = texture
+	frame.visible = texture != null
+
+func _load_preview_texture(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		var resource = load(path)
+		if resource is Texture2D:
+			return resource as Texture2D
+	var image := Image.new()
+	if image.load(path) != OK:
+		return null
+	if image.is_empty():
+		return null
+	return ImageTexture.create_from_image(image)
+
+## Tonalité de la pastille de statut (or = action active, pas ici).
+func _update_status_tone(map_data: Dictionary) -> void:
+	var tone := "neutral"
+	if _is_illustrated(map_data):
+		tone = "success" if not _background_path(map_data).is_empty() else "warning"
+	_apply_status_pill(tone)
+
+func _apply_status_pill(tone: String) -> void:
+	if not has_node("%BgStatusPill"):
+		return
+	var pill := %BgStatusPill as PanelContainer
+	var tone_color := UiStyle2D.TEXT_MUTED
+	match tone:
+		"success":
+			tone_color = UiStyle2D.SUCCESS
+		"warning":
+			tone_color = UiStyle2D.WARNING
+		"danger":
+			tone_color = UiStyle2D.DANGER
+		_:
+			tone_color = UiStyle2D.TEXT_MUTED
+	var style := StyleBoxFlat.new()
+	var tint := tone_color
+	tint.a = 0.12
+	style.bg_color = tint if tone != "neutral" else UiStyle2D.SURFACE_SUNKEN
+	style.set_corner_radius_all(8)
+	style.content_margin_left = UiStyle2D.SP_SM
+	style.content_margin_right = UiStyle2D.SP_SM
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	var border := tone_color
+	border.a = 0.45 if tone != "neutral" else 1.0
+	style.border_color = border if tone != "neutral" else UiStyle2D.HAIRLINE
+	pill.add_theme_stylebox_override("panel", style)
 
 # ===========================================================================
 # Fond de carte illustré
@@ -123,7 +225,11 @@ func focus_background() -> void:
 	if has_node("%BtnBgImport"):
 		%BtnBgImport.grab_focus()
 	if has_node("%LblBgStatus"):
-		%LblBgStatus.add_theme_color_override("font_color", ThemeColors.GOLD_LIGHT)
+		%LblBgStatus.add_theme_color_override("font_color", UiStyle2D.GOLD_LIGHT)
+
+# ===========================================================================
+# Dialogue « Comment générer un fond ? »
+# ===========================================================================
 
 ## Ouvre l'aide « comment générer un fond avec une IA externe ».
 func open_prompt_dialog() -> void:
@@ -131,7 +237,74 @@ func open_prompt_dialog() -> void:
 	refresh_prompt()
 	if _prompt_status:
 		_prompt_status.text = PROMPT_STATUS_IDLE
-	dialog.popup_centered(Vector2i(680, 620))
+	var available := Vector2(1280.0, 800.0)
+	var viewport := get_viewport()
+	if viewport != null:
+		available = viewport.get_visible_rect().size
+	var dialog_size := prompt_dialog_size(available)
+	dialog.popup_centered(dialog_size)
+	# Clamp : la barre de titre ne doit jamais passer sous le header de l'éditeur.
+	dialog.position = prompt_dialog_position(available, dialog_size)
+
+## Taille du dialogue bornée à l'écran : min(760, largeur-80) × min(620, hauteur-200).
+func prompt_dialog_size(available: Vector2) -> Vector2i:
+	var width := mini(760, maxi(420, int(available.x) - 80))
+	var height := mini(620, maxi(320, int(available.y) - 200))
+	return Vector2i(width, height)
+
+## Position centrée puis clampée : haut (barre de titre incluse) ≥ 72 px,
+## bas ≤ hauteur-24, gauche ≥ 24 px, droite ≤ largeur-24.
+func prompt_dialog_position(available: Vector2, dialog_size: Vector2i) -> Vector2i:
+	var vp := Vector2i(int(available.x), int(available.y))
+	var centered := Vector2i((vp.x - dialog_size.x) / 2, (vp.y - dialog_size.y) / 2)
+	var min_x := 24
+	var min_y := 72
+	var max_x := maxi(min_x, vp.x - dialog_size.x - 24)
+	var max_y := maxi(min_y, vp.y - dialog_size.y - 24)
+	return Vector2i(clampi(centered.x, min_x, max_x), clampi(centered.y, min_y, max_y))
+
+## Fond assombri derrière le dialogue (lisibilité) : ColorRect plein cadre
+## ajouté DANS la scène de l'éditeur (au-dessus de son contenu, sous les
+## sous-fenêtres intégrées), avec blocage des clics.
+func _show_prompt_dim() -> void:
+	if not is_inside_tree():
+		return
+	if _prompt_dim != null and is_instance_valid(_prompt_dim):
+		_prompt_dim.visible = true
+		return
+	var host := _editor_root()
+	if host == null:
+		return
+	_prompt_dim = ColorRect.new()
+	_prompt_dim.name = "PromptDim"
+	_prompt_dim.color = Color(0.04, 0.03, 0.02, 0.55)
+	_prompt_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.add_child(_prompt_dim)
+	_prompt_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+## Racine de l'éditeur (dernier Control avant la fenêtre) : c'est là que le
+## voile doit être posé pour assombrir tout l'éditeur.
+func _editor_root() -> Control:
+	var node: Node = self
+	var last: Control = null
+	while node != null:
+		if node is Control:
+			last = node as Control
+		var parent := node.get_parent()
+		if parent == null or not (parent is Control):
+			break
+		node = parent
+	return last
+
+func _hide_prompt_dim() -> void:
+	if _prompt_dim != null and is_instance_valid(_prompt_dim):
+		_prompt_dim.visible = false
+
+func _exit_tree() -> void:
+	_hide_prompt_dim()
+	if _prompt_dim != null and is_instance_valid(_prompt_dim):
+		_prompt_dim.queue_free()
+		_prompt_dim = null
 
 ## Prompt IA proposé, recomposé depuis le titre, le roster et le style saisi.
 func build_prompt() -> String:
@@ -178,52 +351,55 @@ func _ensure_prompt_dialog() -> AcceptDialog:
 	_prompt_dialog = AcceptDialog.new()
 	_prompt_dialog.title = "Générer un fond de carte avec une IA"
 	_prompt_dialog.ok_button_text = "Fermer"
+	_prompt_dialog.min_size = Vector2i(420, 320)
+	# Titre lisible (Cinzel, or) : le thème Window reste commun au jeu.
+	_prompt_dialog.add_theme_font_override("title_font", UiStyle2D.font_cinzel(600.0))
+	_prompt_dialog.add_theme_font_size_override("title_font_size", 18)
+	_prompt_dialog.add_theme_color_override("title_color", UiStyle2D.TEXT)
+	_prompt_dialog.add_theme_constant_override("title_height", 44)
+	# AcceptDialog étire son unique enfant Control : un seul VBox racine !
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 12)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prompt_dialog.add_child(root)
+
+	# Zone scrollable : les libellés autowrap ne font pas grandir la fenêtre,
+	# et le footer (Copier + feedback) reste toujours visible.
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 200)
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	box.custom_minimum_size = Vector2(640, 0)
-	_prompt_dialog.add_child(box)
+	box.add_theme_constant_override("separation", 12)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
 
 	var intro := Label.new()
 	intro.text = ("Le jeu n'appelle aucune IA : générez l'image dans l'outil de votre choix "
 		+ "(ChatGPT, Midjourney, Stable Diffusion…), puis importez-la avec « Importer un fond… ».")
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.theme_type_variation = &"CaptionLabel"
 	box.add_child(intro)
 
-	var style_lbl := Label.new()
-	style_lbl.text = "Style / ambiance"
-	style_lbl.add_theme_font_size_override("font_size", 11)
-	style_lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
-	box.add_child(style_lbl)
+	var style_box := UiStyle2D.section(box, "Style / ambiance", "Prompt IA")
 	_style_edit = LineEdit.new()
 	_style_edit.text = DEFAULT_STYLE
+	_style_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_edit.text_changed.connect(func(_t): refresh_prompt())
-	box.add_child(_style_edit)
+	style_box.add_child(_style_edit)
 
-	var prompt_lbl := Label.new()
-	prompt_lbl.text = "Prompt prêt à copier"
-	prompt_lbl.add_theme_font_size_override("font_size", 11)
-	prompt_lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
-	box.add_child(prompt_lbl)
+	var prompt_box := UiStyle2D.section(box, "Prompt prêt à copier", "Étape 1")
 	_prompt_edit = TextEdit.new()
 	_prompt_edit.custom_minimum_size = Vector2(0, 150)
+	_prompt_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_prompt_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	box.add_child(_prompt_edit)
+	prompt_box.add_child(_prompt_edit)
 
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 8)
-	box.add_child(actions)
-	var copy_btn := Button.new()
-	copy_btn.text = "Copier le prompt"
-	copy_btn.pressed.connect(func(): copy_prompt())
-	actions.add_child(copy_btn)
-	_prompt_status = Label.new()
-	_prompt_status.text = PROMPT_STATUS_IDLE
-	_prompt_status.add_theme_color_override("font_color", ThemeColors.GOLD_LIGHT)
-	actions.add_child(_prompt_status)
-
+	var advice_box := UiStyle2D.section(box, "Recommandations", "Étape 2")
 	var advice := Label.new()
 	advice.text = "\n".join([
-		"Recommandations pour une image exploitable :",
 		"• Résolution ≥ 1024 px de large (idéalement 1536–2048 px).",
 		"• Vue du dessus ou 3/4 plongeante, orthographique, un seul point de vue.",
 		"• Aucun texte, aucune UI, aucune grille, aucune boussole incrustés.",
@@ -232,12 +408,43 @@ func _ensure_prompt_dialog() -> AcceptDialog:
 		"• Murs et contours lisibles ; zones d'intérêt dégagées pour tracer les lieux.",
 	])
 	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	advice.add_theme_font_size_override("font_size", 11)
-	advice.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
-	box.add_child(advice)
+	advice.theme_type_variation = &"CaptionLabel"
+	advice_box.add_child(advice)
+
+	# Footer toujours visible, hors zone scrollable.
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	root.add_child(footer)
+	var copy_btn := Button.new()
+	copy_btn.text = "Copier le prompt"
+	copy_btn.theme_type_variation = &"AccentButton"
+	copy_btn.custom_minimum_size = Vector2(0, 34)
+	UiStyle2D.apply_icon(copy_btn, "copy")
+	copy_btn.pressed.connect(func(): copy_prompt())
+	footer.add_child(copy_btn)
+	_prompt_status = Label.new()
+	_prompt_status.text = PROMPT_STATUS_IDLE
+	_prompt_status.theme_type_variation = &"CaptionLabel"
+	_prompt_status.add_theme_color_override("font_color", UiStyle2D.SUCCESS)
+	_prompt_status.clip_text = true
+	_prompt_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_prompt_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prompt_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	footer.add_child(_prompt_status)
 
 	add_child(_prompt_dialog)
+	UiStyle2D.style_dialog(_prompt_dialog)
+	_prompt_dialog.about_to_popup.connect(_show_prompt_dim)
+	_prompt_dialog.visibility_changed.connect(_on_prompt_visibility_changed)
+	refresh_prompt()
 	return _prompt_dialog
+
+## Le voile suit la visibilité réelle du dialogue (Godot 4 n'a pas `popup_hide`).
+func _on_prompt_visibility_changed() -> void:
+	if _prompt_dialog != null and _prompt_dialog.visible:
+		_show_prompt_dim()
+	else:
+		_hide_prompt_dim()
 
 func grid_size() -> Vector2i:
 	return Vector2i(int(%SpinWidth.value), int(%SpinHeight.value))

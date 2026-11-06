@@ -31,12 +31,21 @@ signal view_changed
 ## Insets HUD immersif (gauche, haut, droite, bas) — repli si le HUD n'a pas encore mesuré.
 ## Pas une colonne héros : le fallback doit laisser une carte jouable en 2x2 (~1720×696).
 const IMMERSIVE_INSET := Vector4(16.0, 52.0, 260.0, 120.0)
+## Taille de case de référence pour traduire l'échelle en pourcentage lisible.
+const REFERENCE_CELL_PX := 64.0
 const SpeechBubbles := preload("res://scripts/session/panels/speech_bubble_overlay.gd")
 
 @onready var _simple: Control = %SimpleMap
 @onready var _complex: Control = %ComplexMap
+@onready var _chrome: Control = %Chrome
+@onready var _info_icon: TextureRect = %IconInfo
+@onready var _info_title: Label = %LblStageTitle
+@onready var _info_mode: Label = %LblStageMode
+@onready var _info_scale: Label = %LblStageScale
 
 var _mode: String = MapMode.SIMPLE
+## Dernière carte configurée : alimente la pill d'info du stage (titre, mode).
+var _display_map: Dictionary = {}
 var _immersive: bool = false
 var _immersive_inset: Vector4 = IMMERSIVE_INSET
 var _loaded_map_id: String = ""
@@ -51,7 +60,7 @@ var _fog_tool_reveal: bool = true
 var _pending_fog_cells: Array = []
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", SessionStyle.flat_stylebox(ThemeColors.SURFACE_DEEP, 4))
+	# Cadre de carte : la variation `StagePanel` du thème porte radius/hairline.
 	_bubbles = SpeechBubbles.new()
 	_bubbles.name = "SpeechBubbles"
 	_bubbles.set_projector(_project_grid)
@@ -96,6 +105,16 @@ func _ready() -> void:
 		_complex.area_activate_requested.connect(func(area: Dictionary): area_activate_requested.emit(area))
 	_complex.zoom_changed.connect(func(_z: float): view_changed.emit())
 	resized.connect(_on_resized)
+	# Contrôles de zoom flottants du stage (même API que le navigateur).
+	%BtnStageZoomOut.pressed.connect(zoom_out)
+	%BtnStageZoomIn.pressed.connect(zoom_in)
+	%BtnStageFit.pressed.connect(fit)
+	UiStyle2D.apply_icon(%BtnStageZoomOut, "zoom-out")
+	UiStyle2D.apply_icon(%BtnStageZoomIn, "zoom-in")
+	UiStyle2D.apply_icon(%BtnStageFit, "maximize")
+	_info_icon.texture = UiStyle2D.icon("map")
+	view_changed.connect(_update_stage_info)
+	_update_stage_info()
 
 # ---------------------------------------------------------------------------
 # Affichage
@@ -108,6 +127,7 @@ func configure(payload: Dictionary) -> void:
 	if display_map.is_empty():
 		return
 	_mode = str(payload.get("mode", MapMode.SIMPLE))
+	_display_map = display_map.duplicate(true)
 	var complex_mode := MapMode.is_complex(_mode)
 	_simple.visible = not complex_mode
 	_complex.visible = complex_mode
@@ -296,9 +316,13 @@ func set_immersive(on: bool) -> void:
 		return
 	_immersive = on
 	_apply_view_inset()
-	add_theme_stylebox_override("panel", SessionStyle.flat_stylebox(
-		ThemeColors.SURFACE_DEEP, 0 if on else 4
-	))
+	# Immersif : cadre effacé pour laisser la carte plein écran sous le HUD.
+	if on:
+		add_theme_stylebox_override("panel", SessionStyle.flat_stylebox(
+			ThemeColors.SURFACE_DEEP, 0
+		))
+	else:
+		remove_theme_stylebox_override("panel")
 	_arm_fit()
 
 ## Recalcule le cadrage immersif depuis les tailles réelles du HUD (journal, hero, barres).
@@ -372,6 +396,43 @@ func get_effective_scale() -> float:
 		return float(renderer.get_effective_scale())
 	return 0.0
 
+# ---------------------------------------------------------------------------
+# Chrome du stage : pill d'info (titre, mode, échelle) et zoom flottant
+# ---------------------------------------------------------------------------
+
+## Met à jour la pill d'info en bas à gauche du cadre de carte.
+func _update_stage_info() -> void:
+	if _info_title == null or _display_map.is_empty():
+		return
+	var title := str(_display_map.get("title", "Carte")).strip_edges()
+	_info_title.text = title if not title.is_empty() else "Carte"
+	_info_title.tooltip_text = _info_title.text
+	var mode_text := "Simple"
+	if MapMode.is_complex(_mode):
+		mode_text = "Table"
+	elif MapData.has_method("is_illustrated_simple") and MapData.is_illustrated_simple(_display_map):
+		mode_text = "Illustré"
+	_info_mode.text = mode_text
+	var pixels := get_effective_scale()
+	var scale_text := "—"
+	if pixels > 0.0:
+		scale_text = "%d %% · %d×%d" % [
+			int(round(pixels / REFERENCE_CELL_PX * 100.0)),
+			int(_display_map.get("width", 0)),
+			int(_display_map.get("height", 0)),
+		]
+	_info_scale.text = scale_text
+
+## État de la chrome du stage (surface de test de la refonte UI).
+func get_stage_info() -> Dictionary:
+	return {
+		"title": _info_title.text if _info_title != null else "",
+		"mode": _info_mode.text if _info_mode != null else "",
+		"scale": _info_scale.text if _info_scale != null else "",
+		"chrome_visible": _chrome.visible if _chrome != null else false,
+		"zoom_buttons": _chrome.get_node_or_null("%BtnStageZoomIn") != null if _chrome != null else false,
+	}
+
 func get_view_state() -> Dictionary:
 	if MapMode.is_complex(_mode) and _complex.has_method("get_view_state"):
 		return _complex.get_view_state()
@@ -416,7 +477,9 @@ func _project_grid(grid: Vector2) -> Vector2:
 		var fallback := _fallback_grid()
 		gx = fallback.x
 		gy = fallback.y
-	return renderer.grid_to_screen(gx, gy, SpeechBubbles.LIFT_CELLS)
+	# La texture StagePanel ajoute des marges internes : le moteur reste ancré
+	# à sa propre origine, on replace la bulle dans le repère du stage.
+	return renderer.grid_to_screen(gx, gy, SpeechBubbles.LIFT_CELLS) + renderer.position
 
 func _fallback_grid() -> Vector2:
 	var renderer := active_renderer()
@@ -426,6 +489,7 @@ func _fallback_grid() -> Vector2:
 	return Vector2(4, 4)
 
 func _on_resized() -> void:
+	_update_stage_info()
 	if _pending_fit:
 		call_deferred("_flush_fit")
 

@@ -19,7 +19,8 @@ extends SceneTree
 ##     draw, filtre LINEAR, brouillard, grille ;
 ##   - fallback sans image (repli tuiles) ;
 ##   - non-régression d'une carte sans fond illustré (pixel/historique) ;
-##   - overlay polygon_preview + signal area_activated + navigation double-clic.
+##   - overlay polygon_preview + signal area_activated + navigation double-clic ;
+##   - badges de lieux en icônes Lucide (nom résolu, chargement, cache local).
 
 const MapInteractionScript := preload("res://scripts/maps/map_interaction.gd")
 const MAP_INTERACTIVE_PATH := "res://scripts/interactive_map.gd"
@@ -49,6 +50,7 @@ func _run() -> void:
 	await _test_illustrated_render()
 	await _test_fallback_without_image()
 	await _test_area_shapes_render()
+	_test_area_badge_icons()
 	await _test_regular_map_unchanged()
 	await _test_polygon_preview_and_click()
 	_cleanup()
@@ -521,12 +523,63 @@ func _test_area_shapes_render() -> void:
 		str(_md.get_area_at(map, 3.0, 1.8).get("id", "")) == "shape-polygon")
 	_assert("area_shapes_polygon_inactive_outside",
 		_md.get_area_at(map, 3.0, 2.9).is_empty())
+	# Badges lisibles sans crash aux zooms extrêmes (50 % et 300 %).
+	var zoom_anchor := Vector2(VIEW_SIZE) * 0.5
+	imap._apply_zoom(0.5, zoom_anchor)
+	draws_before = int(imap.get_draw_count())
+	for _i in range(2):
+		await process_frame
+	_assert("area_shapes_zoom_out_50", imap.get_draw_count() > draws_before)
+	imap._apply_zoom(6.0, zoom_anchor)
+	draws_before = int(imap.get_draw_count())
+	for _i in range(2):
+		await process_frame
+	_assert("area_shapes_zoom_in_300", imap.get_draw_count() > draws_before)
 	imap.queue_free()
 	viewport.queue_free()
 	await process_frame
 
 # ---------------------------------------------------------------------------
-# 9. Non-régression : cartes sans fond illustré
+# 9. Badges de lieux en icônes Lucide (socle UI) + cache local
+# ---------------------------------------------------------------------------
+
+func _test_area_badge_icons() -> void:
+	var interactive_script: GDScript = load(MAP_INTERACTIVE_PATH)
+	var imap: Control = interactive_script.new()
+	# Résolution du nom d'icône par type / effet d'interaction.
+	_assert("badge_icon_message",
+		imap.area_badge_icon_name({"interactionType": "message"}) == "message-square")
+	_assert("badge_icon_show_object",
+		imap.area_badge_icon_name({"interactionType": "effect", "interactionEffect": "show_object"}) == "package")
+	_assert("badge_icon_roll",
+		imap.area_badge_icon_name({"interactionType": "effect", "interactionEffect": "roll"}) == "dice-5")
+	_assert("badge_icon_reveal_fog",
+		imap.area_badge_icon_name({"interactionType": "effect", "interactionEffect": "reveal_fog"}) == "cloud")
+	_assert("badge_icon_other_effect",
+		imap.area_badge_icon_name({"interactionType": "effect", "interactionEffect": "inconnu"}) == "zap")
+	_assert("badge_icon_inactive_empty",
+		imap.area_badge_icon_name({"interactionType": "none"}).is_empty())
+	# Les cinq SVG du socle existent et se chargent.
+	for icon_name in ["message-square", "package", "dice-5", "cloud", "zap"]:
+		var path := "res://assets/icons/ui/%s.svg" % icon_name
+		_assert("badge_icon_file_%s" % icon_name, FileAccess.file_exists(path))
+	var message_area := {"interactionType": "message"}
+	var message_texture: Texture2D = imap.area_badge_texture(message_area)
+	_assert("badge_icon_message_texture", message_texture != null)
+	# Cache : deuxième appel = même texture, aucune entrée supplémentaire.
+	var cache_size := (imap._area_badge_icon_cache as Dictionary).size()
+	var message_texture_bis: Texture2D = imap.area_badge_texture(message_area)
+	_assert("badge_icon_cache_identity", message_texture_bis == message_texture)
+	_assert("badge_icon_cache_no_reload", (imap._area_badge_icon_cache as Dictionary).size() == cache_size)
+	# Tous les effets résolvent une texture non nulle.
+	for effect_id in ["show_object", "roll", "reveal_fog", "inconnu"]:
+		var texture: Texture2D = imap.area_badge_texture(
+			{"interactionType": "effect", "interactionEffect": effect_id})
+		_assert("badge_icon_texture_%s" % effect_id, texture != null)
+	imap.free()
+
+# ---------------------------------------------------------------------------
+# 10. Non-régression : cartes sans fond illustré
 # ---------------------------------------------------------------------------
 
 func _test_regular_map_unchanged() -> void:
@@ -560,7 +613,7 @@ func _test_regular_map_unchanged() -> void:
 		await process_frame
 
 # ---------------------------------------------------------------------------
-# 10. Overlay polygon_preview + clic sur lieu interactif + navigation
+# 11. Overlay polygon_preview + clic sur lieu interactif + navigation
 # ---------------------------------------------------------------------------
 
 func _test_polygon_preview_and_click() -> void:

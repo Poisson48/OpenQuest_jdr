@@ -1,145 +1,127 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/maps/simple/simple_settings_panel.gd" id="1_script"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_thumb"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.101961, 0.0784314, 0.0627451, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.227451, 0.184314, 0.129412, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [node name="Settings" type="VBoxContainer"]
+custom_minimum_size = Vector2(340, 0)
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 6
+theme_override_constants/separation = 12
 script = ExtResource("1_script")
 
-[node name="LblBg" type="Label" parent="."]
+[node name="CardMap" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardMap"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblMapEyebrow" type="Label" parent="CardMap/Body"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "CARTE 2D"
+
+[node name="LblSize" type="Label" parent="CardMap/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "🖼 Fond de carte (IA)"
+text = "Dimensions"
 
-[node name="LblBgStatus" type="Label" parent="."]
-unique_name_in_owner = true
+[node name="SizeRow" type="HBoxContainer" parent="CardMap/Body"]
 layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 11
-text = "Aucun fond — carte en tuiles"
-autowrap_mode = 3
+theme_override_constants/separation = 8
 
-[node name="BtnBgImport" type="Button" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Importer un fond…"
-tooltip_text = "Importer une image générée par une IA externe (PNG, JPG, WebP)"
-
-[node name="BtnBgRemove" type="Button" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
-disabled = true
-text = "Retirer le fond"
-tooltip_text = "Revenir au rendu par tuiles (la carte reste utilisable)"
-
-[node name="BgPixelsRow" type="HBoxContainer" parent="."]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="LblBgPixels" type="Label" parent="BgPixelsRow"]
-layout_mode = 2
-text = "Pixels par case"
-tooltip_text = "Taille d'une case en pixels de l'image (défaut 70)"
-
-[node name="SpinCellPixels" type="SpinBox" parent="BgPixelsRow"]
-unique_name_in_owner = true
+[node name="ColW" type="VBoxContainer" parent="CardMap/Body/SizeRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-min_value = 20.0
-max_value = 160.0
-step = 1.0
-value = 70.0
+theme_override_constants/separation = 4
 
-[node name="ChkShowGrid" type="CheckBox" parent="."]
+[node name="LblW" type="Label" parent="CardMap/Body/SizeRow/ColW"]
+layout_mode = 2
+theme_type_variation = &"FieldLabel"
+text = "Largeur (cases)"
+
+[node name="SpinWidth" type="SpinBox" parent="CardMap/Body/SizeRow/ColW"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Afficher la grille"
-tooltip_text = "Grille discrète (utile pour caler les lieux, à masquer en session)"
-
-[node name="BtnBgPrompt" type="Button" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
-text = "💡 Comment générer un fond ?"
-tooltip_text = "Ouvre un prompt IA prêt à copier et les recommandations d'image"
-
-[node name="BgSeparator" type="HSeparator" parent="."]
-layout_mode = 2
-
-[node name="LblSize" type="Label" parent="."]
-layout_mode = 2
-theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "📐 Grille"
-
-[node name="SizeRow" type="HBoxContainer" parent="."]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="LblW" type="Label" parent="SizeRow"]
-layout_mode = 2
-text = "L"
-
-[node name="SpinWidth" type="SpinBox" parent="SizeRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
 min_value = 4.0
 max_value = 96.0
 value = 16.0
 
-[node name="LblH" type="Label" parent="SizeRow"]
-layout_mode = 2
-text = "H"
-
-[node name="SpinHeight" type="SpinBox" parent="SizeRow"]
-unique_name_in_owner = true
+[node name="ColH" type="VBoxContainer" parent="CardMap/Body/SizeRow"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="LblH" type="Label" parent="CardMap/Body/SizeRow/ColH"]
+layout_mode = 2
+theme_type_variation = &"FieldLabel"
+text = "Hauteur (cases)"
+
+[node name="SpinHeight" type="SpinBox" parent="CardMap/Body/SizeRow/ColH"]
+unique_name_in_owner = true
+layout_mode = 2
 min_value = 4.0
 max_value = 64.0
 value = 12.0
 
-[node name="LblFog" type="Label" parent="."]
+[node name="LblFog" type="Label" parent="CardMap/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "🌫 Brouillard"
+text = "Brouillard"
 
-[node name="ChkFog" type="CheckBox" parent="."]
+[node name="ChkFog" type="CheckBox" parent="CardMap/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Activer le brouillard de guerre"
 
-[node name="FogRow" type="HBoxContainer" parent="."]
+[node name="FogRow" type="HBoxContainer" parent="CardMap/Body"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 8
 
-[node name="BtnFogHide" type="Button" parent="FogRow"]
+[node name="BtnFogHide" type="Button" parent="CardMap/Body/FogRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Tout masquer"
 
-[node name="BtnFogReveal" type="Button" parent="FogRow"]
+[node name="BtnFogReveal" type="Button" parent="CardMap/Body/FogRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Tout révéler"
 
-[node name="LblMeasure" type="Label" parent="."]
+[node name="LblMeasure" type="Label" parent="CardMap/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "📏 Échelle"
+text = "Échelle"
 
-[node name="MeasureRow" type="HBoxContainer" parent="."]
+[node name="MeasureRow" type="HBoxContainer" parent="CardMap/Body"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
-[node name="SpinMeasure" type="SpinBox" parent="MeasureRow"]
+[node name="LblMeasureCell" type="Label" parent="CardMap/Body/MeasureRow"]
+layout_mode = 2
+theme_type_variation = &"FieldLabel"
+text = "1 case ="
+
+[node name="SpinMeasure" type="SpinBox" parent="CardMap/Body/MeasureRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -148,16 +130,130 @@ max_value = 20.0
 step = 0.25
 value = 1.5
 
-[node name="EditUnit" type="LineEdit" parent="MeasureRow"]
+[node name="EditUnit" type="LineEdit" parent="CardMap/Body/MeasureRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 0)
+custom_minimum_size = Vector2(56, 0)
 layout_mode = 2
 text = "m"
 placeholder_text = "unité"
 
-[node name="LblHint" type="Label" parent="."]
+[node name="CardBackground" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardBackground"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblBg" type="Label" parent="CardBackground/Body"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "FOND DE CARTE (IA)"
+
+[node name="LblBgTitle" type="Label" parent="CardBackground/Body"]
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+text = "Fond illustré"
+
+[node name="BgStatusRow" type="HBoxContainer" parent="CardBackground/Body"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BgPreviewFrame" type="PanelContainer" parent="CardBackground/Body/BgStatusRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_thumb")
+
+[node name="BgPreview" type="TextureRect" parent="CardBackground/Body/BgStatusRow/BgPreviewFrame"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="BgStatusPill" type="PanelContainer" parent="CardBackground/Body/BgStatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+
+[node name="LblBgStatus" type="Label" parent="CardBackground/Body/BgStatusRow/BgStatusPill"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 11
+text = "Aucun fond — carte en tuiles"
+autowrap_mode = 3
+max_lines_visible = 3
+text_overrun_behavior = 3
+
+[node name="BgActions" type="VBoxContainer" parent="CardBackground/Body"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnBgImport" type="Button" parent="CardBackground/Body/BgActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Importer un fond…"
+tooltip_text = "Importer une image générée par une IA externe (PNG, JPG, WebP)"
+
+[node name="BtnBgRemove" type="Button" parent="CardBackground/Body/BgActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "Retirer le fond"
+tooltip_text = "Revenir au rendu par tuiles (la carte reste utilisable)"
+
+[node name="BgPixelsRow" type="HBoxContainer" parent="CardBackground/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblBgPixels" type="Label" parent="CardBackground/Body/BgPixelsRow"]
+layout_mode = 2
+theme_type_variation = &"FieldLabel"
+text = "Pixels par case"
+tooltip_text = "Taille d'une case en pixels de l'image (défaut 70)"
+
+[node name="SpinCellPixels" type="SpinBox" parent="CardBackground/Body/BgPixelsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 20.0
+max_value = 160.0
+step = 1.0
+value = 70.0
+
+[node name="ChkShowGrid" type="CheckBox" parent="CardBackground/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Afficher la grille"
+tooltip_text = "Grille discrète (utile pour caler les lieux, à masquer en session)"
+
+[node name="BtnBgPrompt" type="Button" parent="CardBackground/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Comment générer un fond ?"
+tooltip_text = "Ouvre un prompt IA prêt à copier et les recommandations d'image"
+
+[node name="CardHelp" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardHelp"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblHelpEyebrow" type="Label" parent="CardHelp/Body"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "AIDE"
+
+[node name="LblHint" type="Label" parent="CardHelp/Body"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
 text = "La grille 2D reste à plat. Murs, lumières et diorama restent dans l'éditeur complexe."
 autowrap_mode = 3

@@ -5,15 +5,22 @@ class_name MapObjectCard
 ## (nom + description + image) sans quitter la carte.
 ## Structure dans `scenes/session/panels/map_object_card.tscn`.
 ##
-## Même parti pris que `CharacterSheet` : un voile cliquable, un panneau centré,
-## Échap ferme. Le z_index de la scène (85) le place au-dessus du HUD joueur
-## immersif (40/45/50) et de la fiche (80).
+## Même parti pris que `CharacterSheet` : un voile cliquable plein écran, un
+## panneau parchemin CENTRÉ et borné (≈860×600 max, marges ≥ 60 px), Échap
+## ferme. Le z_index de la scène (85) le place au-dessus du HUD joueur immersif
+## (40/45/50) et de la fiche (80).
 
 signal closed
 
 const PLACEHOLDER := "Aucune illustration."
+## Panneau maximal : au-delà, la fiche masquerait la carte sans profit.
+const CARD_MAX_SIZE := Vector2(860.0, 600.0)
+## Marge totale (gauche + droite, haut + bas) préservée autour du panneau.
+const CARD_MARGIN := Vector2(120.0, 120.0)
+const CARD_MIN_SIZE := Vector2(260.0, 300.0)
 
 @onready var _dim: ColorRect = %Dim
+@onready var _frame: Control = %Frame
 @onready var _title: Label = %LblTitle
 @onready var _art: TextureRect = %Art
 @onready var _no_art: Label = %LblNoArt
@@ -26,6 +33,10 @@ func _ready() -> void:
 	%BtnClose.pressed.connect(close)
 	%BtnFooterClose.pressed.connect(close)
 	_dim.gui_input.connect(_on_dim_input)
+	# Chrome : croix Lucide, le libellé reste dans l'infobulle.
+	UiStyle2D.apply_icon(%BtnClose, "x")
+	resized.connect(_layout_frame)
+	_layout_frame()
 
 func open(card: Dictionary) -> void:
 	if not is_node_ready():
@@ -37,6 +48,7 @@ func open(card: Dictionary) -> void:
 	_body.text = text if not text.is_empty() else "Aucune description."
 	_load_art(str(_card.get("image", "")).strip_edges())
 	visible = true
+	_layout_frame()
 	move_to_front()
 	%BtnFooterClose.grab_focus()
 
@@ -48,6 +60,21 @@ func close() -> void:
 
 func is_open() -> bool:
 	return visible
+
+## Centre et borne le panneau : largeur/hauteur max, marges minimales autour.
+## Le voile (`Dim`) reste plein écran.
+func _layout_frame() -> void:
+	if _frame == null or not is_instance_valid(_frame):
+		return
+	var avail := size
+	var target := Vector2(
+		minf(CARD_MAX_SIZE.x, maxf(CARD_MIN_SIZE.x, avail.x - CARD_MARGIN.x)),
+		minf(CARD_MAX_SIZE.y, maxf(CARD_MIN_SIZE.y, avail.y - CARD_MARGIN.y)),
+	)
+	target.x = minf(target.x, maxf(160.0, avail.x))
+	target.y = minf(target.y, maxf(240.0, avail.y))
+	_frame.size = target
+	_frame.position = ((avail - target) * 0.5).round()
 
 ## Charge l'illustration : texture importée si elle existe, sinon repli sur le
 ## découpage portrait (PNG hors import), sinon placeholder.
@@ -95,4 +122,7 @@ func describe() -> Dictionary:
 		"text": _body.text if _body != null else "",
 		"has_image": _art != null and _art.texture != null,
 		"image_path": str(_card.get("image", "")),
+		"card_size": _frame.size if _frame != null else Vector2.ZERO,
+		"image_height": _art.get_parent().size.y if _art != null and _art.get_parent() is Control else 0.0,
+		"body_height": _body.size.y if _body != null else 0.0,
 	}

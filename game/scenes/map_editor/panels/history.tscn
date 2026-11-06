@@ -3,43 +3,85 @@
 [ext_resource type="Script" path="res://scripts/maps/editor/map_editor_history_panel.gd" id="1_script"]
 
 [node name="Historique" type="VBoxContainer"]
+custom_minimum_size = Vector2(340, 0)
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 4
+theme_override_constants/separation = 12
 script = ExtResource("1_script")
 
-[node name="LblHistory" type="Label" parent="."]
+[node name="LblPanelTitle" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "HISTORIQUE"
+
+[node name="CardHistory" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardHistory"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="CardHistory/Body"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleBox" type="VBoxContainer" parent="CardHistory/Body/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="LblHistory" type="Label" parent="CardHistory/Body/Header/TitleBox"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "PILE D'ACTIONS"
+
+[node name="LblHistoryTitle" type="Label" parent="CardHistory/Body/Header/TitleBox"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "🕘 Historique"
+text = "Actions récentes"
 
-[node name="HistoryActions" type="HBoxContainer" parent="."]
+[node name="HistoryActions" type="HBoxContainer" parent="CardHistory/Body/Header"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="BtnUndo" type="Button" parent="HistoryActions"]
+[node name="BtnUndo" type="Button" parent="CardHistory/Body/Header/HistoryActions"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "↶ Annuler"
+text = "Annuler"
+tooltip_text = "Annuler la dernière action (Ctrl+Z)"
 
-[node name="BtnRedo" type="Button" parent="HistoryActions"]
+[node name="BtnRedo" type="Button" parent="CardHistory/Body/Header/HistoryActions"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "↷ Rétablir"
+text = "Rétablir"
+tooltip_text = "Rétablir l'action annulée (Ctrl+Y)"
 
-[node name="HistoryList" type="VBoxContainer" parent="."]
+[node name="HistoryList" type="VBoxContainer" parent="CardHistory/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 1
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
-[node name="LblShortcuts" type="Label" parent="."]
+[node name="CardShortcuts" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Body" type="VBoxContainer" parent="CardShortcuts"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblShortcutsEyebrow" type="Label" parent="CardShortcuts/Body"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "RACCOURCIS"
+
+[node name="LblShortcuts" type="Label" parent="CardShortcuts/Body"]
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "⌨ Raccourcis"
+text = "Clavier"
 
-[node name="ShortcutsHost" type="VBoxContainer" parent="."]
+[node name="ShortcutsHost" type="VBoxContainer" parent="CardShortcuts/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 4

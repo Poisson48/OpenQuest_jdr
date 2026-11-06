@@ -26,6 +26,12 @@ var _import_confirm_dialog: ConfirmationDialog
 var _pending_import_path: String = ""
 var _last_io_error: String = ""
 
+# --- Chrome « Atelier » (charte docs/UI_2D_CHARTE.md §5) --------------------
+var _lbl_dirty: Label
+var _breadcrumb_lbl: Label
+var _empty_state: CenterContainer
+var _dirty_tween: Tween
+
 func _ready() -> void:
 	%BtnBack.pressed.connect(_request_back_to_hub)
 	_edit_mode = MapData.editor_mode == "edit"
@@ -36,12 +42,30 @@ func _ready() -> void:
 	var vp := get_viewport()
 	if vp and not vp.size_changed.is_connected(_on_viewer_resized):
 		vp.size_changed.connect(_on_viewer_resized)
+	_on_viewer_resized()
 
 func _on_viewer_resized() -> void:
+	_apply_responsive_chrome()
 	if _complex_editor == null or not _complex_editor.visible:
 		return
 	if _complex_editor.has_method("_on_viewport_size_changed"):
 		_complex_editor.call("_on_viewport_size_changed")
+
+## 1024 px : on masque les éléments secondaires du header (fil d'Ariane, état,
+## label MODE) pour ne jamais couper un bouton d'action.
+func _apply_responsive_chrome() -> void:
+	var compact := size.x < 1180.0
+	if _breadcrumb_lbl:
+		_breadcrumb_lbl.visible = not compact
+	if _lbl_dirty:
+		_lbl_dirty.visible = not compact
+	if _mode_hint_lbl:
+		_mode_hint_lbl.visible = false
+	var mode_row := get_node_or_null("%ModeRow")
+	if mode_row != null:
+		var mode_label := mode_row.get_node_or_null("LblMode")
+		if mode_label:
+			mode_label.visible = not compact
 
 # ===========================================================================
 # Garde de sauvegarde (retour au Hub)
@@ -81,6 +105,7 @@ func _ensure_quit_dialog() -> ConfirmationDialog:
 	_quit_dialog.confirmed.connect(_on_quit_dialog_save)
 	_quit_dialog.custom_action.connect(_on_quit_dialog_custom_action)
 	add_child(_quit_dialog)
+	UiStyle2D.style_dialog(_quit_dialog)
 	return _quit_dialog
 
 func _on_quit_dialog_save() -> void:
@@ -107,8 +132,8 @@ func _set_io_status(text: String, is_error: bool = false) -> void:
 		if not text.is_empty():
 			print("[carte JSON] ", text)
 		return
-	_io_status_lbl.text = text
-	var color := Color(0.92, 0.42, 0.36) if is_error else Color(0.86, 0.76, 0.42)
+	_io_status_lbl.text = "" if text.is_empty() else ("⚠ %s" if is_error else "✓ %s") % text
+	var color := UiStyle2D.DANGER if is_error else UiStyle2D.SUCCESS
 	_io_status_lbl.add_theme_color_override("font_color", color)
 
 ## Écrit une carte en JSON indenté. Renvoie OK ou une erreur Godot.
@@ -216,6 +241,7 @@ func _make_file_dialog(title: String, mode: int, filters: Array) -> FileDialog:
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.filters = PackedStringArray(filters)
 	add_child(dialog)
+	UiStyle2D.style_file_dialog(dialog)
 	return dialog
 
 func _open_json_import_dialog() -> void:
@@ -288,6 +314,7 @@ func _ensure_import_confirm_dialog() -> ConfirmationDialog:
 		_pending_import_path = ""
 	)
 	add_child(_import_confirm_dialog)
+	UiStyle2D.style_dialog(_import_confirm_dialog)
 	return _import_confirm_dialog
 
 func _bind_ui() -> void:
@@ -299,6 +326,11 @@ func _bind_ui() -> void:
 	_simple_editor = %SimpleEditor
 	_complex_editor = %MapEditor
 	_io_status_lbl = %LblIoStatus
+	_lbl_dirty = %LblDirty
+	_breadcrumb_lbl = %LblBreadcrumb
+	_empty_state = %EmptyState
+	_apply_chrome_icons()
+	_build_empty_state()
 
 	%BtnSave.pressed.connect(_save_map)
 	%BtnImportJson.pressed.connect(_open_json_import_dialog)
@@ -330,10 +362,45 @@ func _bind_ui() -> void:
 		_simple_editor.save_requested.connect(func():
 			_map_data = _simple_editor.apply_to_map_data()
 			_sync_title_from_map()
+			_refresh_dirty_indicator()
 		)
+		if _simple_editor.doc != null:
+			_simple_editor.doc.changed.connect(func(_reason): _refresh_dirty_indicator())
 		_wire_simple_esc_menu()
 	if _complex_editor:
 		_complex_editor.open_map_requested.connect(_on_editor_open_map)
+		var complex_doc = _complex_editor.get("doc")
+		if complex_doc != null and complex_doc.has_signal("changed"):
+			complex_doc.changed.connect(func(_reason): _refresh_dirty_indicator())
+
+## Icônes Lucide du chrome (aucun emoji dans l'interface).
+func _apply_chrome_icons() -> void:
+	UiStyle2D.apply_icon(%BtnBack, "arrow-left")
+	UiStyle2D.apply_icon(%BtnSave, "save")
+	UiStyle2D.apply_icon(%BtnImportJson, "download")
+	UiStyle2D.apply_icon(%BtnExportJson, "upload")
+	UiStyle2D.apply_icon(%BtnPreview, "eye")
+	UiStyle2D.apply_icon(%BtnEdit, "feather")
+	UiStyle2D.apply_icon(_btn_mode_simple, "grid-3x3")
+	UiStyle2D.apply_icon(_btn_mode_complex, "layers")
+	%BtnBack.text = "Hub"
+	%BtnSave.text = "Enregistrer"
+	%BtnPreview.text = "Aperçu"
+	%BtnEdit.text = "Modifier"
+	%BtnImportJson.text = ""
+	%BtnExportJson.text = ""
+	%BtnImportJson.tooltip_text = "Importer une carte depuis un fichier JSON."
+	%BtnExportJson.tooltip_text = "Exporter la carte courante en JSON."
+
+## État vide quand aucune carte n'a pu être ouverte.
+func _build_empty_state() -> void:
+	if _empty_state == null:
+		return
+	for child in _empty_state.get_children():
+		child.queue_free()
+	_empty_state.add_child(UiStyle2D.empty_state(
+		"map", "Aucune carte ouverte",
+		"Créez une carte depuis le Hub, puis ouvrez-la en édition pour la composer."))
 
 ## L'éditeur simple réutilise le menu Échap du mode complexe : ses boutons
 ## Importer/Exporter JSON sont déjà présents mais non branchés côté simple.
@@ -354,6 +421,45 @@ func _sync_chrome() -> void:
 	%BtnPreview.visible = _edit_mode
 	%BtnImportJson.visible = _edit_mode
 	%BtnExportJson.visible = _edit_mode
+	var empty := _map_data.is_empty()
+	if _empty_state:
+		_empty_state.visible = empty
+	if %EditorPanel:
+		%EditorPanel.visible = not empty
+	if empty:
+		%BtnSave.visible = false
+		%BtnEdit.visible = false
+		%BtnPreview.visible = false
+	_refresh_dirty_indicator()
+
+## Indicateur « ● Modifié / ✓ Enregistré » avec pulsation douce quand sale.
+func _refresh_dirty_indicator() -> void:
+	if _lbl_dirty == null:
+		return
+	var dirty := not _map_data.is_empty() and _editor_doc_dirty()
+	if _edit_mode or _map_data.is_empty():
+		_lbl_dirty.text = "● Modifié" if dirty else "✓ Enregistré"
+		_lbl_dirty.add_theme_color_override("font_color",
+			UiStyle2D.GOLD_LIGHT if dirty else UiStyle2D.SUCCESS)
+	else:
+		_lbl_dirty.text = "Aperçu"
+		_lbl_dirty.add_theme_color_override("font_color", UiStyle2D.TEXT_MUTED)
+	_set_dirty_pulse(dirty)
+
+func _set_dirty_pulse(dirty: bool) -> void:
+	if _lbl_dirty == null:
+		return
+	if not dirty:
+		if _dirty_tween != null:
+			_dirty_tween.kill()
+			_dirty_tween = null
+		_lbl_dirty.modulate = Color.WHITE
+		return
+	if _dirty_tween != null:
+		return
+	_dirty_tween = create_tween().set_loops()
+	_dirty_tween.tween_property(_lbl_dirty, "modulate:a", 0.55, 0.6)
+	_dirty_tween.tween_property(_lbl_dirty, "modulate:a", 1.0, 0.6)
 
 func _sync_render_mode_ui() -> void:
 	if _btn_mode_simple == null or _map_data.is_empty():
@@ -417,6 +523,7 @@ func _sync_editor_mode() -> void:
 			_complex_editor.load_map(_map_data)
 	if _hint_lbl:
 		_hint_lbl.visible = is_complex and not _edit_mode
+	_refresh_dirty_indicator()
 
 func _load_map() -> void:
 	_map_data = {}
@@ -425,7 +532,8 @@ func _load_map() -> void:
 	if _map_data.is_empty() and not MapData.maps.is_empty():
 		_map_data = MapData.maps[0].duplicate(true)
 	if _map_data.is_empty():
-		title_lbl.text = "🗺️ Aucune carte"
+		title_lbl.text = "Aucune carte"
+		_sync_chrome()
 		return
 
 	_set_io_status("", false)
@@ -436,6 +544,7 @@ func _load_map() -> void:
 	_sync_editor_mode()
 	_refresh_map_view(true)
 	_apply_pending_simple_section()
+	_sync_chrome()
 
 ## Le Hub peut demander d'ouvrir directement une section des réglages 2D
 ## (bouton « Carte illustrée » → section Fond de carte).
@@ -453,7 +562,9 @@ func _sync_title_from_map() -> void:
 	var title: String = _map_data.get("title", "Carte")
 	if _title_input:
 		_title_input.text = title
-	title_lbl.text = "🗺️ %s" % title
+	title_lbl.text = title
+	# Ellipsis à l'écran, titre complet en infobulle.
+	title_lbl.tooltip_text = title
 
 func _apply_pending_link_target() -> void:
 	if MapData.pending_link_target_id.is_empty():
@@ -521,7 +632,19 @@ func _save_map() -> void:
 	else:
 		MapData.update_map(_map_data)
 	_unsaved_before_preview = false
-	title_lbl.text = "🗺️ %s" % _map_data.get("title", "Carte")
+	title_lbl.text = str(_map_data.get("title", "Carte"))
+	_refresh_dirty_indicator()
+
+## Ctrl+S en secours : l'éditeur 2D gère déjà le raccourci ; ce repli sert quand
+## le focus est dans un champ du header.
+func _unhandled_input(event: InputEvent) -> void:
+	if not _edit_mode or _map_data.is_empty():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key := event as InputEventKey
+		if key.ctrl_pressed and key.keycode == KEY_S:
+			_save_map()
+			accept_event()
 
 func _rebuild_for_mode() -> void:
 	_sync_chrome()

@@ -19,6 +19,10 @@ signal object_card_requested(card: Dictionary)
 @onready var stage: MapStagePanel = %MapStage
 @onready var toolbar: MapToolbarPanel = %MapToolbar
 @onready var _empty_state: PanelContainer = %EmptyState
+@onready var _header: HBoxContainer = %MapHeader
+@onready var _header_title: Label = %LblMapTitle
+@onready var _header_eyebrow: Label = %LblMapEyebrow
+@onready var _badges: HBoxContainer = %BadgeRow
 
 var _active_map_id: String = ""
 var _tool: Dictionary = {}
@@ -141,6 +145,7 @@ func refresh() -> void:
 	if _tool.is_empty() or (not _is_gm and SessionToolRegistry.is_place_tool(_tool)):
 		_tool = SessionToolRegistry.default_tool()
 
+	_update_header(display_map)
 	_render_navigator(ctx, map_ids, active_id)
 	_render_toolbar(state, display_map)
 	_configure_stage(state, ctx, map_id)
@@ -149,6 +154,8 @@ func refresh() -> void:
 func _show_empty_state(on: bool) -> void:
 	if _empty_state:
 		_empty_state.visible = on
+	if _header:
+		_header.visible = not on and not _immersive
 	navigator.visible = not on and not _immersive
 	stage.visible = not on
 	toolbar.visible = not on and not _immersive
@@ -166,12 +173,44 @@ func _on_empty_maps_pressed() -> void:
 func _apply_chrome_visibility() -> void:
 	if _empty_state and _empty_state.visible:
 		return
+	if _header:
+		_header.visible = not _immersive
 	if _immersive:
 		navigator.visible = false
 		toolbar.visible = false
 	else:
 		navigator.visible = true
 		toolbar.visible = true
+
+## Entête du panneau carte : titre de la carte + pastilles d'état (mode de
+## rendu, vue joueur). Purement présentationnel — les tests lisent `describe()`.
+func _update_header(display_map: Dictionary) -> void:
+	if _header_title == null:
+		return
+	var title := str(display_map.get("title", "Carte")).strip_edges()
+	_header_title.text = title if not title.is_empty() else "Carte"
+	_header_title.tooltip_text = _header_title.text
+	if _header_eyebrow != null:
+		_header_eyebrow.text = "CARTE DE SESSION"
+	if _badges == null:
+		return
+	for child in _badges.get_children():
+		_badges.remove_child(child)
+		child.queue_free()
+	var mode_label := "Plan"
+	var mode_tone := "neutral"
+	if _explore_mode or MapMode.is_complex(_mode):
+		mode_label = "Table"
+	elif MapData.has_method("is_illustrated_simple") and MapData.is_illustrated_simple(display_map):
+		mode_label = "Illustré"
+		mode_tone = "success"
+	_badges.add_child(UiStyle2D.status_pill(mode_label, mode_tone))
+	if _player_preview:
+		_badges.add_child(UiStyle2D.status_pill("Vue joueur", "warning"))
+	elif not _is_gm:
+		_badges.add_child(UiStyle2D.status_pill("Vue joueur", "warning"))
+	if _readonly:
+		_badges.add_child(UiStyle2D.status_pill("Terminée", "danger"))
 
 ## Décrit l'état carte — utilisé par les tests de mise en page.
 func describe() -> Dictionary:
@@ -194,7 +233,23 @@ func describe() -> Dictionary:
 		"simple_overlay": stage.get_simple_overlay() if stage else {},
 		"last_interaction": _last_interaction.duplicate(true),
 		"object_card_open": _object_card_open,
+		"header_visible": _header.visible if _header else false,
+		"header_title": _header_title.text if _header_title else "",
+		"badges": _badge_texts(),
+		"stage_info": stage.get_stage_info() if stage and stage.has_method("get_stage_info") else {},
+		"toolbar": toolbar.describe() if toolbar and toolbar.has_method("describe") else {},
 	}
+
+## Libellés des pastilles d'état de l'entête (surface de test).
+func _badge_texts() -> Array:
+	var out: Array = []
+	if _badges == null:
+		return out
+	for child in _badges.get_children():
+		var label := child.get_node_or_null("PillLabel")
+		if label is Label:
+			out.append((label as Label).text)
+	return out
 
 func show_npc_speech(speaker: String, text: String) -> void:
 	if stage == null:

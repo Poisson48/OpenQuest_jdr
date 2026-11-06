@@ -30,6 +30,15 @@ const SimpleTilesetScript := preload("res://scripts/maps/simple/simple_tileset.g
 const SimpleCharactersScript := preload("res://scripts/maps/simple/simple_characters.gd")
 const SimplePropsScript := preload("res://scripts/maps/simple/simple_props.gd")
 const EffectPresetsScript := preload("res://scripts/maps/map_effect_presets.gd")
+## Socle d'icônes UI (Lucide) : badges de lieux sur le canvas carte.
+const AREA_BADGE_ICON_DIR := "res://assets/icons/ui/"
+const AREA_BADGE_ICONS := {
+	"message": "message-square",
+	"show_object": "package",
+	"roll": "dice-5",
+	"reveal_fog": "cloud",
+	"effect": "zap",
+}
 
 ## Marqueurs de session → décor pixel (contrat de rendu pixel-art). Les types
 ## absents (npc, etc.) gardent leur chemin historique (chibi / découpe peinte).
@@ -135,6 +144,8 @@ var always_show_areas: bool = false
 var _hovered_area_id: String = ""
 ## Texture du fond illustré (résolue à `configure()`, jamais décodée pendant `_draw`).
 var _illustrated_texture: Texture2D = null
+## Cache local des icônes Lucide des badges de lieux (chemin → Texture2D).
+var _area_badge_icon_cache: Dictionary = {}
 
 ## Rendu pixel-art (atlas 16 px) : actif seulement si l'atlas est disponible.
 var _pixel_active: bool = false
@@ -1502,19 +1513,63 @@ func _area_polygon_screen(area: Dictionary, cs: float) -> PackedVector2Array:
 		points.append(pan_offset + point * cs)
 	return points
 
-## Petit badge 💬 (message) ou ✨ (effet) en haut à droite du lieu interactif.
+## Badge de lieu interactif : nom d'icône Lucide du socle UI (vide si inactif).
+## message → message-square ; show_object → package ; roll → dice-5 ;
+## reveal_fog → cloud ; autre effet → zap.
+func area_badge_icon_name(area: Dictionary) -> String:
+	var interaction := MapData.get_area_interaction(area)
+	var type_id := str(interaction.get("type", "none"))
+	if type_id == "message":
+		return str(AREA_BADGE_ICONS["message"])
+	if type_id == "effect":
+		var effect_id := str(interaction.get("effect", ""))
+		if AREA_BADGE_ICONS.has(effect_id):
+			return str(AREA_BADGE_ICONS[effect_id])
+		return str(AREA_BADGE_ICONS["effect"])
+	return ""
+
+## Texture du badge (chargée une seule fois, cache local chemin → Texture2D).
+## Renvoie null si le socle d'icônes est absent : le badge retombe sur un glyphe.
+func area_badge_texture(area: Dictionary) -> Texture2D:
+	var icon_name := area_badge_icon_name(area)
+	if icon_name.is_empty():
+		return null
+	var path := AREA_BADGE_ICON_DIR + icon_name + ".svg"
+	if _area_badge_icon_cache.has(path):
+		return _area_badge_icon_cache[path]
+	var texture: Texture2D = null
+	if ResourceLoader.exists(path):
+		texture = load(path) as Texture2D
+	_area_badge_icon_cache[path] = texture
+	return texture
+
+## Badge en haut à droite d'un lieu interactif : fond sombre + liseré or et
+## icône Lucide teintée or/parchment (repli glyphe emoji si assets absents).
 func _draw_area_badge(area: Dictionary, rect: Rect2, cs: float) -> void:
 	var interaction := MapData.get_area_interaction(area)
+	var icon_size := clampi(int(roundf(cs * 0.45)), 12, 20)
+	var pad := 4.0
+	var box_size := Vector2(float(icon_size) + pad * 2.0, float(icon_size) + pad * 2.0)
+	var box_pos := Vector2(rect.end.x - box_size.x - 2.0, rect.position.y + 2.0)
+	var box := Rect2(box_pos, box_size)
+	draw_rect(box, Color(0.10, 0.08, 0.06, 0.72), true)
+	draw_rect(box, Color(0.85, 0.70, 0.32, 0.55), false, 1.0)
+	var texture := area_badge_texture(area)
+	if texture != null:
+		var icon_rect := Rect2(
+			box_pos + (box_size - Vector2(icon_size, icon_size)) * 0.5,
+			Vector2(icon_size, icon_size)
+		)
+		draw_texture_rect(texture, icon_rect, false, Color(1.0, 0.95, 0.82, 0.96))
+		return
+	# Repli sans le socle d'icônes : glyphe texte centré, aucun crash.
 	var glyph := "💬" if str(interaction.get("type", "")) == "message" else "✨"
 	var font := ThemeDB.fallback_font
-	var font_size := clampi(int(cs * 0.5), 10, 18)
+	var font_size := clampi(icon_size, 10, 18)
 	var text_size := font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var pad := Vector2(3.0, 2.0)
-	var box_size := text_size + pad * 2.0
-	var box_pos := Vector2(rect.end.x - box_size.x - 2.0, rect.position.y + 2.0)
-	draw_rect(Rect2(box_pos, box_size), Color(0.10, 0.08, 0.06, 0.66), true)
-	draw_string(font, box_pos + Vector2(pad.x, text_size.y + pad.y), glyph,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1.0, 0.95, 0.82, 0.96))
+	draw_string(font,
+		box_pos + Vector2((box_size.x - text_size.x) * 0.5, (box_size.y + text_size.y) * 0.5 - 2.0),
+		glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1.0, 0.95, 0.82, 0.96))
 
 # ---------------------------------------------------------------------------
 # Zones et effets MJ (canvas pixel, éditeur + session simple)

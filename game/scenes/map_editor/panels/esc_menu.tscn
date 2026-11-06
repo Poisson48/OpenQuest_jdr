@@ -3,102 +3,191 @@
 [ext_resource type="Script" path="res://scripts/maps/editor/map_editor_esc_menu.gd" id="1_script"]
 
 [node name="EscMenu" type="PopupPanel"]
-size = Vector2i(340, 520)
+size = Vector2i(420, 640)
 visible = false
 script = ExtResource("1_script")
 
-[node name="MenuBox" type="VBoxContainer" parent="."]
+[node name="MenuCard" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="MenuMargin" type="MarginContainer" parent="MenuCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="MenuBox" type="VBoxContainer" parent="MenuCard/MenuMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblMenu" type="Label" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+text = "Menu éditeur"
+
+[node name="MenuHairline" type="ColorRect" parent="MenuCard/MenuMargin/MenuBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0.227451, 0.184314, 0.129412, 1)
+
+[node name="LblSectionEdit" type="Label" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "ÉDITION"
+
+[node name="SaveRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnSave" type="Button" parent="MenuCard/MenuMargin/MenuBox/SaveRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RailButton"
+text = "Enregistrer"
+
+[node name="KbdSave" type="Label" parent="MenuCard/MenuMargin/MenuBox/SaveRow"]
+layout_mode = 2
+theme_type_variation = &"KbdLabel"
+text = "Ctrl+S"
+
+[node name="UndoRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnUndo" type="Button" parent="MenuCard/MenuMargin/MenuBox/UndoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RailButton"
+text = "Annuler"
+
+[node name="KbdUndo" type="Label" parent="MenuCard/MenuMargin/MenuBox/UndoRow"]
+layout_mode = 2
+theme_type_variation = &"KbdLabel"
+text = "Ctrl+Z"
+
+[node name="RedoRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnRedo" type="Button" parent="MenuCard/MenuMargin/MenuBox/RedoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RailButton"
+text = "Rétablir"
+
+[node name="KbdRedo" type="Label" parent="MenuCard/MenuMargin/MenuBox/RedoRow"]
+layout_mode = 2
+theme_type_variation = &"KbdLabel"
+text = "Ctrl+Y"
+
+[node name="FitRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnFit" type="Button" parent="MenuCard/MenuMargin/MenuBox/FitRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RailButton"
+text = "Recadrer sur la carte"
+
+[node name="KbdFit" type="Label" parent="MenuCard/MenuMargin/MenuBox/FitRow"]
+layout_mode = 2
+theme_type_variation = &"KbdLabel"
+text = "F"
+
+[node name="ClearRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnClearSel" type="Button" parent="MenuCard/MenuMargin/MenuBox/ClearRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RailButton"
+text = "Vider la sélection"
+
+[node name="KbdClearSel" type="Label" parent="MenuCard/MenuMargin/MenuBox/ClearRow"]
+layout_mode = 2
+theme_type_variation = &"KbdLabel"
+text = "Échap"
+
+[node name="LblFile" type="Label" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "FICHIER"
+
+[node name="ImportRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnImportJson" type="Button" parent="MenuCard/MenuMargin/MenuBox/ImportRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RailButton"
+text = "Importer JSON…"
+
+[node name="ExportRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnExportJson" type="Button" parent="MenuCard/MenuMargin/MenuBox/ExportRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RailButton"
+text = "Exporter JSON…"
+
+[node name="LblPolicy" type="Label" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "SAUVEGARDE AUTOMATIQUE"
+
+[node name="PolicyRow" type="HBoxContainer" parent="MenuCard/MenuMargin/MenuBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="LblMenu" type="Label" parent="MenuBox"]
-layout_mode = 2
-theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "☰ Menu éditeur"
-
-[node name="BtnSave" type="Button" parent="MenuBox"]
+[node name="BtnPolicyManual" type="Button" parent="MenuCard/MenuMargin/MenuBox/PolicyRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "💾 Enregistrer"
-
-[node name="BtnUndo" type="Button" parent="MenuBox"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "↶ Annuler"
-
-[node name="BtnRedo" type="Button" parent="MenuBox"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "↷ Rétablir"
-
-[node name="BtnFit" type="Button" parent="MenuBox"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "🎯 Recadrer sur la carte"
-
-[node name="BtnClearSel" type="Button" parent="MenuBox"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "🧹 Vider la sélection"
-
-[node name="LblFile" type="Label" parent="MenuBox"]
-layout_mode = 2
-theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "Fichier"
-
-[node name="BtnImportJson" type="Button" parent="MenuBox"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "⬇ Importer JSON…"
-
-[node name="BtnExportJson" type="Button" parent="MenuBox"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "⬆ Exporter JSON…"
-
-[node name="LblPolicy" type="Label" parent="MenuBox"]
-layout_mode = 2
-theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 12
-text = "Sauvegarde auto"
-
-[node name="PolicyRow" type="HBoxContainer" parent="MenuBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="BtnPolicyManual" type="Button" parent="MenuBox/PolicyRow"]
-unique_name_in_owner = true
-layout_mode = 2
 toggle_mode = true
+theme_type_variation = &"SegmentedButton"
 text = "Manuelle"
 
-[node name="BtnPolicyChange" type="Button" parent="MenuBox/PolicyRow"]
+[node name="BtnPolicyChange" type="Button" parent="MenuCard/MenuMargin/MenuBox/PolicyRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 toggle_mode = true
+theme_type_variation = &"SegmentedButton"
 text = "À chaque modif"
 
-[node name="BtnPolicyInterval" type="Button" parent="MenuBox/PolicyRow"]
+[node name="BtnPolicyInterval" type="Button" parent="MenuCard/MenuMargin/MenuBox/PolicyRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 toggle_mode = true
+theme_type_variation = &"SegmentedButton"
 text = "Toutes les 30 s"
 
-[node name="LblHelp" type="Label" parent="MenuBox"]
+[node name="LblSectionShortcuts" type="Label" parent="MenuCard/MenuMargin/MenuBox"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "RACCOURCIS"
+
+[node name="LblHelp" type="Label" parent="MenuCard/MenuMargin/MenuBox"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
 theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 10
 text = ""
 autowrap_mode = 3
