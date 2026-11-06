@@ -9,13 +9,18 @@ extends SceneTree
 ##
 ## Produit dans docs/screenshots/ (1600x900, sauf mention) :
 ##   ui_2d_editor.png             — éditeur 2D, carte illustrée, mode édition
+##   ui_2d_editor_calques.png     — panneau Calques
+##   ui_2d_editor_biblio.png      — panneau Bibliothèque
+##   ui_2d_editor_historique.png  — panneau Historique
 ##   ui_2d_editor_selection.png   — lieu sélectionné, inspecteur + interaction
 ##   ui_2d_editor_fond.png        — réglages « Fond de carte (IA) »
 ##   ui_2d_prompt.png             — dialogue d'aide au prompt IA
-##   ui_2d_preview.png            — mode aperçu
+##   ui_2d_preview.png            — mode aperçu (sans chrome d'édition)
 ##   ui_2d_editor_1024.png        — éditeur en fenêtre logique 1024x700
+##   ui_2d_prompt_1024.png        — dialogue prompt IA en 1024x700
 ##   ui_2d_session.png            — session MJ, carte illustrée
 ##   ui_2d_objet.png              — fiche objet d'interaction
+##   ui_2d_session_1280.png       — session en 1280x720
 ##   ui_2d_regression_menu.png    — non-régression : menu principal
 ##   ui_2d_regression_hub.png     — non-régression : hub
 

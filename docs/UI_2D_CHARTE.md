@@ -280,6 +280,46 @@ Captures de référence (harnais `game/scripts/tests/ui_2d_shot_test.gd`, 1600×
 
 Comparaison avant/après : les captures `carte_2d_ia_*.png` (round 7) montrent l'état Godot par défaut ; `ui_2d_*.png` montrent la refonte.
 
+**Avant / après (éditeur, même carte `demo-valbois-illustre`) :**
+
+![Avant — éditeur Godot par défaut](../docs/screenshots/carte_2d_ia_editeur.png)
+*Avant (round 7) : thème Godot par défaut, emojis, header plat, dock peu hiérarchisé.*
+
+![Après — éditeur Atelier](../docs/screenshots/ui_2d_editor.png)
+*Après (round 8) : header structuré, rail d'outils, stage encadré, statut, dock en cartes, icônes Lucide.*
+
+**Galerie :**
+
+![Panneau Calques](../docs/screenshots/ui_2d_editor_calques.png)
+*Calques : recherche, cartes de calques, icônes d'état, empty states.*
+
+![Panneau Bibliothèque](../docs/screenshots/ui_2d_editor_biblio.png)
+*Biblio : tuiles en pastilles, marqueurs en icônes, décors en vignettes.*
+
+![Réglages Fond de carte (IA)](../docs/screenshots/ui_2d_editor_fond.png)
+*Réglages : carte « Fond de carte (IA) » avec vignette, statut et actions.*
+
+![Inspecteur d'un lieu](../docs/screenshots/ui_2d_editor_selection.png)
+*Inspecteur : sections en cartes, champs alignés, interaction éditable.*
+
+![Aperçu lecture seule](../docs/screenshots/ui_2d_preview.png)
+*Aperçu : chrome d'édition masqué, carte plein cadre.*
+
+![Responsive 1024](../docs/screenshots/ui_2d_editor_1024.png)
+*1024×700 : rail en icônes, carte majoritaire, aucun contrôle coupé.*
+
+![Session MJ](../docs/screenshots/ui_2d_session.png)
+*Session : entête + pastilles d'état, toolbar en segments, stage encadré.*
+
+![Fiche objet](../docs/screenshots/ui_2d_objet.png)
+*Fiche objet parchemin, image encadrée, description et pied « Échap/Fermer ».*
+
+![Dialogue prompt IA](../docs/screenshots/ui_2d_prompt.png)
+*Dialogue d'aide au prompt IA : prompt copiable + recommandations, scrollable.*
+
+![Non-régression menu](../docs/screenshots/ui_2d_regression_menu.png)
+*Non-régression : le thème global (polices/icônes) profite aussi au menu.*
+
 Limites assumées : l'aperçu n'affiche pas les pills d'édition (volontaire) ; les emoji de **contenu** (marqueurs, catégories de lieux, icônes de hub) restent inchangés ; la taille du dialogue prompt est bornée à ≥ 1024 px de large (en dessous, il scrolle) ; les onglets du dock se découvrent par infobulle (pas de libellé permanent).
 
 ---
