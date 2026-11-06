@@ -28,6 +28,11 @@ Création de personnages, scénarios et cartes, puis session solo ou à plusieur
     à la place des tuiles, règle pixels/case et grille, trace des zones (rectangle, cercle, polygone)
     avec interaction simple (message, révéler le brouillard, lancer un dé, afficher un objet) —
     voir [docs/CARTE_2D_FONDS_IA.md](docs/CARTE_2D_FONDS_IA.md).
+  - **Interface 2D « Atelier »** : refonte visuelle de l'éditeur 2D et du panneau carte de session —
+    polices embarquées (Alegreya Sans + Cinzel), 113 icônes Lucide, thème enrichi (cartes, rails,
+    boutons, onglets, tooltips), header/rail/stage/statut hiérarchisés, inspecteur en cartes de
+    sections, biblio en vignettes, responsive 1024 px, fiche objet parchemin — voir
+    [docs/UI_2D_CHARTE.md](docs/UI_2D_CHARTE.md).
   - Style **diorama** (défaut complexe) : fond illustré, tokens découpes, navigation lieux
   - Style **VTT** : battlemap tactique (murs, ombres, tokens cylindriques)
 - **Valbois** — cartes illustrées HD (`valbois_village.png`, `place_du_marche.png`), zoom lieu → Place du Marché, personnage **Kael** (voleur + portrait)
@@ -125,7 +130,7 @@ godot --headless --path game -s res://scripts/tests/map_mode_test.gd
 godot --headless --path game -s res://scripts/tests/quest_navigation_test.gd
 ```
 
-Suites utiles : `simple_*` (carte 2D pixel et carte illustrée), `map_*`, `quest_navigation_test`, `scenario_editor_test`, `valbois_*`.
+Suites utiles : `simple_*` (carte 2D pixel et carte illustrée), `ui_2d_*` (refonte interface 2D), `map_*`, `quest_navigation_test`, `scenario_editor_test`, `valbois_*`.
 
 ### Captures carte 2D (avant/après)
 
@@ -137,6 +142,10 @@ godot --path game --user-data-dir .test_userdata `
 # Captures carte illustrée (fond IA + zones interactives)
 godot --path game --user-data-dir .test_userdata `
   --script res://scripts/tests/simple_ia_shot_test.gd
+
+# Captures de la refonte UI 2D (éditeur, panneaux, prompt IA, session, 1024 px)
+godot --path game --user-data-dir .test_userdata `
+  --script res://scripts/tests/ui_2d_shot_test.gd
 ```
 
 Échecs connus de la suite (pré-existants, hors carte 2D) : `map_camera_test`,
@@ -178,6 +187,7 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 - [x] **Carte 2D simple — ligne de vue & blocs réutilisables** : LOS par token (murs + tuiles `wall`), 3 états brume/souvenir/visible, portes pixel ouvrables, groupes d'éléments (Ctrl+G) et templates (enregistrer/reposer une sélection)
 - [x] **Carte 2D simple — liens, ambiance, réseau** : liens orientés entre éléments + overlay d'arêtes, ambiance jour/nuit (halos), rives d'eau organiques, marqueurs de bâtiments discrets, interactions de session en **deltas réseau** (opérations de carte) au lieu d'états complets
 - [x] **Carte 2D simple — fonds IA & zones interactives** : import d'un fond généré par l'IA du MJ (PNG/JPG) à la place des tuiles, pixels/case + grille, zones rectangle/cercle/polygone, interactions simples (message, révéler le brouillard, lancer un dé, afficher un objet), aide au prompt, démo `demo-valbois-illustre` — voir [docs/CARTE_2D_FONDS_IA.md](docs/CARTE_2D_FONDS_IA.md)
+- [x] **Interface 2D « Atelier »** — refonte visuelle éditeur 2D + panneau carte session : polices Alegreya Sans/Cinzel, 113 icônes Lucide, thème enrichi, header/rail/stage/statut, inspecteur en cartes, biblio en vignettes, responsive 1024, fiche objet parchemin — voir [docs/UI_2D_CHARTE.md](docs/UI_2D_CHARTE.md)
 - [ ] **Carte 2D simple — finitions** : test multijoueur 2 PC réel, undo de la gomme de session, cartes monde 48×32 par défaut, animation de marche en déplacement, police/cadres pixel de l'UI
 - [x] Éditeur battlemap 3D (outils, calques, undo, templates)
 - [x] Cartes Valbois illustrées + navigation village → Place du Marché
@@ -218,6 +228,7 @@ Priorisé. Le README reste la source de vérité ; les audits détaillent le « 
 | [docs/CARTE_2D_FONCTIONNEL.md](docs/CARTE_2D_FONCTIONNEL.md) | Audit fonctionnel vérifié du mode simple (76 fonctions, top manques) |
 | [docs/CARTE_2D_CONTRAT_ATLAS.md](docs/CARTE_2D_CONTRAT_ATLAS.md) | Contrat technique assets pixel-art ↔ moteur (atlas, sprites, décors) |
 | [docs/CARTE_2D_FONDS_IA.md](docs/CARTE_2D_FONDS_IA.md) | **Carte 2D illustrée** — fonds générés par IA, zones interactives, prompts, schéma, tests |
+| [docs/UI_2D_CHARTE.md](docs/UI_2D_CHARTE.md) | **Interface 2D « Atelier »** — charte design, jetons, icônes/polices, maquettes, état livré |
 | [docs/AUDIT_CARTES.md](docs/AUDIT_CARTES.md) | Audit moteur diorama / caméra / P1–P3 |
 | [docs/AUDIT_UI_CLARTE.md](docs/AUDIT_UI_CLARTE.md) | Audit clarté UI *(disponible)* |
 | [docs/MAP_DIORAMA_PLAN.md](docs/MAP_DIORAMA_PLAN.md) | Plan diorama 2.5D (appliqué) |

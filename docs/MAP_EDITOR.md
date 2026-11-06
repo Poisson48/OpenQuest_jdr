@@ -18,7 +18,9 @@ l'éditeur de tuiles historique.
 
 > **Cartes 2D simples illustrées** (fond généré par IA + lieux interactifs) :
 > parcours, réglages et interactions sont décrits dans
-> [CARTE_2D_FONDS_IA.md](./CARTE_2D_FONDS_IA.md).
+> [CARTE_2D_FONDS_IA.md](./CARTE_2D_FONDS_IA.md). L'interface de l'éditeur 2D
+> (chrome, panneaux, design system) est documentée dans
+> [UI_2D_CHARTE.md](./UI_2D_CHARTE.md).
 
 L'interface est en trois colonnes :
 

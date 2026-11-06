@@ -520,3 +520,22 @@ ni de délais, pas de polygone pixel-perfect (image étirée sur la grille).
 `session_map_input_test`, `scene_load_test` → **PASS**. Suite complète : **52 tests /
 6 échecs pré-existants** (`map_camera_test`, `map_props_test`, captures
 `table_poc_screenshot_test`/`valbois_screenshot_test`, `webrtc_*`), hors carte 2D.
+
+---
+
+## 14. Post-scriptum Lead — round 9 : refonte visuelle de l'interface 2D (« Atelier »)
+
+Refonte UI/UX complète de l'éditeur 2D et du panneau carte de session ; guide et
+captures : [UI_2D_CHARTE.md](./UI_2D_CHARTE.md). Aucun changement fonctionnel :
+toutes les APIs, noms de nœuds, raccourcis et libellés vérifiés par les tests sont
+conservés.
+
+| Axe | Livré | Preuve |
+|---|---|---|
+| Socle design | polices OFL Alegreya Sans + Cinzel (thème `default_font`), **113 icônes Lucide** (ISC) blanches recolorées par le thème, 14 nouvelles variations (`CardPanel`, `StagePanel`, `IconButton`, `RailButton`, `SegmentedButton`, `PillPanel`, `ParchmentPanel`, `KbdLabel`, `EyebrowLabel`, `FieldLabel`, `StatusBar`, `Chip`, `HeaderMedium`, tooltips) + polish boutons/inputs/onglets/dialogues scrollbars ; helper `UiStyle2D` (icônes, cartes, sections, pills, dialogues, mappings) | `ui_2d_foundation_test` (424 checks), `scene_load_test` |
+| Chrome éditeur | header 60 px (retour, fil d'Ariane, titre Cinzel éditable, `%LblDirty` animé, segmented Simple/Complexe, Aperçu, Import/Export icônes, Enregistrer accent) ; rail en 2 zones (outils scrollables + Options/Aimantation épinglées, outil actif toujours visible) ; stage `StagePanel` avec pill méta inset 8 px, bande basse hint/zoom hors canvas, panneaux de grille/aperçu ; barre de statut (message + échelle + mode) ; menu Échap restylé (sections, raccourcis Kbd) ; dialogues stylés | `ui_2d_editor_test`, captures `ui_2d_editor.png`, `ui_2d_preview.png`, `ui_2d_editor_1024.png` |
+| Dock droit | Inspecteur en cartes de sections + empty state + raccourcis ; Calques en cartes de calques avec icônes d'état ; Historique timeline + liste de raccourcis ; Carte/Réglages en cartes (« Fond de carte (IA) » avec vignette 56 px, pastille, prompt IA scrollable centré) ; Biblio en tuiles colorées + vignettes de décors ; en-têtes internes, onglets en icônes seules + infobulles | `ui_2d_panels_test` (128 checks), captures `ui_2d_editor_{calques,biblio,historique,fond}.png` |
+| Session carte | entête de panneau + pastilles d'état (Illustré / Vue joueur / Terminée), onglets de cartes en pilules, toolbar regroupée (segments, icônes Lucide, textes historiques conservés), stage `StagePanel` + pills info/zoom, fiche objet parchemin 860×600 centrée, bulles parchemin/or, cartes de groupe compactes (2 visibles, scroll) | `ui_2d_session_test` (114 checks), captures `ui_2d_session*.png`, `ui_2d_objet.png` |
+| Canvas | badges de lieux en icônes Lucide (message-square / package / dice-5 / cloud / zap) avec cache et repli | `simple_illustrated_map_test` (159 checks) |
+| Responsive | sous 1180 px, rail auto en icônes (64 px), canvas ≈ 57 % à 1024×700, titres ellipsés + infobulles, label MODE masqué, pills tronquées proprement | `ui_2d_editor_test`, `ui_2d_editor_1024.png`, `ui_2d_prompt_1024.png` |
+| Non-régression | thème global appliqué à tout le jeu (menu/hub) ; variations existantes conservées ; tests 2D/session/3D inchangés | captures `ui_2d_regression_{menu,hub}.png`, suite complète |

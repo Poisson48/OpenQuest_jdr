@@ -45,6 +45,21 @@ Navigation retour : bouton « ← Retour au Hub » ou « ← Accueil » sur chaq
 - **ThemeColors** — palette dark fantasy (GOLD, BG_CARD, TEXT, etc.)
 - **UiLayout** — constantes et helpers (`apply_full_rect`, `center_modal`, breakpoints)
 - **Thème** — `game/theme/openquest_theme.tres` (boutons, onglets, inputs)
+- **UiStyle2D** — helpers statiques du socle 2D (`game/scripts/ui/ui_style_2d.gd`) :
+  icônes Lucide (`icon`, `icon_rect`, `apply_icon`), boutons (`icon_button`, `rail_button`,
+  `segmented_button`), cartes/sections (`card`, `section`, `field_row`), pastilles
+  (`status_pill`, `pill_panel`, `parchment_panel`), `kbd`, `empty_state`, `style_dialog`,
+  `apply_tab_icons` et mappings sémantiques (outils, marqueurs, effets, catégories).
+
+## Identité visuelle (round 8)
+
+- **Police par défaut** : Alegreya Sans (16 px) ; titres et en-têtes en **Cinzel**
+  (`TitleLabel` 26, `HeadingLabel` 18). Fichiers OFL dans `game/assets/fonts/`.
+- **Icônes** : jeu **Lucide** blanc (SVG 48 px source, 113 fichiers, licence ISC) dans
+  `game/assets/icons/ui/`, affichées 20 px et recolorées par le thème. **Aucun emoji
+  dans le chrome** ; les emoji de contenu (marqueurs, catégories de lieux) restent.
+- **Jetons** : cartes `SURFACE_CARD` + hairline + ombre douce, or réservé à l'action/état actif,
+  espacements 4/8/12/16/24, rayons 8-12. Détail : [UI_2D_CHARTE.md](./UI_2D_CHARTE.md).
 
 ## Scènes principales
 
