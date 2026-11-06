@@ -61,7 +61,11 @@ func _decorate_history() -> void:
 			continue
 		if child is Label:
 			labels.append(child)
-	if labels.is_empty():
+	if labels.is_empty() or _is_only_empty_note(labels):
+		# L'éditeur ajoute un simple label « Aucune action… » : on le remplace
+		# par un vrai empty state (icône + titre + aide), charte §5.
+		if _is_only_empty_note(labels):
+			(labels[0] as Label).queue_free()
 		var has_empty_state := false
 		for child in history_list.get_children():
 			if child.is_queued_for_deletion():
@@ -75,11 +79,16 @@ func _decorate_history() -> void:
 	var current_marked := false
 	for label_variant in labels:
 		var lbl := label_variant as Label
-		var is_empty_note := lbl.text.begins_with("Aucune")
-		var is_current := not current_marked and not is_empty_note
+		var is_current := not current_marked
 		if is_current:
 			current_marked = true
-		_style_entry(lbl, is_current, is_empty_note)
+		_style_entry(lbl, is_current, false)
+
+## Vrai si la liste ne contient qu'un label « Aucune action enregistrée. ».
+func _is_only_empty_note(labels: Array) -> bool:
+	if labels.size() != 1:
+		return false
+	return (labels[0] as Label).text.begins_with("Aucune")
 
 func _style_entry(lbl: Label, is_current: bool, is_empty_note: bool) -> void:
 	var style := StyleBoxFlat.new()
