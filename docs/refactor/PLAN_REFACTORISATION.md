@@ -30,10 +30,10 @@ Le projet a grossi par accumulation de fonctionnalités : **20 fichiers dépasse
 Phase 0  Filets & vert                    ✅ 2026-11-17
 Phase 1  Purge du code mort               ✅ 2026-11-17  (−3 276 lignes, 27 scripts supprimés)
 Phase 2  Contrats & cœur client           ✅ 2.0-2.7 livrés (+ 2.8 image) ; reste 2.8 schéma/démos
-Phase 3  Éditeur de scénario              🔄 3.1-3.5 livrées (routeur, style, graphe, panneaux) : 3 204 → 1 596 l. ; slices console/méta pour ≤800
-Phase 4  Éditeur de cartes 2.5D (5 vagues)🔄 4a-4d livrées : commit 1 506→45 ms, release 1 492→47 ms (×32) ; vagues d'extraction V1-V5 et 4e/4f à suivre
+Phase 3  Éditeur de scénario              ✅ livrée : 3.1-3.6 — `scenario_editor.gd` 3 204 → **777 l.** (−75,7 %), 11 modules extraits
+Phase 4  Éditeur de cartes 2.5D (5 vagues)🔄 perf 4a-4f largement livrée (édition 45 ms, release 47-55 ms, terrain releases ÷2,5-5,7) ; V1 tool_options ✅ ; vagues V2-V5 (document/terrain/construction/moteur/contrôleur) à suivre
 Phase 5  Serveur & contrat de données     ✅ 5.2-5.5 livrées (dés uniques, validateur, contrat v2, ADR-004)
-Phase 6  Industrialisation & docs         🔄 6.1-6.3 livrées (CI, index docs, CONTRIBUTING) ; 6.4 métriques finales à suivre
+Phase 6  Industrialisation & docs         🔄 6.1-6.3 livrées (CI, index docs, CONTRIBUTING) ; 6.4 métriques finales + suite complète à faire
 ```
 
 ---
@@ -169,7 +169,8 @@ Voir [BASELINE_TESTS.md](BASELINE_TESTS.md) pour le détail complet (par test, d
 |---|---|---:|---:|---|
 | V1 | `editor/map_edit_document.gd` → 7 modules purs | 2 623 | 600-800 | **Faible** |
 | V1 | `terrain/terrain_carve_field.gd` (+ suppression des 4 copies de sampling) | 1 364 | ~450 | Moyen |
-| V1 | `editor/map_editor_tool_options.gd` (fonction de 806 l. → dispatcher) | 1 018 | ~120 | Faible |
+| V1 | `editor/map_editor_tool_options.gd` (fonction de 806 l. → dispatcher) | 1 018 → **266** ✅ (7 familles, 991 l. de modules) | ~120 | Faible |
+| V1/4f | `terrain_carve_field.gd` + copies de sampling → **TerrainSampler unique** (46/46 hashes) ; release terrain stable (polish 0 ms) ; sculpture ÷1,7-2,7 | 1 364 | ~450 | Moyen |
 | V2 | `map_layers/map_water_3d.gd` (`_build_river_body` 435 l.) | 2 235 | ~350 | Faible |
 | V2 | `map_layers/map_ground_3d.gd` | 2 303 | ~400 | Moyen |
 | V2 | `map_layers/map_meshes_3d.gd` | 1 512 | ~250 | Faible |
@@ -275,14 +276,14 @@ Règles : **jamais deux god files dans le même commit** ; conserver les wrapper
 
 | Métrique | Avant (2026-11-17) | Cible après chantier |
 |---|---:|---:|
-| Fichiers `.gd` > 1 000 lignes | 20 → **19** (round 6) | 0 |
-| Fichiers `.gd` > 500 lignes | 51 → **55** (round 6) | 0 |
-| Lignes client | 116 299 → **118 886** (round 6) | stabiliser puis décroître |
+| Fichiers `.gd` > 1 000 lignes | 20 → **17** (round 7) | 0 |
+| Fichiers `.gd` > 500 lignes | 51 → **54** (round 7) | 0 |
+| Lignes client | 116 299 → **121 321** (round 7 : les extractions ajoutent façades/modules) | stabiliser puis décroître |
 | `core/` vivant | 28 % | 100 % (modules conservés = modules exécutés) |
 | `game_data.gd` | 4 587 l. → **4 199** (round 3) | ≤ 400 l. (façade) |
 | `map_complex_editor.gd` | 5 360 l. | ≤ 1 000 l. |
 | `complex_map_engine_3d.gd` | 4 231 l. | ≤ 700 l. |
-| `scenario_editor.gd` | 3 205 → **1 596** (round 6 : style, graphe, 3 panneaux) | ≤ 800 l. |
+| `scenario_editor.gd` | 3 205 → **777** (round 7 : 11 modules) | ≤ 800 l. (**atteint**) |
 | Moteurs de dés exécutables | 2 (+2 façades) | **1** ✅ (phase 5.2) |
 | Build serveur | ❌ rouge depuis 2 mois | ✅ vert |
 | `verify.ps1` | n'existait pas | < 3 min, vert |
@@ -303,5 +304,10 @@ Règles : **jamais deux god files dans le même commit** ; conserver les wrapper
 1. **Round 7 — phase 4, vagues d'extraction** (le plus gros restant) : V1 `map_edit_document.gd` (2 644 l.) → 7 modules purs, `terrain_carve_field.gd` (1 364 l., supprimer les 4 copies de sampling), `map_editor_tool_options.gd` (1 019 l., fonction de 806 l.) ; puis V2 water/ground/meshes, V3 construction (2 685 l.) + moteur (4 401 l.), V4 contrôleur `map_complex_editor.gd` (5 477 l.).
 2. **Round 7 — 4f terrain incrémental** : brosse ≤16 ms/frame et géométrie identique entre « remblayer » et « relâcher » (changement de résolution MC interdit).
 3. **Round 7 — fin de 3.6** : slices « console chrome » (~173 l.) + méta/formats (~180 l.) pour `scenario_editor.gd` ≤ 800 l. ; puis `map_workspace.gd` (1 321 l.).
-4. **Round 7 — suite complète propre + 6.4** : relancer la suite (attendu : 1 échec connu WebRTC + nouveaux tests), métriques finales avant/après dans l'inventaire.
-5. **Dettes ciblées** : drag d'une lumière en repli complet (world_env hors TARGETED_LAYERS), `props` diff si une carte en contient beaucoup, alignement `scenario/map` schemas (P1 ADR-004).
+> **État au 2026-12-01 (fin de round 7)** : phase 3 ✅ (scenario_editor 3 204 → 777 l.), phases 0-2 et 5 complètes, phase 4 perf largement livrée (édition 45 ms, release 47-55 ms, terrain releases ÷2,5-5,7, TerrainSampler unique), V1 tool_options ✅ (1 019 → 266 l.), user_flow_test réécrit (57 assertions, plus aucun test rouge connu), bug game_setup viewport étroit corrigé. Inventaire : **411 scripts / 121 321 l. / 17 fichiers > 1000 l.** (20 au départ).
+
+1. **Round 8 — V1/V2 extractions** : `map_edit_document.gd` (2 753 l.) → 7 modules purs ; `map_water_3d.gd` (2 251 l., `_build_river_body`) ; `map_ground_3d.gd` (2 289 l.) ; `map_meshes_3d.gd` (1 636 l.).
+2. **Round 8 — 4f résiduel** : ne plus sérialiser le champ de sculpture à chaque tampon (flush par chunks sales au release/save) + `_make_terrain_mesh` partiel → viser ≤16 ms/tampon (meilleur mode actuel 56 ms).
+3. **Round 8 — V3/V4** : `map_editor_construction.gd` (2 687 l.) puis `complex_map_engine_3d.gd` (4 493 l.) et `map_complex_editor.gd` (5 610 l.) par slices.
+4. **Round 8 — vérification finale** : suite complète sur état figé (attendu : 1 échec WebRTC ; + user_flow et tests de contrat), 6.4 métriques finales, handover à jour.
+5. **Dettes ciblées** : drag d'une lumière (world_env hors TARGETED_LAYERS), `props` diff, alignement `scenario`/`map` schemas (P1 ADR-004), `map_workspace.gd` (1 321 l.).

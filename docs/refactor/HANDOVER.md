@@ -1,10 +1,12 @@
 # Handover — chantier de refactorisation OpenQuest JDR
 
-> **Dernière session : 2026-11-17 (soir)** · branche `feat/carte-2.5d-editeur` · HEAD `f7acc87`
+> **Dernière session : 2026-12-01** · branche `feat/carte-2.5d-editeur` · HEAD `8747b47` (après round 7)
 > **Statut : arbre propre, tout poussé sur origin, `verify.ps1` vert.** Le chantier n'est PAS terminé (voir « reste à faire »).
 > Reprise : `git pull`, puis `./tools/refactor/verify.ps1` pour vérifier l'environnement avant de toucher au code.
 
 ---
+
+> **Mise à jour 2026-12-01 (round 7)** : un WIP laissé non commité le 19/11 a été validé et commité (`97f217a`) — synchro ciblée pour TOUS les outils, undo/redo ciblés (3 506 → 132 ms, 3 865 → 187 ms), tracé d'eau corrigé, couches ground/water/grid/tiles/world_env ciblées. Reste de la phase 4f : sculpture (~120-150 ms/tampon, géométrie instable au relâchement) → TerrainSampler unique + chunks sales. **Round 7 terminé** : TerrainSampler unique + release terrain stable (46/46 hashes), sculpture ÷1,7-2,7 ; `map_editor_tool_options.gd` 1 019 → 266 l. (7 familles) ; `scenario_editor.gd` 1 596 → **777 l.** (cible ≤800 atteinte) ; `user_flow_test` réécrit (57 assertions, 6 s, plus aucun test rouge connu) ; bug `game_setup` en viewport étroit corrigé. Inventaire : 411 scripts, 17 fichiers > 1000 l. Reste : vagues V1-V5 d'extraction (document/water/ground/construction/moteur/contrôleur), 4f résiduel (sérialisation du champ de sculpture), 6.4.
 
 ## 1. Où en est le plan
 
@@ -16,8 +18,8 @@ Index du chantier : [README.md](README.md). Baseline : [BASELINE_TESTS.md](BASEL
 | 0 — filets & vert | ✅ | Porte de compilation (scripts + scènes), `verify.ps1` 4 étapes, `metrics.ps1`, serveur réparé, 13 fichiers TS morts archivés |
 | 1 — purge code mort | ✅ | −3 276 lignes, 27 scripts supprimés |
 | 2 — contrats & cœur client | ✅ | Tests de contrat (SessionViewModel 30, GameData 40, contrat éditeur), `game_data.gd` 4 586 → 4 199 l., `map_data.gd` 2 287 → 1 533 l. (image, schéma, cartes de démo) |
-| 3 — éditeur de scénario | 🔄 | 3.1 routeur → `core/graph/`, 3.2 style, 3.3 contrôleur de graphe, 3.4-3.5 trois panneaux : `scenario_editor.gd` 3 204 → 1 596 l. **Reste 3.6 (console/méta) pour ≤ 800 l.** |
-| 4 — éditeur de cartes | 🔄 | **4a-4d : gel supprimé** — édition 1 506 → 45 ms, release 1 492-2 916 → 47-55 ms. **Restent les vagues d'extraction V1-V5 (le plus gros) et 4f terrain incrémental** |
+| 3 — éditeur de scénario | ✅ | 3.1-3.6 : routeur → `core/graph/`, style, graphe, panneaux, console/méta/notes/commandes — `scenario_editor.gd` 3 204 → **777 l.** (cible ≤800 atteinte), 11 modules |
+| 4 — éditeur de cartes | 🔄 | **Perf livrée** : édition 1 506 → 45 ms, release 47-55 ms, tous outils + undo/redo ciblés, TerrainSampler unique, releases terrain ÷2,5-5,7 ; V1 tool_options ✓ (1 019 → 266 l.). **Restent les vagues d'extraction V1-V5 et le 4f résiduel (≤16 ms/tampon)** |
 | 5 — serveur & données | ✅ | Une seule implémentation de dés (TS archivé), validateur `data/schemas` + [ADR-004](ADR-004-schemas.md), contrat pooling v2 (309 vérifs), bug client de résolution corrigé, docs alignées |
 | 6 — industrialisation & docs | 🔄 | CI GitHub Actions (3 jobs), index `docs/README.md` (27 rapports archivés), `CONTRIBUTING.md` à jour. **Reste 6.4 (métriques finales)** |
 
@@ -26,14 +28,17 @@ Index du chantier : [README.md](README.md). Baseline : [BASELINE_TESTS.md](BASEL
 | Mesure | Avant chantier | Aujourd'hui |
 |---|---:|---:|
 | Édition d'un objet 3D (Cité) | 1 506 ms | **45 ms** |
+| Release de drag (objets/décor) | 1 492-2 916 ms | **47-55 ms** |
+| Tampon de sculpture terrain | 98-274 ms | **56-147 ms** (release 27-339 ms, géométrie stable) |
+| Undo d'un déplacement d'objet | 3 506 ms | **132 ms** |
 | Release de drag (move/rotate/décor) | 1 492-2 916 ms | **47-55 ms** |
 | `game_data.gd` | 4 586 l. | 4 199 l. (façade + `core/*` purs) |
 | `map_data.gd` | 2 287 l. | 1 533 l. |
-| `scenario_editor.gd` | 3 204 l. | 1 596 l. |
+| `scenario_editor.gd` | 3 204 l. | **777 l.** |
 | `graph_link_overlay.gd` | 1 849 l. | 1 176 l. |
 | Serveur | 4 863 l. + build rouge | 1 682 l. + build/tests verts (401 vérifs) |
 | Code mort client | — | −3 276 l. supprimées |
-| Tests headless exécutés | 121 (5 échecs) | 130+ (1 échec connu : WebRTC sans serveur LAN) |
+| Tests headless exécutés | 121 (5 échecs) | 130+ (1 échec connu : WebRTC sans serveur LAN ; `user_flow_test` réintégré, plus aucun test rouge connu) |
 
 ## 3. Outillage (à utiliser à chaque session)
 
