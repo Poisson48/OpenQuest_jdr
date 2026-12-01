@@ -58,6 +58,7 @@ var _overlay_height: float = 1.0
 var _terrain_heights: Array = []
 ## Creusements volumétriques (Voie B) + champ terre/vide associé.
 const TerrainCarveField := preload("res://scripts/maps/terrain/terrain_carve_field.gd")
+const TerrainSampler := preload("res://scripts/maps/terrain/terrain_sampler.gd")
 var _terrain_carves: Array = []
 var _terrain_sculpt: Dictionary = {}
 var _terrain_field: TerrainCarveField = null
@@ -90,7 +91,9 @@ func setup(
 func set_terrain_heights(
 	terrain_heights: Array,
 	map_size: Vector2i = Vector2i.ZERO,
-	repose: bool = true
+	repose: bool = true,
+	dirty_rect: Rect2 = Rect2(),
+	shared_field = null
 ) -> void:
 	_terrain_heights = terrain_heights if terrain_heights is Array else []
 	if map_size.x > 0:
@@ -104,31 +107,62 @@ func set_terrain_heights(
 		if absf(float(value)) > TERRAIN_RELIEF_EPSILON:
 			_terrain_relief = true
 			break
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
-	if repose and is_inside_tree():
+	_refresh_terrain_field(shared_field)
+	if repose and is_inside_tree() and dirty_rect.size.x <= 0.0:
 		_sync_position()
+	elif repose and is_inside_tree():
+		var region := dirty_rect.grow(2.0)
+		if region.has_point(_grid_pos()):
+			_sync_position()
 
 ## Met à jour les creusements volumétriques (Voie B) : le token est reposé sur
 ## le sol visible (fond de trous / sol de grotte si concerné). `repose = false`
 ## évite de téléporter le token avant une animation de marche (même contrat que
 ## `set_terrain_heights`).
-func set_terrain_carves(carves: Array, repose: bool = true) -> void:
+func set_terrain_carves(carves: Array, repose: bool = true,
+		dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
 	_terrain_carves = TerrainCarveField.normalize_carves(carves)
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
-	if repose and is_inside_tree():
+	_refresh_terrain_field(shared_field)
+	if repose and is_inside_tree() and dirty_rect.size.x <= 0.0:
+		_sync_position()
+	elif repose and is_inside_tree() and dirty_rect.grow(2.0).has_point(
+			_grid_pos()):
 		_sync_position()
 
 ## Met à jour la sculpture volumétrique (déplacement lissé) : le token est
 ## reposé sur la terre sculptée. `repose = false` évite de téléporter avant une
 ## animation de marche (même contrat que `set_terrain_heights`).
-func set_terrain_sculpt(sculpt: Dictionary, repose: bool = true) -> void:
+func set_terrain_sculpt(sculpt: Dictionary, repose: bool = true,
+		dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
 	_terrain_sculpt = sculpt if sculpt is Dictionary else {}
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
-	if repose and is_inside_tree():
+	_refresh_terrain_field(shared_field)
+	if repose and is_inside_tree() and dirty_rect.size.x <= 0.0:
 		_sync_position()
+	elif repose and is_inside_tree() and dirty_rect.grow(2.0).has_point(
+			_grid_pos()):
+		_sync_position()
+
+## Position grille (centres de cases) courant du token — pour filtrer le
+## reposage à la zone éditée par un tampon de brosse.
+func _grid_pos() -> Vector2:
+	if cell_size <= 0.0:
+		return Vector2.ZERO
+	return Vector2((position.x - cell_size * 0.5) / cell_size,
+		(position.z - cell_size * 0.5) / cell_size)
+
+## Champ de terrain : adopte le champ PARTAGÉ du moteur (une seule construction
+## par tampon) ou rafraîchit le nôtre en place — jamais de nouvelle allocation
+## par tampon (phase 4f).
+func _refresh_terrain_field(shared_field = null) -> void:
+	if shared_field is TerrainCarveField:
+		_terrain_field = shared_field
+		return
+	if _terrain_field == null:
+		_terrain_field = TerrainCarveField.new(
+			_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
+	else:
+		_terrain_field.set_data(_terrain_heights, _terrain_w, _terrain_h, _terrain_carves)
+		_terrain_field.set_sculpt(_terrain_sculpt)
 
 ## Hauteur du terrain (en cases) aux coordonnées grille **centrées case** —
 ## même convention que `ComplexMapEngine3D.terrain_height_at`. Avec creusements
@@ -140,21 +174,7 @@ func _terrain_height_at(gx: float, gy: float) -> float:
 		return _terrain_field.top_surface_at(gx, gy)
 	if not _terrain_relief or _terrain_heights.is_empty():
 		return 0.0
-	if gx < -0.5 or gy < -0.5 or gx > float(_terrain_w) - 0.5 or gy > float(_terrain_h) - 0.5:
-		return 0.0
-	var sx := clampf(gx, 0.0, float(_terrain_w - 1))
-	var sy := clampf(gy, 0.0, float(_terrain_h - 1))
-	var x0 := floori(sx)
-	var y0 := floori(sy)
-	var x1 := mini(x0 + 1, _terrain_w - 1)
-	var y1 := mini(y0 + 1, _terrain_h - 1)
-	var fx := sx - float(x0)
-	var fy := sy - float(y0)
-	var h00 := float(_terrain_heights[y0 * _terrain_w + x0])
-	var h10 := float(_terrain_heights[y0 * _terrain_w + x1])
-	var h01 := float(_terrain_heights[y1 * _terrain_w + x0])
-	var h11 := float(_terrain_heights[y1 * _terrain_w + x1])
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+	return TerrainSampler.sample_centered(_terrain_heights, _terrain_w, _terrain_h, gx, gy)
 
 ## Hauteur monde du pied du token (0 sur terrain plat).
 func _terrain_base_y(gx: float, gy: float) -> float:

@@ -1,5 +1,6 @@
 extends RefCounted
 class_name TerrainCarveField
+const TerrainSampler := preload("res://scripts/maps/terrain/terrain_sampler.gd")
 
 ## Champ scalaire « terre / vide » du terrain creusé (Voie B — creusements
 ## volumétriques, cf. `docs/RAPPORT_TERRAIN_DEFORMABLE.md`).
@@ -83,6 +84,14 @@ const SCULPT_QUANT := 64.0
 const SCULPT_CHUNK := 8
 var _sculpt: PackedFloat32Array = PackedFloat32Array()
 var _sculpt_dims := Vector3i.ZERO
+## Cache des chunks de sculpture NON NULS. Sans lui, `get_sculpt()`,
+## `sculpt_regions()` et `has_sculpt()` rescannaient les 360 k voxels à CHAQUE
+## tampon de brosse (≈44 + 21 ms mesurés par tampon sur la Cité 44×32).
+## Le cache est rempli une fois, puis seuls les chunks réellement édités sont
+## re-scannés (marqués par `_snapshot_delta` / `sculpt_apply_delta`).
+var _nonzero_chunks: Dictionary = {}
+var _dirty_chunks: Dictionary = {}
+var _chunk_cache_ready: bool = false
 ## Cache des hauteurs de sommets `(w+1)*(h+1)` — les échantillonnages MC et
 ## pinceaux appellent `height_at` des dizaines de milliers de fois ; recalculer
 ## les moyennes 2×2 à chaque appel coûtait ~16 lectures de case par échantillon.
@@ -240,6 +249,9 @@ func _ensure_sculpt() -> void:
 	_sculpt.resize(dims.x * dims.y * dims.z)
 	_sculpt.fill(0.0)
 	_sculpt_dims = dims
+	_chunk_cache_ready = false
+	_nonzero_chunks.clear()
+	_dirty_chunks.clear()
 
 ## Déplacement `G` (cases) en un point, trilinéaire — 0 hors grille.
 ## Les voxels sont échantillonnés à leur CENTRE (`i` couvre `[i/res,(i+1)/res]`
@@ -279,10 +291,8 @@ func sculpt_at(p: Vector3) -> float:
 
 ## Vrai si une sculpture existe (le déplacement n'est plus nul quelque part).
 func has_sculpt() -> bool:
-	for v in _sculpt:
-		if absf(float(v)) > 0.0005:
-			return true
-	return false
+	_refresh_chunk_cache()
+	return not _nonzero_chunks.is_empty()
 
 ## Courbes de dégradé façon Blender (t = distance/rayon ∈ [0,1]) :
 ## 0 = Doux (défaut, historique), 1 = Sphère, 2 = Racine, 3 = Net,
@@ -834,7 +844,49 @@ func _snapshot_delta(touched: Dictionary) -> Array:
 	for idx in touched.keys():
 		before[str(idx)] = float(touched[idx])
 		after[str(idx)] = _sculpt[int(idx)]
+		_mark_chunk_of_index(int(idx))
 	return [before, after]
+
+## Marque le chunk contenant le voxel `idx` comme à re-scanner (cache des chunks
+## non nuls). Appelé par TOUS les chemins d'écriture de la sculpture.
+func _mark_chunk_of_index(idx: int) -> void:
+	if idx < 0 or idx >= _sculpt.size():
+		return
+	var x := idx % _sculpt_dims.x
+	var rest := idx / _sculpt_dims.x
+	var y := rest % _sculpt_dims.y
+	var z := rest / _sculpt_dims.y
+	_dirty_chunks["%d_%d_%d" % [x / SCULPT_CHUNK, y / SCULPT_CHUNK, z / SCULPT_CHUNK]] = true
+
+## (Re)construit le cache des chunks non nuls : scan complet UNE fois, puis
+## seulement les chunks marqués à re-scanner.
+func _refresh_chunk_cache() -> void:
+	if _sculpt.is_empty():
+		_chunk_cache_ready = false
+		_nonzero_chunks.clear()
+		_dirty_chunks.clear()
+		return
+	if not _chunk_cache_ready:
+		var cs := SCULPT_CHUNK
+		var gx := ceili(_sculpt_dims.x / float(cs))
+		var gy := ceili(_sculpt_dims.y / float(cs))
+		var gz := ceili(_sculpt_dims.z / float(cs))
+		for cz in range(gz):
+			for cy in range(gy):
+				for cx in range(gx):
+					_dirty_chunks["%d_%d_%d" % [cx, cy, cz]] = true
+		_chunk_cache_ready = true
+	if _dirty_chunks.is_empty():
+		return
+	for key in _dirty_chunks.keys():
+		var parts := str(key).split("_")
+		if parts.size() != 3:
+			continue
+		if _chunk_nonzero(int(parts[0]), int(parts[1]), int(parts[2])):
+			_nonzero_chunks[key] = true
+		else:
+			_nonzero_chunks.erase(key)
+	_dirty_chunks.clear()
 
 ## Applique un delta de sculpture (undo/redo) : `values` = {index_str: float}.
 func sculpt_apply_delta(values: Dictionary) -> void:
@@ -843,13 +895,17 @@ func sculpt_apply_delta(values: Dictionary) -> void:
 		var idx := int(key)
 		if idx >= 0 and idx < _sculpt.size():
 			_sculpt[idx] = float(values[key])
+			_mark_chunk_of_index(idx)
 
 ## Sérialisation JSON-sûre : chunks de 8³ voxels quantifiés sur une **échelle
 ## propre au chunk** (`{"s": échelle, "v": [int8 × 512]}`, valeur = v/127 × s) —
 ## sans cette échelle, un int8 à pas fixe bridait les montagnes à ±2 cases.
 ## `{}` si rien n'est sculpté. L'ancien format à plat (÷64) est toujours lu.
 func get_sculpt() -> Dictionary:
-	if _sculpt.is_empty() or not has_sculpt():
+	if _sculpt.is_empty():
+		return {}
+	_refresh_chunk_cache()
+	if _nonzero_chunks.is_empty():
 		return {}
 	var cs := SCULPT_CHUNK
 	var chunks := {}
@@ -859,7 +915,7 @@ func get_sculpt() -> Dictionary:
 	for cz in range(gz):
 		for cy in range(gy):
 			for cx in range(gx):
-				if not _chunk_nonzero(cx, cy, cz):
+				if not _nonzero_chunks.has("%d_%d_%d" % [cx, cy, cz]):
 					continue
 				var scale := 1.0 / SCULPT_QUANT
 				for z in range(cz * cs, mini((cz + 1) * cs, _sculpt_dims.z)):
@@ -881,11 +937,19 @@ func get_sculpt() -> Dictionary:
 func set_sculpt(data: Dictionary) -> void:
 	_ensure_sculpt()
 	_sculpt.fill(0.0)
+	# Après un `fill(0)` : seuls les chunks fournis peuvent être non nuls. Le cache
+	# est reconstruit à partir de leurs clés (aucun scan des 360 k voxels).
+	_nonzero_chunks.clear()
+	_dirty_chunks.clear()
+	_chunk_cache_ready = true
 	if data == null or not (data is Dictionary) or (data as Dictionary).is_empty():
 		return
 	var chunks = data.get("chunks", {})
 	if not (chunks is Dictionary):
 		return
+	for key in (chunks as Dictionary).keys():
+		if str(key).split("_").size() == 3:
+			_dirty_chunks[str(key)] = true
 	var cs := SCULPT_CHUNK
 	for key in (chunks as Dictionary).keys():
 		var parts := str(key).split("_")
@@ -930,6 +994,7 @@ func sculpt_regions() -> Array:
 	var out: Array = []
 	if _sculpt.is_empty():
 		return out
+	_refresh_chunk_cache()
 	var cs := SCULPT_CHUNK
 	var gx := ceili(_sculpt_dims.x / float(cs))
 	var gy := ceili(_sculpt_dims.y / float(cs))
@@ -937,7 +1002,7 @@ func sculpt_regions() -> Array:
 	for cz in range(gz):
 		for cy in range(gy):
 			for cx in range(gx):
-				if not _chunk_nonzero(cx, cy, cz):
+				if not _nonzero_chunks.has("%d_%d_%d" % [cx, cy, cz]):
 					continue
 				out.append({
 					"x0": float(cx * cs) / SCULPT_RES,
@@ -1181,48 +1246,17 @@ func height_at(gx: float, gy: float) -> float:
 ## Hauteur d'un sommet de grille — **même formule que**
 ## `MapGround3D._vertex_height` (moyenne des 4 cases adjacentes).
 func vertex_height(i: int, j: int) -> float:
-	var total := 0.0
-	var samples := 0
-	for oy in range(-1, 1):
-		var cy := j + oy
-		if cy < 0 or cy >= _h:
-			continue
-		for ox in range(-1, 1):
-			var cx := i + ox
-			if cx < 0 or cx >= _w:
-				continue
-			total += cell_height(cx, cy)
-			samples += 1
-	return total / float(maxi(1, samples))
+	return TerrainSampler.vertex_height(_heights, _w, _h, i, j)
 
 ## Hauteur d'une case (0 hors carte).
 func cell_height(cx: int, cy: int) -> float:
-	if cx < 0 or cy < 0 or cx >= _w or cy >= _h:
-		return 0.0
-	var idx := cy * _w + cx
-	if idx < 0 or idx >= _heights.size():
-		return 0.0
-	return float(_heights[idx])
+	return TerrainSampler.cell_height(_heights, _w, _h, cx, cy)
 
 ## Interpolation bilinéaire « historique » des hauteurs de cases — **même
 ## formule que** `ComplexMapEngine3D.terrain_height_at` (convention de pose
 ## des objets ; conservée telle quelle pour ne rien déplacer).
 func cell_bilinear(gx: float, gy: float) -> float:
-	if _w <= 0 or _h <= 0 or _heights.is_empty():
-		return 0.0
-	var x0 := floori(gx)
-	var y0 := floori(gy)
-	var x1 := mini(x0 + 1, _w - 1)
-	var y1 := mini(y0 + 1, _h - 1)
-	x0 = clampi(x0, 0, _w - 1)
-	y0 = clampi(y0, 0, _h - 1)
-	var fx := clampf(gx - float(x0), 0.0, 1.0)
-	var fy := clampf(gy - float(y0), 0.0, 1.0)
-	var h00 := cell_height(x0, y0)
-	var h10 := cell_height(x1, y0)
-	var h01 := cell_height(x0, y1)
-	var h11 := cell_height(x1, y1)
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+	return TerrainSampler.cell_bilinear(_heights, _w, _h, gx, gy)
 
 ## Sol visible depuis le dessus en (gx, gy) cases, creusements compris :
 ## la surface de pose historique si elle est encore pleine et sans remblai

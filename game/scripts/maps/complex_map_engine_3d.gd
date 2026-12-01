@@ -41,6 +41,7 @@ const MapElevations3DScript := preload("res://scripts/maps/map_layers/map_elevat
 ## Creusements volumétriques (Voie B) — préchargement explicite (fiable en
 ## headless, indépendant du cache global `class_name`).
 const TerrainCarveField := preload("res://scripts/maps/terrain/terrain_carve_field.gd")
+const TerrainSampler := preload("res://scripts/maps/terrain/terrain_sampler.gd")
 const MapWalls3DScript := preload("res://scripts/maps/map_layers/map_walls_3d.gd")
 const MapLights3DScript := preload("res://scripts/maps/map_layers/map_lights_3d.gd")
 const MapProps3DScript := preload("res://scripts/maps/map_layers/map_props_3d.gd")
@@ -156,6 +157,11 @@ var _terrain_carves: Array = []
 var _terrain_sculpt: Dictionary = {}
 ## Champ terre/vide (heightfield + carves) : sol visible, normales, picking.
 var _terrain_field: TerrainCarveField = null
+## Taille et hauteurs ayant servi à construire `_terrain_field` : permet de le
+## mettre à jour EN PLACE pendant un trait (aucune nouvelle allocation ni
+## reconstruction complète par tampon — phase 4f).
+var _terrain_field_size := Vector2i.ZERO
+var _terrain_field_src: Variant = null
 ## Qualité d'aperçu des creusements (pendant un trait de pinceau de l'éditeur) :
 ## résolution MC réduite au fil du geste, polie à la relâche.
 var _terrain_carve_preview: bool = false
@@ -1865,8 +1871,20 @@ func _sync_terrain_from_map() -> void:
 	_terrain_carves = TerrainCarveField.normalize_carves(map_data.get("terrainCarves", []))
 	_terrain_sculpt = map_data.get("terrainSculpt", {}) \
 		if map_data.get("terrainSculpt") is Dictionary else {}
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
+	var size := Vector2i(_terrain_w, _terrain_h)
+	if _terrain_field == null or _terrain_field_size != size:
+		_terrain_field = TerrainCarveField.new(
+			_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
+		_terrain_field_size = size
+		_terrain_field_src = _terrain_heights
+	else:
+		# Mise à jour EN PLACE : le champ est partagé par les calques objets, on
+		# ne réalloue donc jamais la grille de sculpture (360 k voxels) ni le
+		# cache des sommets pendant un trait de brosse.
+		if not is_same(_terrain_field_src, _terrain_heights):
+			_terrain_field.set_data(_terrain_heights, _terrain_w, _terrain_h, _terrain_carves)
+			_terrain_field_src = _terrain_heights
+		_terrain_field.set_sculpt(_terrain_sculpt)
 
 ## Matières normalisées (0..4 : herbe, terre, pierre, neige, sable),
 ## dimensionnées width*height ; vide si la carte n'en fournit pas (matériau de
@@ -1942,22 +1960,7 @@ func terrain_height_at(gx: float, gy: float) -> float:
 		return _terrain_field.top_surface_at(gx, gy)
 	if not _terrain_relief or _terrain_heights.is_empty():
 		return 0.0
-	# Bords de la carte, en coordonnées grille : -0.5 … width-0.5.
-	if gx < -0.5 or gy < -0.5 or gx > float(_terrain_w) - 0.5 or gy > float(_terrain_h) - 0.5:
-		return 0.0
-	var sx := clampf(gx, 0.0, float(_terrain_w - 1))
-	var sy := clampf(gy, 0.0, float(_terrain_h - 1))
-	var x0 := floori(sx)
-	var y0 := floori(sy)
-	var x1 := mini(x0 + 1, _terrain_w - 1)
-	var y1 := mini(y0 + 1, _terrain_h - 1)
-	var fx := sx - float(x0)
-	var fy := sy - float(y0)
-	var h00 := float(_terrain_heights[y0 * _terrain_w + x0])
-	var h10 := float(_terrain_heights[y0 * _terrain_w + x1])
-	var h01 := float(_terrain_heights[y1 * _terrain_w + x0])
-	var h11 := float(_terrain_heights[y1 * _terrain_w + x1])
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+	return TerrainSampler.sample_centered(_terrain_heights, _terrain_w, _terrain_h, gx, gy)
 
 ## Normale du terrain aux coordonnées grille : dérivées des hauteurs
 ## échantillonnées à ±0.5 case → `Vector3(-dh/dx, 1, -dh/dz).normalized()`.
@@ -1967,12 +1970,8 @@ func terrain_normal_at(gx: float, gy: float) -> Vector3:
 		return _terrain_field.normal_at(gx, gy)
 	if not _terrain_relief:
 		return Vector3.UP
-	const STEP := 0.5
-	var dhdx := (terrain_height_at(gx + STEP, gy) - terrain_height_at(gx - STEP, gy)) / (2.0 * STEP)
-	var dhdz := (terrain_height_at(gx, gy + STEP) - terrain_height_at(gx, gy - STEP)) / (2.0 * STEP)
-	if absf(dhdx) < TERRAIN_RELIEF_EPSILON and absf(dhdz) < TERRAIN_RELIEF_EPSILON:
-		return Vector3.UP
-	return Vector3(-dhdx, 1.0, -dhdz).normalized()
+	return TerrainSampler.normal_at(_terrain_heights, _terrain_w, _terrain_h, gx, gy,
+		0.5, TERRAIN_RELIEF_EPSILON)
 
 ## Bascule la qualité d'aperçu des creusements (résolution MC réduite pendant
 ## un trait de pinceau ; `false` à la relâche polit à pleine résolution).
@@ -1988,7 +1987,7 @@ func set_terrain_carve_preview(on: bool) -> void:
 ## argument, relit le `map_data` courant. Reconfigure le sol puis repose les
 ## meshes, décors et tokens sur les nouvelles hauteurs. Caméra, cadrage,
 ## brouillard et grille ne sont pas touchés (pas de saut de vue au pinceau).
-func refresh_terrain(p_map: Dictionary = {}) -> void:
+func refresh_terrain(p_map: Dictionary = {}, dirty_rect: Rect2 = Rect2()) -> void:
 	if not p_map.is_empty():
 		map_data = p_map
 	_sync_terrain_from_map()
@@ -2010,7 +2009,7 @@ func refresh_terrain(p_map: Dictionary = {}) -> void:
 		if _ground.has_method("set_terrain_carves"):
 			_ground.set_terrain_carves(_terrain_carves, _terrain_carve_preview)
 		if _ground.has_method("set_terrain_sculpt"):
-			_ground.set_terrain_sculpt(_terrain_sculpt, _terrain_carve_preview)
+			_ground.set_terrain_sculpt(_terrain_sculpt, _terrain_carve_preview, dirty_rect)
 	elif _ground.has_method("configure"):
 		_load_ground()
 	# Fond de plateau : dépend des dimensions, du mode de sol et de la nuit.
@@ -2032,31 +2031,31 @@ func refresh_terrain(p_map: Dictionary = {}) -> void:
 	# Pinceau de relief : on repose les nœuds existants au lieu de reconstruire
 	# les calques (pas de rechargement de textures ni de réinstanciation des GLB).
 	if _props_layer and _props_layer.has_method("set_terrain_heights"):
-		_props_layer.set_terrain_heights(_terrain_heights, map_size)
+		_props_layer.set_terrain_heights(_terrain_heights, map_size, dirty_rect, _terrain_field)
 		if _props_layer.has_method("set_terrain_carves"):
-			_props_layer.set_terrain_carves(_terrain_carves)
+			_props_layer.set_terrain_carves(_terrain_carves, dirty_rect, _terrain_field)
 		if _props_layer.has_method("set_terrain_sculpt"):
-			_props_layer.set_terrain_sculpt(_terrain_sculpt)
+			_props_layer.set_terrain_sculpt(_terrain_sculpt, dirty_rect, _terrain_field)
 	elif _props_layer and _props_layer.has_method("configure"):
 		var props = map_data.get("props", [])
 		_props_layer.configure(props if props is Array else [], _cell_size, map_data)
 	if _meshes_layer and _meshes_layer.has_method("set_terrain_heights"):
-		_meshes_layer.set_terrain_heights(_terrain_heights, map_size)
+		_meshes_layer.set_terrain_heights(_terrain_heights, map_size, dirty_rect, _terrain_field)
 		if _meshes_layer.has_method("set_terrain_carves"):
-			_meshes_layer.set_terrain_carves(_terrain_carves)
+			_meshes_layer.set_terrain_carves(_terrain_carves, dirty_rect, _terrain_field)
 		if _meshes_layer.has_method("set_terrain_sculpt"):
-			_meshes_layer.set_terrain_sculpt(_terrain_sculpt)
+			_meshes_layer.set_terrain_sculpt(_terrain_sculpt, dirty_rect, _terrain_field)
 	elif _meshes_layer and _meshes_layer.has_method("configure"):
 		var meshes = map_data.get("meshes", [])
 		_meshes_layer.configure(meshes if meshes is Array else [], _cell_size, map_data)
 	for tid in _token_nodes:
 		var node = _token_nodes[tid]
 		if node != null and is_instance_valid(node) and node.has_method("set_terrain_heights"):
-			node.set_terrain_heights(_terrain_heights, map_size)
+			node.set_terrain_heights(_terrain_heights, map_size, true, dirty_rect, _terrain_field)
 			if node.has_method("set_terrain_carves"):
-				node.set_terrain_carves(_terrain_carves)
+				node.set_terrain_carves(_terrain_carves, true, dirty_rect, _terrain_field)
 				if node.has_method("set_terrain_sculpt"):
-					node.set_terrain_sculpt(_terrain_sculpt)
+					node.set_terrain_sculpt(_terrain_sculpt, true, dirty_rect, _terrain_field)
 	if _ground != null and _ground.has_method("get_map_extent"):
 		_map_extent = _ground.get_map_extent()
 	_ensure_camera_above_terrain()

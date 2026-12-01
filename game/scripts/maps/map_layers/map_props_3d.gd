@@ -35,6 +35,7 @@ var _prefer_flat: bool = false
 var _terrain_heights: Array = []
 ## Creusements volumétriques (Voie B) + champ terre/vide associé.
 const TerrainCarveField := preload("res://scripts/maps/terrain/terrain_carve_field.gd")
+const TerrainSampler := preload("res://scripts/maps/terrain/terrain_sampler.gd")
 var _terrain_carves: Array = []
 var _terrain_sculpt: Dictionary = {}
 var _terrain_field: TerrainCarveField = null
@@ -76,38 +77,63 @@ func configure(props: Array, cell_size: float, map_data: Dictionary = {}) -> voi
 ## Met à jour le relief **sans reconstruire les décors** (pinceau de relief de
 ## l'éditeur, appelé à chaque mouvement : les textures ne sont pas rechargées).
 ## Repose le pied de chaque racine sur la nouvelle hauteur du terrain.
-func set_terrain_heights(terrain_heights: Array, map_size: Vector2i = Vector2i.ZERO) -> void:
-	var data := {
-		"width": map_size.x if map_size.x > 0 else _terrain_w,
-		"height": map_size.y if map_size.y > 0 else _terrain_h,
-		"terrainHeights": terrain_heights,
-		"terrainCarves": _terrain_carves,
-	}
-	_read_terrain(data)
-	_reseat_nodes()
+func set_terrain_heights(terrain_heights: Array, map_size: Vector2i = Vector2i.ZERO,
+		dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
+	_terrain_heights = terrain_heights if terrain_heights is Array else []
+	if map_size.x > 0:
+		_terrain_w = map_size.x
+	if map_size.y > 0:
+		_terrain_h = map_size.y
+	_terrain_relief = false
+	if _terrain_w <= 0 or _terrain_h <= 0 or _terrain_heights.size() != _terrain_w * _terrain_h:
+		_terrain_heights = []
+	for value in _terrain_heights:
+		if absf(float(value)) > TERRAIN_RELIEF_EPSILON:
+			_terrain_relief = true
+			break
+	_refresh_terrain_field(shared_field)
+	_reseat_nodes(dirty_rect)
 
 ## Met à jour les creusements volumétriques (Voie B) : les décors sont reposés
 ## sur le sol visible (fond de trou / sol de grotte si concernés).
-func set_terrain_carves(carves: Array) -> void:
+func set_terrain_carves(carves: Array, dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
 	_terrain_carves = TerrainCarveField.normalize_carves(carves)
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
-	_reseat_nodes()
+	_refresh_terrain_field(shared_field)
+	_reseat_nodes(dirty_rect)
 
 ## Met à jour la sculpture volumétrique (déplacement lissé) : les décors sont
 ## reposés sur la terre sculptée.
-func set_terrain_sculpt(sculpt: Dictionary) -> void:
+func set_terrain_sculpt(sculpt: Dictionary, dirty_rect: Rect2 = Rect2(),
+		shared_field = null) -> void:
 	_terrain_sculpt = sculpt if sculpt is Dictionary else {}
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
-	_reseat_nodes()
+	_refresh_terrain_field(shared_field)
+	_reseat_nodes(dirty_rect)
 
 ## Repose le pied de chaque décor sur la hauteur courante du terrain.
-func _reseat_nodes() -> void:
+## Champ de terrain : adopte le champ PARTAGÉ fourni par le moteur (une seule
+## construction par tampon) ou rafraîchit le nôtre en place (jamais de nouvelle
+## allocation par tampon — voir phase 4f, ≤16 ms/tampon).
+func _refresh_terrain_field(shared_field = null) -> void:
+	if shared_field is TerrainCarveField:
+		_terrain_field = shared_field
+		return
+	if _terrain_field == null:
+		_terrain_field = TerrainCarveField.new(
+			_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
+	else:
+		_terrain_field.set_data(_terrain_heights, _terrain_w, _terrain_h, _terrain_carves)
+		_terrain_field.set_sculpt(_terrain_sculpt)
+
+
+func _reseat_nodes(dirty_rect: Rect2 = Rect2()) -> void:
+	var region := dirty_rect.grow(2.5)
 	for id in _nodes:
 		var node: Node3D = _nodes[id]
 		var prop: Dictionary = _prop_entries.get(id, {})
 		if node == null or not is_instance_valid(node) or prop.is_empty():
+			continue
+		if region.size.x > 0.0 and region.size.y > 0.0 \
+				and not region.has_point(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))):
 			continue
 		node.position.y = (
 			float(prop.get("elevation", 0.0)) * _cell_size
@@ -146,21 +172,7 @@ func _terrain_height_at(gx: float, gy: float) -> float:
 		return _terrain_field.top_surface_at(gx, gy)
 	if not _terrain_relief or _terrain_heights.is_empty():
 		return 0.0
-	if gx < -0.5 or gy < -0.5 or gx > float(_terrain_w) - 0.5 or gy > float(_terrain_h) - 0.5:
-		return 0.0
-	var sx := clampf(gx, 0.0, float(_terrain_w - 1))
-	var sy := clampf(gy, 0.0, float(_terrain_h - 1))
-	var x0 := floori(sx)
-	var y0 := floori(sy)
-	var x1 := mini(x0 + 1, _terrain_w - 1)
-	var y1 := mini(y0 + 1, _terrain_h - 1)
-	var fx := sx - float(x0)
-	var fy := sy - float(y0)
-	var h00 := float(_terrain_heights[y0 * _terrain_w + x0])
-	var h10 := float(_terrain_heights[y0 * _terrain_w + x1])
-	var h01 := float(_terrain_heights[y1 * _terrain_w + x0])
-	var h11 := float(_terrain_heights[y1 * _terrain_w + x1])
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+	return TerrainSampler.sample_centered(_terrain_heights, _terrain_w, _terrain_h, gx, gy)
 
 ## Hauteur monde du pied d'un décor sur le terrain (0 sur terrain plat).
 func _terrain_base_y(gx: float, gy: float) -> float:

@@ -262,6 +262,10 @@ func _lake_radius(angle: float, phase: float) -> float:
 ## Dernier point tamponné du trait carve/fill (espacement 3D des sphères) ;
 ## INF = aucun tampon depuis le début du trait.
 var _carve_spacing_last: Vector3 = Vector3(INF, INF, INF)
+## Emprise (cases) du trait de sculpture courant : au relâchement, seuls les
+## objets proches sont reposés sur le terrain (phase 4f).
+var _carve_stroke_rect: Rect2 = Rect2()
+var _carve_stroke_active: bool = false
 ## Dernière position du curseur (coordonnées écran du contrôle) — sert à la
 ## sculpture 3D : le point visé est l'intersection du rayon de vue avec la
 ## géométrie visible, pas la hauteur de la case.
@@ -2631,7 +2635,10 @@ func _paint_relief(grid: Vector2, mods: Dictionary = {}) -> void:
 	if _engine != null and _engine.has_method("set_terrain_carve_preview"):
 		_engine.call("set_terrain_carve_preview", true)
 	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
+		# Tampon local : seuls les objets proches de la brosse sont reposés.
+		var brush := _relief_radius + 1.0
+		_engine.call("refresh_terrain", doc.map_data,
+			Rect2(grid - Vector2(brush, brush), Vector2(brush, brush) * 2.0))
 	var h := doc.terrain_height(int(round(grid.x)), int(round(grid.y)))
 	_set_status("Relief %s : hauteur %.2f case(s)." % [_relief_mode_label(), h])
 	_refresh_overlay()
@@ -2664,6 +2671,18 @@ func _paint_carve(grid: Vector2, mods: Dictionary = {}) -> void:
 		print("  [paint] hit=%s entries=%d mode=%s" % [str(hit), entries.size(), mode])
 	for entry in entries:
 		_sculpt_op_at(entry, mode, prev, first)
+	# Emprise du trait (brosse + marge) pour cibler le reposage au release.
+	var stroke_radius := _carve_radius + 2.0
+	if not _carve_stroke_active:
+		_carve_stroke_active = true
+		_carve_stroke_rect = Rect2(Vector2(hit.x, hit.z) - Vector2(stroke_radius, stroke_radius),
+			Vector2(stroke_radius, stroke_radius) * 2.0)
+	for entry: Dictionary in entries:
+		var p3: Vector3 = entry["p"]
+		_carve_stroke_rect = _carve_stroke_rect.expand(
+			Vector2(p3.x, p3.z) - Vector2(stroke_radius, stroke_radius))
+		_carve_stroke_rect = _carve_stroke_rect.expand(
+			Vector2(p3.x, p3.z) + Vector2(stroke_radius, stroke_radius))
 	match mode:
 		"carve":
 			note = "Creusement 3D"
@@ -2707,12 +2726,16 @@ func _paint_carve(grid: Vector2, mods: Dictionary = {}) -> void:
 			note = "Sculpture pivotée"
 		"cloth3d":
 			note = "Sculpture drapée"
-	# Aperçu fluide « en direct » : qualité d'aperçu pendant le trait (le
-	# polissage à pleine résolution se fait à la relâche, cf.
-	# `_finish_carve_stroke`), puis rafraîchissement incrémental du sol.
+	# Rafraîchissement incrémental du sol. Phase 4f : la résolution Marching
+	# Cubes ne dépend plus de l'aperçu (plus de « polish » à la relâche) ; le
+	# rectangle de la brosse permet de ne reposer que les objets proches.
 	if _engine != null and _engine.has_method("set_terrain_carve_preview"):
 		_engine.call("set_terrain_carve_preview", true)
-	_refresh_terrain_live()
+	var dirty := Rect2()
+	if entries.size() <= 1:
+		var b := _carve_radius + 1.0
+		dirty = Rect2(Vector2(hit.x - b, hit.z - b), Vector2(b, b) * 2.0)
+	_refresh_terrain_live(dirty)
 	_set_status("%s : rayon %.2f, force %.2f — sculpté en (%.1f, %.1f, %.1f)." % [
 		note, _carve_radius, _sculpt_strength, hit.x, hit.y, hit.z])
 	_refresh_overlay()
@@ -2826,7 +2849,12 @@ func _carve_hit(grid: Vector2) -> Vector3:
 func _finish_carve_stroke() -> void:
 	if _engine != null and _engine.has_method("set_terrain_carve_preview"):
 		_engine.call("set_terrain_carve_preview", false)
-	_refresh_terrain_live()
+	# Release ciblé : l'eau/la végétation et les objets ne sont rafraîchis que
+	# dans l'emprise du trait (≈28-290 ms au lieu d'un refresh complet).
+	var rect := _carve_stroke_rect if _carve_stroke_active else Rect2()
+	_carve_stroke_active = false
+	_carve_stroke_rect = Rect2()
+	_refresh_terrain_live(rect)
 
 func _relief_mode_label() -> String:
 	match _relief_mode:
@@ -4363,9 +4391,9 @@ func _discard_pending_layers() -> void:
 ## Rafraîchissement de terrain « en direct » (pinceaux) : met à jour sol, eau,
 ## végétation, décors et ancrage des objets **sans rebuild complet**, puis vide
 ## les couches sales traitées.
-func _refresh_terrain_live() -> void:
+func _refresh_terrain_live(dirty_rect: Rect2 = Rect2()) -> void:
 	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
+		_engine.call("refresh_terrain", doc.map_data, dirty_rect)
 	_discard_pending_layers()
 
 ## Recalcule l'aperçu de ligne de vue depuis l'élément sélectionné (ou le

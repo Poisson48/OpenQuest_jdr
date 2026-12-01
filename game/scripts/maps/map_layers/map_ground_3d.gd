@@ -63,6 +63,7 @@ const SLAB_BASE_SHADER := preload("res://shaders/slab_base.gdshader")
 ## headless, indépendantes du cache global `class_name`.
 const TerrainCarveField := preload("res://scripts/maps/terrain/terrain_carve_field.gd")
 const TerrainCarveChunks := preload("res://scripts/maps/terrain/terrain_carve_chunks.gd")
+const TerrainSampler := preload("res://scripts/maps/terrain/terrain_sampler.gd")
 ## Dossier des textures de matières (tuilables, générées par le pipeline Blender).
 const TERRAIN_TEXTURE_DIR := "res://assets/terrain/"
 ## Matières du sol (mêmes valeurs que le document / `MapData`).
@@ -345,7 +346,8 @@ func set_terrain_heights(heights: Array) -> void:
 	# creusement éloignés des cellules modifiées ne sont pas rebâtis — c'est ce
 	# qui garde le pinceau de relief classique « en direct » sur une carte
 	# sculptée. Sans creusement, on garde le chemin historique complet.
-	if is_terrain3d() and _carve_field != null and not _terrain_carves.is_empty():
+	if is_terrain3d() and _carve_field != null \
+			and (not _terrain_carves.is_empty() or not _terrain_sculpt.is_empty()):
 		var changed := _changed_height_rect(_terrain_heights, next)
 		_terrain_heights = next.duplicate()
 		_compute_terrain_bounds()
@@ -353,7 +355,17 @@ func set_terrain_heights(heights: Array) -> void:
 		var cell_size := float(_cfg.get("cell_size", 1.0))
 		_last_cut_mask = _carve_cut_mask()
 		_mesh_instance.mesh = _make_terrain_mesh(cell_size)
-		_rebuild_clusters_in_rect(changed, cell_size)
+		# La géométrie d'un cluster MC dépend aussi des hauteurs : sur carte
+		# sculptée il faut rafraîchir les clusters touchés par le rectangle
+		# modifié (et créer/retirer ceux dont l'emprise a changé).
+		if not _terrain_sculpt.is_empty():
+			var regions: Array = _carve_field.sculpt_regions()
+			_carve_clusters = [] if _terrain_carves.is_empty() and regions.is_empty() \
+				else TerrainCarveChunks.compute_clusters(_terrain_carves, regions)
+			_rebuild_clusters_in_rect(changed, cell_size)
+			_rebuild_dirty_carve_meshes(cell_size, false)
+		else:
+			_rebuild_clusters_in_rect(changed, cell_size)
 		_rebuild_cliff(cell_size, bool(_cfg.get("night_mode", false)))
 		return
 	_apply_config()
@@ -426,7 +438,8 @@ func set_terrain_carves(carves: Array, preview: bool = false) -> void:
 ## incrémentale : les clusters sont rebâtis (le tampon modifie le champ sans
 ## déplacer les emprises) et le heightfield n'est reconstruit que si la découpe
 ## des quads a changé.
-func set_terrain_sculpt(sculpt: Dictionary, preview: bool = false) -> void:
+func set_terrain_sculpt(sculpt: Dictionary, preview: bool = false,
+		dirty_rect: Rect2 = Rect2()) -> void:
 	var next: Dictionary = sculpt if sculpt is Dictionary else {}
 	_cfg["terrain_sculpt"] = next
 	if not _cfg.has("map_width"):
@@ -443,7 +456,12 @@ func set_terrain_sculpt(sculpt: Dictionary, preview: bool = false) -> void:
 	_carve_clusters = [] if _terrain_carves.is_empty() and regions.is_empty() \
 		else TerrainCarveChunks.compute_clusters(_terrain_carves, regions)
 	var cell_size := float(_cfg.get("cell_size", 1.0))
-	_rebuild_dirty_carve_meshes(cell_size, true)
+	if dirty_rect.size.x > 0.0 and dirty_rect.size.y > 0.0:
+		# Tampon de brosse : seuls les clusters touchés sont re-maillés.
+		_rebuild_clusters_in_rect(dirty_rect, cell_size)
+		_rebuild_dirty_carve_meshes(cell_size, false)
+	else:
+		_rebuild_dirty_carve_meshes(cell_size, true)
 	var mask := _carve_cut_mask()
 	if not _byte_arrays_equal(mask, _last_cut_mask):
 		_last_cut_mask = mask
@@ -456,25 +474,20 @@ func set_terrain_carve_preview(on: bool) -> void:
 	if on == _carve_preview:
 		return
 	_carve_preview = on
-	if _carve_clusters.is_empty() or not is_terrain3d():
-		return
-	_rebuild_dirty_carve_meshes(float(_cfg.get("cell_size", 1.0)), true)
+	# Phase 4f : la résolution MC ne dépend plus de l'aperçu (voir
+	# `_carve_resolution_for`) → AUCUNE reconstruction au relâchement. La
+	# géométrie est identique pendant et après le trait (et après rechargement).
 
-## Résolution MC d'un cluster : aperçu adaptatif (rapide quel que soit la
-## longueur du trait, pour un suivi « en direct »), pleine qualité à la
-## relâche — plafonnée pour les très grands clusters afin que le polissage
-## reste bref.
+## Résolution Marching Cubes d'un cluster — **STABLE** (phase 4f) : elle ne
+## dépend PLUS de l'aperçu. Avant, un trait était maillé en résolution 1-2 puis
+## « poli » en 3-4 à la relâche : la géométrie changeait littéralement (×2,8-5,2
+## sommets) et le polish coûtait 0,7-1,6 s. Désormais la résolution « temps
+## réel » est aussi la résolution définitive : même maillage pendant le trait,
+## à la relâche et après rechargement.
 func _carve_resolution_for(cluster: Dictionary) -> int:
 	var rect: Rect2i = cluster.get("rect", Rect2i())
 	var area := rect.size.x * rect.size.y
-	if _carve_preview:
-		return 2 if area <= 40 else 1
-	# Qualité finale : pleine résolution presque partout (le polissage est
-	# ponctuel, à la relâche du pinceau) ; seuls les clusters monstres
-	# (> 400 cases) restent en 2 pour que ce polissage reste bref.
-	if area > 400:
-		return 2
-	return maxi(3, _terrain_detail)
+	return 2 if area <= 40 else 1
 
 static func _byte_arrays_equal(a: PackedByteArray, b: PackedByteArray) -> bool:
 	if a.size() != b.size():
@@ -1399,15 +1412,7 @@ func _make_terrain_mesh(cell_size: float) -> ArrayMesh:
 
 ## Hauteur interpolée du maillage de terrain (coordonnées grille fractionnaires).
 func _vertex_height_at(gx: float, gy: float) -> float:
-	var x0 := floori(gx)
-	var y0 := floori(gy)
-	var fx := gx - float(x0)
-	var fy := gy - float(y0)
-	var h00 := _vertex_height(x0, y0)
-	var h10 := _vertex_height(x0 + 1, y0)
-	var h01 := _vertex_height(x0, y0 + 1)
-	var h11 := _vertex_height(x0 + 1, y0 + 1)
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+	return TerrainSampler.vertex_bilinear(_terrain_heights, _terrain_w, _terrain_h, gx, gy)
 
 ## Couleur d'un sommet du terrain : herbe au plat, terre sur les pentes douces
 ## et dans les creux, roche sur les pentes fortes et les sommets. La composante
@@ -1549,29 +1554,10 @@ func _compute_terrain_bounds() -> void:
 ## (interpolation bilinéaire aux bords). Sert au terrain ET à la jupe de falaise,
 ## pour que le sommet des falaises suive exactement les hauteurs de bord.
 func _vertex_height(i: int, j: int) -> float:
-	var total := 0.0
-	var samples := 0
-	for oy in range(-1, 1):
-		var cy := j + oy
-		if cy < 0 or cy >= _terrain_h:
-			continue
-		for ox in range(-1, 1):
-			var cx := i + ox
-			if cx < 0 or cx >= _terrain_w:
-				continue
-			total += _cell_height(cx, cy)
-			samples += 1
-	return total / float(maxi(1, samples))
+	return TerrainSampler.vertex_height(_terrain_heights, _terrain_w, _terrain_h, i, j)
 
 func _cell_height(cx: int, cy: int) -> float:
-	if _terrain_w <= 0 or _terrain_h <= 0:
-		return 0.0
-	if cx < 0 or cy < 0 or cx >= _terrain_w or cy >= _terrain_h:
-		return 0.0
-	var idx := cy * _terrain_w + cx
-	if idx < 0 or idx >= _terrain_heights.size():
-		return 0.0
-	return float(_terrain_heights[idx])
+	return TerrainSampler.cell_height(_terrain_heights, _terrain_w, _terrain_h, cx, cy)
 
 ## Hauteur du terrain (en cases) d'une case de la grille — exposée pour les
 ## calques qui doivent détecter une immersion (eau) ou poser des objets.

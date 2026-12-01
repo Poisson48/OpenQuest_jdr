@@ -124,6 +124,7 @@ var _bridge_decks: Dictionary = {}
 var _terrain_heights: Array = []
 ## Creusements volumétriques (Voie B) + champ terre/vide associé.
 const TerrainCarveField := preload("res://scripts/maps/terrain/terrain_carve_field.gd")
+const TerrainSampler := preload("res://scripts/maps/terrain/terrain_sampler.gd")
 var _terrain_carves: Array = []
 var _terrain_sculpt: Dictionary = {}
 var _terrain_field: TerrainCarveField = null
@@ -425,38 +426,66 @@ func get_shadow_caster_count() -> int:
 ## l'éditeur, appelé à chaque mouvement : les GLB ne sont pas réinstanciés).
 ## Repose les racines existantes sur les nouvelles hauteurs et réévalue
 ## l'inclinaison + l'ombre de contact.
-func set_terrain_heights(terrain_heights: Array, map_size: Vector2i = Vector2i.ZERO) -> void:
-	var data := {
-		"width": map_size.x if map_size.x > 0 else _terrain_w,
-		"height": map_size.y if map_size.y > 0 else _terrain_h,
-		"terrainHeights": terrain_heights,
-		"terrainCarves": _terrain_carves,
-	}
-	_read_terrain(data)
-	_reseat_nodes()
+func set_terrain_heights(terrain_heights: Array, map_size: Vector2i = Vector2i.ZERO,
+		dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
+	_terrain_heights = terrain_heights if terrain_heights is Array else []
+	if map_size.x > 0:
+		_terrain_w = map_size.x
+	if map_size.y > 0:
+		_terrain_h = map_size.y
+	_terrain_relief = false
+	if _terrain_w <= 0 or _terrain_h <= 0 or _terrain_heights.size() != _terrain_w * _terrain_h:
+		_terrain_heights = []
+	for value in _terrain_heights:
+		if absf(float(value)) > TERRAIN_RELIEF_EPSILON:
+			_terrain_relief = true
+			break
+	_refresh_terrain_field(shared_field)
+	_reseat_nodes(dirty_rect)
 
 ## Met à jour les creusements volumétriques (Voie B) : les objets sont reposés
 ## sur le sol visible (fond de trou / sol de grotte si concernés).
-func set_terrain_carves(carves: Array) -> void:
+func set_terrain_carves(carves: Array, dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
 	_terrain_carves = TerrainCarveField.normalize_carves(carves)
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
-	_reseat_nodes()
+	_refresh_terrain_field(shared_field)
+	_reseat_nodes(dirty_rect)
 
 ## Met à jour la sculpture volumétrique (déplacement lissé) : les objets sont
 ## reposés sur la terre sculptée.
-func set_terrain_sculpt(sculpt: Dictionary) -> void:
+func set_terrain_sculpt(sculpt: Dictionary, dirty_rect: Rect2 = Rect2(),
+		shared_field = null) -> void:
 	_terrain_sculpt = sculpt if sculpt is Dictionary else {}
-	_terrain_field = TerrainCarveField.new(
-		_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
-	_reseat_nodes()
+	_refresh_terrain_field(shared_field)
+	_reseat_nodes(dirty_rect)
 
 ## Repose les racines existantes (position, inclinaison, ombre de contact).
-func _reseat_nodes() -> void:
+## Champ de terrain : adopte le champ PARTAGÉ fourni par le moteur (une seule
+## construction par tampon) ou rafraîchit le nôtre en place (jamais de nouvelle
+## allocation par tampon — voir phase 4f, ≤16 ms/tampon).
+func _refresh_terrain_field(shared_field = null) -> void:
+	if shared_field is TerrainCarveField:
+		_terrain_field = shared_field
+		return
+	if _terrain_field == null:
+		_terrain_field = TerrainCarveField.new(
+			_terrain_heights, _terrain_w, _terrain_h, _terrain_carves, _terrain_sculpt)
+	else:
+		_terrain_field.set_data(_terrain_heights, _terrain_w, _terrain_h, _terrain_carves)
+		_terrain_field.set_sculpt(_terrain_sculpt)
+
+
+## Repose les racines existantes (position, inclinaison, ombre de contact).
+## `dirty_rect` (cases) restreint le reposage aux objets proches de l'édition de
+## terrain : un tampon de brosse ne doit pas repositionner les 114 objets.
+func _reseat_nodes(dirty_rect: Rect2 = Rect2()) -> void:
+	var region := dirty_rect.grow(2.5)
 	for id in _nodes:
 		var node: Node3D = _nodes[id]
 		var entry: Dictionary = _mesh_entries.get(id, {})
 		if node == null or not is_instance_valid(node) or entry.is_empty():
+			continue
+		if region.size.x > 0.0 and region.size.y > 0.0 \
+				and not region.has_point(Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))):
 			continue
 		var visual: Node = node.get_meta("visual", null) if node.has_meta("visual") else null
 		if visual is MeshInstance3D:
@@ -502,21 +531,7 @@ func _terrain_height_at(gx: float, gy: float) -> float:
 		return _terrain_field.top_surface_at(gx, gy)
 	if not _terrain_relief or _terrain_heights.is_empty():
 		return 0.0
-	if gx < -0.5 or gy < -0.5 or gx > float(_terrain_w) - 0.5 or gy > float(_terrain_h) - 0.5:
-		return 0.0
-	var sx := clampf(gx, 0.0, float(_terrain_w - 1))
-	var sy := clampf(gy, 0.0, float(_terrain_h - 1))
-	var x0 := floori(sx)
-	var y0 := floori(sy)
-	var x1 := mini(x0 + 1, _terrain_w - 1)
-	var y1 := mini(y0 + 1, _terrain_h - 1)
-	var fx := sx - float(x0)
-	var fy := sy - float(y0)
-	var h00 := float(_terrain_heights[y0 * _terrain_w + x0])
-	var h10 := float(_terrain_heights[y0 * _terrain_w + x1])
-	var h01 := float(_terrain_heights[y1 * _terrain_w + x0])
-	var h11 := float(_terrain_heights[y1 * _terrain_w + x1])
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+	return TerrainSampler.sample_centered(_terrain_heights, _terrain_w, _terrain_h, gx, gy)
 
 ## Normale du terrain aux coordonnées grille (voir `terrain_normal_at` moteur).
 func _terrain_normal_at(gx: float, gy: float) -> Vector3:
@@ -524,12 +539,8 @@ func _terrain_normal_at(gx: float, gy: float) -> Vector3:
 		return _terrain_field.normal_at(gx, gy)
 	if not _terrain_relief:
 		return Vector3.UP
-	const STEP := 0.5
-	var dhdx := (_terrain_height_at(gx + STEP, gy) - _terrain_height_at(gx - STEP, gy)) / (2.0 * STEP)
-	var dhdz := (_terrain_height_at(gx, gy + STEP) - _terrain_height_at(gx, gy - STEP)) / (2.0 * STEP)
-	if absf(dhdx) < TERRAIN_RELIEF_EPSILON and absf(dhdz) < TERRAIN_RELIEF_EPSILON:
-		return Vector3.UP
-	return Vector3(-dhdx, 1.0, -dhdz).normalized()
+	return TerrainSampler.normal_at(_terrain_heights, _terrain_w, _terrain_h, gx, gy,
+		0.5, TERRAIN_RELIEF_EPSILON)
 
 ## Pente en degrés à partir d'une normale (0 = plat).
 func _slope_degrees(normal: Vector3) -> float:
@@ -1164,32 +1175,10 @@ func _path_dir_at(points: Array, index: int) -> Vector2:
 func _terrain_surface_height_at(gx: float, gy: float) -> float:
 	if not _terrain_relief or _terrain_w <= 0 or _terrain_h <= 0:
 		return 0.0
-	var x0 := floori(gx)
-	var y0 := floori(gy)
-	var fx := gx - float(x0)
-	var fy := gy - float(y0)
-	var h00 := _terrain_vertex_height(x0, y0)
-	var h10 := _terrain_vertex_height(x0 + 1, y0)
-	var h01 := _terrain_vertex_height(x0, y0 + 1)
-	var h11 := _terrain_vertex_height(x0 + 1, y0 + 1)
-	return lerpf(lerpf(h00, h10, fx), lerpf(h01, h11, fx), fy)
+	return TerrainSampler.vertex_bilinear(_terrain_heights, _terrain_w, _terrain_h, gx, gy)
 
 func _terrain_vertex_height(i: int, j: int) -> float:
-	var total := 0.0
-	var samples := 0
-	for oy in range(-1, 1):
-		var cy := j + oy
-		if cy < 0 or cy >= _terrain_h:
-			continue
-		for ox in range(-1, 1):
-			var cx := i + ox
-			if cx < 0 or cx >= _terrain_w:
-				continue
-			var idx: int = cy * _terrain_w + cx
-			if idx >= 0 and idx < _terrain_heights.size():
-				total += float(_terrain_heights[idx])
-				samples += 1
-	return total / float(maxi(1, samples))
+	return TerrainSampler.vertex_height(_terrain_heights, _terrain_w, _terrain_h, i, j)
 
 func _is_occludable_asset(asset: String) -> bool:
 	for fragment in ["mur", "maison", "tour", "forge", "chapelle", "grange", "ecurie", "manoir", "marche", "toit"]:
