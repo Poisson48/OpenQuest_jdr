@@ -8,6 +8,8 @@ const SCHEMA_VERSION := 5
 ## Schéma de carte (phase 2.8) : normalisation pure dans `core/maps/map_schema.gd`.
 const MapSchema := preload("res://scripts/core/maps/map_schema.gd")
 const DemoCatalog := preload("res://scripts/core/maps/demo_catalog.gd")
+## Persistance JSON résistante (écriture atomique `.tmp` + secours `.bak`).
+const GameStorage := preload("res://scripts/core/persistence/game_storage.gd")
 const RENDER_MODE_SIMPLE = MapSchema.RENDER_MODE_SIMPLE
 const RENDER_MODE_COMPLEX := "complex"
 ## Type de sol d'une carte 2.5D : vrai terrain 3D (heightfield) ou fond illustré plat.
@@ -1749,6 +1751,13 @@ func _build_demo_catalog() -> Array:
 	# Vitrine 2.5D « qualité CS2 » : la cité composée de vrais assets 3D, générée
 	# à graine fixe par le MÊME convertisseur pur que l'éditeur.
 	list.append(DemoCatalog.cite_skyline_map(deps))
+	# Démos du mode 2D simple (portées de la branche feat/carte-2d-fonds-ia) :
+	# bourg, carte du monde (navigation monde ↔ local), auberge (LOS + porte)
+	# et carte illustrée par fond IA (lieux interactifs).
+	list.append(DemoCatalog.village_simple_map(deps))
+	list.append(DemoCatalog.simple_world_map(deps))
+	list.append(DemoCatalog.auberge_simple_map(deps))
+	list.append(DemoCatalog.valbois_illustrated_map(deps))
 
 	maps = list
 	var portrait_src := ProjectSettings.globalize_path("res://assets/portraits/voleur_kael.png")
@@ -1771,19 +1780,10 @@ func _build_demo_catalog() -> Array:
 
 
 func _load_json(path: String) -> Variant:
-	if not FileAccess.file_exists(path):
-		return null
-	var text := FileAccess.get_file_as_string(path)
-	if text.strip_edges().is_empty():
-		# Fichier vide (ex. 1er boot, écriture interrompue) — pas une erreur.
-		return null
-	var json := JSON.new()
-	if json.parse(text) != OK:
-		push_warning("Erreur lecture JSON (%s) : %s" % [path, json.get_error_message()])
-		return null
-	return json.data
+	# Repli `.bak` en cas de fichier principal absent/illisible (idem ci-dessous).
+	return GameStorage.load_json(path)
 
 func _save_json(path: String, data: Variant) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data, "\t"))
+	# Écriture atomique + secours `.bak` : `user://maps.json` ne peut plus être
+	# tronqué par une interruption (voir `core/persistence/game_storage.gd`).
+	GameStorage.save_json(path, data)

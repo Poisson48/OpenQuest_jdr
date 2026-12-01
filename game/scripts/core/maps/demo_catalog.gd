@@ -30,7 +30,8 @@ extends RefCounted
 const MapSchema := preload("res://scripts/core/maps/map_schema.gd")
 
 const DEMO_MAP_IDS := ["demo-valbois-village", "demo-valbois-place", "demo-crypte-brumeval",
-	"demo-cite-skyline"]
+	"demo-cite-skyline", "demo-village-simple", "demo-valbois-monde",
+	"demo-auberge-simple", "demo-valbois-illustre"]
 const VILLAGE_PNG := "res://assets/maps/valbois_village.png"
 const PLACE_PNG := "res://assets/maps/place_du_marche.png"
 const VILLAGE_NIGHT_PNG := "res://assets/maps/valbois_village_night.png"
@@ -497,3 +498,519 @@ static func cite_relief_heights() -> Array:
 	return heights
 
 ## Cimetière de Brumeval : sol texturé, décors PNG, quelques jetons — pas d'emojis.
+
+# ===========================================================================
+# Démo « Village 2D simple » — vitrine du rendu tuilé (cible RPG Maker/DS)
+# ===========================================================================
+#
+# Une seule carte locale qui exerce tout le mode simple : rivière + berges,
+# pont, place pavée, commerces, bâtiments, décors, PNJ, lieux cliquables et
+# marqueurs. Elle sert de capture de référence et de terrain d'essai visuel.
+
+const SHOWCASE_MAP_ID := "demo-village-simple"
+const SHOWCASE_MAP_W := 36
+const SHOWCASE_MAP_H := 24
+
+static func village_simple_map(deps: Dictionary) -> Dictionary:
+	var w := SHOWCASE_MAP_W
+	var h := SHOWCASE_MAP_H
+	var tokens: Array = []
+	for npc in village_simple_npcs():
+		tokens.append(valbois_npc_token(deps, npc))
+	return deps["ensure_schema"].call({
+		"id": SHOWCASE_MAP_ID,
+		"title": "Valbois — Bourg (2D simple)",
+		"description": "Carte simple 2D : place pavée, rivière, pont, commerces et PNJ — vitrine du rendu tuilé.",
+		"roster": "general",
+		"mapKind": "local",
+		"renderMode": MapSchema.RENDER_MODE_SIMPLE,
+		"scenarioId": "demo-valbois",
+		"width": w,
+		"height": h,
+		"tiles": village_simple_tiles(w, h),
+		"markers": [
+			{"x": 34, "y": 21, "type": "exit", "label": "Chemin de la forêt"},
+			{"x": 18, "y": 12, "type": "poi", "label": "Fontaine"},
+			{"x": 27, "y": 18, "type": "poi", "label": "Temple d'Éliandre"},
+			{"x": 32, "y": 3, "type": "danger", "label": "Camp de bandits"},
+			{"x": 10, "y": 4, "type": "treasure", "label": "Réserve du moulin"},
+		],
+		"locationLinks": [],
+		"props": village_simple_props(),
+		"areas": [
+			{"id": "area-place", "x": 18.5, "y": 12.5, "w": 7.0, "h": 7.0, "shape": "rect", "category": "poi", "label": "Place du Bourg", "showCallout": true, "targetMapId": ""},
+			{"id": "area-auberge", "x": 12.0, "y": 7.0, "w": 4.0, "h": 4.0, "shape": "rect", "category": "building", "label": "Auberge du Cerf", "showCallout": true, "targetMapId": "demo-auberge-simple"},
+			{"id": "area-forge", "x": 26.0, "y": 7.0, "w": 3.5, "h": 3.5, "shape": "rect", "category": "shop", "label": "Forge de Valbois", "showCallout": true, "targetMapId": ""},
+			{"id": "area-temple", "x": 27.0, "y": 18.5, "w": 4.5, "h": 4.5, "shape": "rect", "category": "building", "label": "Temple d'Éliandre", "showCallout": true, "targetMapId": ""},
+			{"id": "area-moulin", "x": 10.5, "y": 4.5, "w": 3.0, "h": 3.0, "shape": "rect", "category": "building", "label": "Moulin de la Brume", "showCallout": true, "targetMapId": ""},
+			{"id": "area-pont", "x": 6.5, "y": 12.5, "w": 4.0, "h": 2.0, "shape": "rect", "category": "nature", "label": "Pont sur la Brume", "showCallout": true, "targetMapId": ""},
+			{"id": "area-sortie", "x": 34.0, "y": 21.5, "w": 2.0, "h": 3.0, "shape": "rect", "category": "exit", "label": "Chemin de la forêt", "showCallout": true, "targetMapId": ""},
+		],
+		"fogEnabled": false,
+		"parentMapId": "",
+		"playDefaults": {
+			"tokens": tokens,
+			"effects": [], "zones": [], "fogRevealed": [], "lightRevealed": [], "viewState": {},
+		},
+		"schemaVersion": deps["schema_version"],
+	})
+
+static func village_simple_tiles(w: int, h: int) -> Array:
+	var tiles: Array = []
+	tiles.resize(w * h)
+	for y in range(h):
+		for x in range(w):
+			var id := "grass"
+			# Lisière de forêt sur tout le pourtour + coins pleins.
+			if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+				id = "forest"
+			elif (x <= 3 and y <= 3) or (x >= w - 4 and y <= 4) \
+					or (x <= 3 and y >= h - 4) or (x >= w - 4 and y >= h - 3):
+				id = "forest"
+			elif x >= 24 and x <= 30 and y >= 2 and y <= 5:
+				id = "forest"  # bosquet où campe la bande de brigands
+			# Rivière verticale et ses berges de sable.
+			if x >= 5 and x <= 8:
+				id = "water"
+			if (x == 4 or x == 9) and y > 0 and y < h - 1:
+				id = "sand"
+			# Routes : grand axe est-ouest (pont sur la rivière) + axe nord-sud.
+			if (y == 12 or y == 13) and x > 0 and x < w - 1:
+				id = "road"
+			if (x == 18 or x == 19) and y > 0 and y < h - 1:
+				id = "road"
+			# Place pavée au centre.
+			if x >= 15 and x <= 22 and y >= 9 and y <= 16:
+				id = "stone"
+			tiles[y * w + x] = id
+	return tiles
+
+static func village_simple_props() -> Array:
+	var nature := "res://data/props/nature/"
+	var objects := "res://data/props/objects/"
+	var buildings := "res://data/props/buildings/"
+	var furniture := "res://data/props/furniture/"
+	var vehicles := "res://data/props/vehicles/"
+	return [
+		# Bâtiments (centre de l'empreinte en cases).
+		map_prop("prop-auberge", buildings + "auberge.png", 12.0, 7.0, 4.0, 4.0),
+		map_prop("prop-forge", buildings + "forge_valbois.png", 26.0, 7.0, 3.5, 3.5),
+		map_prop("prop-temple", buildings + "temple_eliandre.png", 27.0, 18.5, 4.5, 4.5),
+		map_prop("prop-maison", buildings + "maison.png", 12.0, 18.0, 3.5, 3.5),
+		map_prop("prop-grange", buildings + "grange.png", 31.5, 18.0, 4.0, 4.0),
+		map_prop("prop-moulin", buildings + "moulin_valbois.png", 10.5, 4.5, 3.0, 3.0),
+		# Place : fontaine, étals, charrettes.
+		map_prop("prop-fontaine", objects + "fontaine.png", 18.5, 12.5, 1.4, 1.4),
+		map_prop("prop-etale-1", vehicles + "etale_marche.png", 17.0, 10.5, 2.0, 1.5),
+		map_prop("prop-etale-2", vehicles + "etale_marche.png", 21.0, 10.5, 2.0, 1.5),
+		map_prop("prop-charrette", vehicles + "charrette_valbois.png", 20.5, 14.5, 2.0, 1.4),
+		map_prop("prop-brouette", vehicles + "brouette.png", 19.2, 16.4, 1.2, 1.0),
+		map_prop("prop-banc-1", furniture + "banc.png", 16.5, 15.8, 1.3, 0.7),
+		map_prop("prop-banc-2", furniture + "banc.png", 20.5, 15.8, 1.3, 0.7),
+		map_prop("prop-puits", objects + "puits.png", 14.5, 15.5, 1.4, 1.5),
+		# Autour de l'auberge.
+		map_prop("prop-tonneau-1", furniture + "tonneau.png", 14.4, 9.6, 0.9, 1.0),
+		map_prop("prop-tonneau-2", furniture + "tonneau_valbois.png", 15.4, 9.6, 0.9, 1.0),
+		map_prop("prop-caisse", objects + "caisse.png", 15.0, 8.4, 0.9, 0.9),
+		map_prop("prop-panneau-1", objects + "panneau_bois.png", 14.6, 11.2, 1.0, 1.2),
+		map_prop("prop-panneau-2", objects + "panneau_bois.png", 22.0, 8.6, 1.0, 1.2),
+		# Temple et forgeron.
+		map_prop("prop-torche-1", objects + "torche.png", 24.5, 15.8, 0.7, 1.0),
+		map_prop("prop-torche-2", objects + "torche.png", 29.5, 15.8, 0.7, 1.0),
+		map_prop("prop-coffre", furniture + "coffre_fer.png", 9.5, 16.8, 0.9, 0.9),
+		map_prop("prop-feu", objects + "feu_camp.png", 31.5, 4.5, 1.3, 1.3),
+		# Végétation.
+		map_prop("prop-arbre-1", nature + "arbre_valbois.png", 2.6, 7.0, 2.2, 2.2),
+		map_prop("prop-arbre-2", nature + "arbre_valbois.png", 2.6, 17.5, 2.2, 2.2),
+		map_prop("prop-arbre-3", nature + "arbre_valbois.png", 16.0, 21.5, 2.2, 2.2),
+		map_prop("prop-arbre-4", nature + "arbre_valbois.png", 14.0, 3.0, 2.2, 2.2),
+		map_prop("prop-chene-1", nature + "chene_isole.png", 6.5, 19.5, 2.0, 2.2),
+		map_prop("prop-chene-2", nature + "chene_isole.png", 23.0, 21.5, 2.0, 2.2),
+		map_prop("prop-chene-3", nature + "chene_isole.png", 33.0, 12.5, 2.0, 2.2),
+		map_prop("prop-sapin-1", nature + "sapin.png", 33.5, 21.5, 1.8, 2.4),
+		map_prop("prop-sapin-2", nature + "sapin.png", 6.0, 2.5, 1.8, 2.4),
+		map_prop("prop-sapin-3", nature + "sapin.png", 25.0, 2.5, 1.8, 2.4),
+		map_prop("prop-sapin-4", nature + "sapin.png", 3.5, 12.0, 1.8, 2.4),
+		map_prop("prop-buisson-1", nature + "buisson.png", 3.5, 9.5, 1.2, 1.1),
+		map_prop("prop-buisson-2", nature + "buisson.png", 11.0, 8.8, 1.2, 1.1),
+		map_prop("prop-buisson-3", nature + "buisson.png", 21.0, 18.5, 1.2, 1.1),
+		map_prop("prop-buisson-4", nature + "buisson.png", 28.5, 8.5, 1.2, 1.1),
+		map_prop("prop-buisson-5", nature + "buisson.png", 9.0, 7.5, 1.2, 1.1),
+		map_prop("prop-fleurs-1", nature + "fleurs_sauvages.png", 13.5, 8.8, 1.4, 1.2),
+		map_prop("prop-fleurs-2", nature + "fleurs_sauvages.png", 22.5, 18.2, 1.4, 1.2),
+		map_prop("prop-fleurs-3", nature + "fleurs_sauvages.png", 9.5, 9.2, 1.4, 1.2),
+		map_prop("prop-fleurs-4", nature + "fleurs_sauvages.png", 29.0, 12.5, 1.4, 1.2),
+		map_prop("prop-fleurs-5", nature + "fleurs_sauvages.png", 16.5, 18.5, 1.4, 1.2),
+		map_prop("prop-rocher-1", nature + "rocher.png", 4.5, 18.5, 1.1, 1.0),
+		map_prop("prop-rocher-2", nature + "rocher.png", 8.5, 21.0, 1.1, 1.0),
+		map_prop("prop-rocher-3", nature + "rocher.png", 31.0, 10.0, 1.1, 1.0),
+		map_prop("prop-foin-1", nature + "tas_foin.png", 30.0, 14.5, 1.5, 1.3),
+		map_prop("prop-foin-2", nature + "tas_foin.png", 28.5, 5.5, 1.5, 1.3),
+	]
+
+static func village_simple_npcs() -> Array:
+	return [
+		{"id": "aubin", "name": "Père Aubin", "role": "Informateur", "x": 14, "y": 13},
+		{"id": "berthold", "name": "Garde Berthold", "role": "Garde", "x": 20, "y": 8},
+		{"id": "rosa", "name": "Marchande Rosa", "role": "Marchand", "x": 18, "y": 10},
+		{"id": "gaspard", "name": "Forgeron Gaspard", "role": "Forgeron", "x": 25, "y": 9},
+		{"id": "myrrha", "name": "Sœur Myrrha", "role": "Prêtresse", "x": 27, "y": 16},
+		{"id": "lila", "name": "Lila", "role": "Villageoise", "x": 15, "y": 14},
+		{"id": "rhen", "name": "Chevalier Rhen", "role": "Chevalier", "x": 7, "y": 13},
+		{"id": "brigand", "name": "Brigand masqué", "role": "Bandit", "x": 31, "y": 3},
+	]
+
+# ===========================================================================
+# Démo « Carte du monde 2D simple » — navigation monde ↔ local + fog
+# ===========================================================================
+
+const SHOWCASE_WORLD_ID := "demo-valbois-monde"
+const SHOWCASE_WORLD_W := 36
+const SHOWCASE_WORLD_H := 24
+
+static func simple_world_map(deps: Dictionary) -> Dictionary:
+	var w := SHOWCASE_WORLD_W
+	var h := SHOWCASE_WORLD_H
+	return deps["ensure_schema"].call({
+		"id": SHOWCASE_WORLD_ID,
+		"title": "Valbois — Carte du monde (2D simple)",
+		"description": "Carte monde tuilée : océan, côtes, plaines, collines, montagnes, marais, désert — double-clic sur Valbois pour entrer dans le bourg.",
+		"roster": "general",
+		"mapKind": "world",
+		"renderMode": MapSchema.RENDER_MODE_SIMPLE,
+		"scenarioId": "demo-valbois",
+		"width": w,
+		"height": h,
+		"tiles": simple_world_tiles(w, h),
+		"markers": [
+			{"x": 14, "y": 12, "type": "party", "label": "Groupe"},
+			{"x": 10, "y": 10, "type": "city", "label": "Valbois"},
+			{"x": 18, "y": 6, "type": "dungeon", "label": "Pics du Nord"},
+			{"x": 27, "y": 6, "type": "camp", "label": "Camp des marais"},
+			{"x": 9, "y": 17, "type": "ruin", "label": "Ruines du Lac"},
+			{"x": 30, "y": 19, "type": "danger", "label": "Désert des Murmures"},
+			{"x": 13, "y": 15, "type": "quest", "label": "Quête de la Couronne"},
+		],
+		"locationLinks": [
+			{"x": 10, "y": 10, "targetMapId": "demo-village-simple", "label": "Valbois"},
+			{"x": 30, "y": 18, "targetMapId": "demo-crypte-brumeval", "label": "Brumeval"},
+		],
+		"props": [],
+		"areas": [],
+		# Carte monde : le brouillard se découvre autour du groupe.
+		"fogEnabled": true,
+		"parentMapId": "",
+		"playDefaults": {
+			"tokens": [],
+			"effects": [], "zones": [], "fogRevealed": [], "lightRevealed": [], "viewState": {},
+		},
+		"schemaVersion": deps["schema_version"],
+	})
+
+static func simple_world_tiles(w: int, h: int) -> Array:
+	var tiles: Array = []
+	tiles.resize(w * h)
+	var lake := Vector2i(9, 17)
+	for y in range(h):
+		for x in range(w):
+			var id := "plains"
+			# Océan en bordure, anneau de côte juste à l'intérieur.
+			if x < 2 or y < 2 or x >= w - 2 or y >= h - 2:
+				id = "ocean"
+			elif x < 3 or y < 3 or x >= w - 3 or y >= h - 3:
+				id = "coast"
+			# Lac des Ruines.
+			var lake_dist := Vector2(x - lake.x, y - lake.y).length()
+			if lake_dist <= 1.6:
+				id = "ocean"
+			elif lake_dist <= 2.6:
+				id = "coast"
+			# Collines de l'ouest et du sud-est.
+			if (x >= 5 and x <= 12 and y >= 5 and y <= 9) \
+					or (x >= 22 and x <= 31 and y >= 12 and y <= 16):
+				id = "hills"
+			# Chaîne de montagnes au nord, neiges au sommet.
+			if x >= 15 and x <= 20 and y >= 3 and y <= 8:
+				id = "mountain"
+			if x >= 16 and x <= 19 and y >= 3 and y <= 4:
+				id = "snow"
+			# Marais de l'est.
+			if x >= 26 and x <= 31 and y >= 4 and y <= 8:
+				id = "swamp"
+			# Désert du sud-est.
+			if x >= 26 and x <= 32 and y >= 18 and y <= 20:
+				id = "desert"
+			# Bourg de Valbois (nœud de navigation).
+			if x >= 9 and x <= 11 and y >= 9 and y <= 11:
+				id = "city"
+			tiles[y * w + x] = id
+	return tiles
+
+# ===========================================================================
+# Démo « Auberge du Cerf » — intérieur 2D simple, navigation lieu ↔ village
+# ===========================================================================
+
+const AUBERGE_MAP_ID := "demo-auberge-simple"
+const AUBERGE_W := 16
+const AUBERGE_H := 12
+
+static func auberge_simple_map(deps: Dictionary) -> Dictionary:
+	var w := AUBERGE_W
+	var h := AUBERGE_H
+	var tokens: Array = []
+	for npc in [
+		{"id": "corbin", "name": "Maître Corbin", "role": "Aubergiste", "x": 4, "y": 4},
+		{"id": "rosa", "name": "Marchande Rosa", "role": "Marchande", "x": 11, "y": 7},
+	]:
+		tokens.append(valbois_npc_token(deps, npc))
+	# Jeton du groupe : fournit la source de vision pour la démo LOS (scénario Valbois).
+	tokens.append({
+		"id": "tok-kael", "x": 8.0, "y": 9.0, "kind": "member", "memberId": "char-kael",
+		"label": "Kael", "scale": 1.0,
+	})
+	return deps["ensure_schema"].call({
+		"id": AUBERGE_MAP_ID,
+		"title": "Valbois — Auberge du Cerf (intérieur 2D)",
+		"description": "Intérieur tuilé : murs, comptoir, tables, tonneaux, lit de paille — carte enfant du bourg, ouverte depuis le lieu « Auberge du Cerf ».",
+		"roster": "general",
+		"mapKind": "local",
+		"renderMode": MapSchema.RENDER_MODE_SIMPLE,
+		"scenarioId": "demo-valbois",
+		"width": w,
+		"height": h,
+		"tiles": auberge_simple_tiles(w, h),
+		"markers": [
+			{"x": 7, "y": 10, "type": "exit", "label": "Sortie"},
+		],
+		"locationLinks": [],
+		"props": auberge_simple_props(),
+		"areas": [
+			{"id": "area-sortie-auberge", "x": 8.0, "y": 10.4, "w": 2.0, "h": 1.8, "shape": "rect", "category": "exit", "label": "Sortie vers le village", "showCallout": true, "targetMapId": "demo-village-simple"},
+			{"id": "area-comptoir", "x": 4.5, "y": 4.0, "w": 4.0, "h": 1.6, "shape": "rect", "category": "poi", "label": "Comptoir", "showCallout": true, "targetMapId": ""},
+		],
+		"fogEnabled": true,
+		"losEnabled": true,
+		# Murs de ligne de vue (contour de la salle + porte au seuil).
+		"walls": [
+			{"id": "mur-haut", "x": 7.5, "y": 0.5, "w": 16.0, "blocksSight": true, "display": {"rotation": 0.0}},
+			{"id": "mur-bas-g", "x": 3.5, "y": 10.5, "w": 7.0, "blocksSight": true, "display": {"rotation": 0.0}},
+			{"id": "mur-bas-d", "x": 12.5, "y": 10.5, "w": 7.0, "blocksSight": true, "display": {"rotation": 0.0}},
+			{"id": "mur-gauche", "x": 0.5, "y": 5.5, "w": 11.0, "blocksSight": true, "display": {"rotation": 90.0}},
+			{"id": "mur-droit", "x": 15.5, "y": 5.5, "w": 11.0, "blocksSight": true, "display": {"rotation": 90.0}},
+			{"id": "porte-auberge", "x": 8.0, "y": 10.5, "w": 2.0, "blocksSight": true, "isDoor": true, "open": false, "display": {"rotation": 0.0}},
+		],
+		"parentMapId": "demo-village-simple",
+		"playDefaults": {
+			"tokens": tokens,
+			"effects": [], "zones": [], "fogRevealed": [], "lightRevealed": [], "viewState": {},
+		},
+		"schemaVersion": deps["schema_version"],
+	})
+
+static func auberge_simple_tiles(w: int, h: int) -> Array:
+	var tiles: Array = []
+	tiles.resize(w * h)
+	for y in range(h):
+		for x in range(w):
+			var id := "floor"
+			if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+				id = "wall"
+			# Seuil de la porte (bas de la carte).
+			elif y >= h - 2 and x >= 7 and x <= 8:
+				id = "stone"
+			tiles[y * w + x] = id
+	return tiles
+
+static func auberge_simple_props() -> Array:
+	var furniture := "res://data/props/furniture/"
+	var objects := "res://data/props/objects/"
+	var nature := "res://data/props/nature/"
+	return [
+		# Comptoir et arrière-bar.
+		map_prop("prop-comptoir-1", furniture + "table.png", 3.5, 4.0, 1.0, 1.0),
+		map_prop("prop-comptoir-2", furniture + "table.png", 4.5, 4.0, 1.0, 1.0),
+		map_prop("prop-comptoir-3", furniture + "table.png", 5.5, 4.0, 1.0, 1.0),
+		map_prop("prop-bar-tonneau-1", furniture + "tonneau.png", 3.4, 2.8, 0.9, 1.0),
+		map_prop("prop-bar-tonneau-2", furniture + "tonneau_valbois.png", 5.6, 2.8, 0.9, 1.0),
+		map_prop("prop-etagere", furniture + "etagere.png", 2.6, 2.2, 1.2, 1.2),
+		# Tables et sièges.
+		map_prop("prop-table-1", furniture + "table.png", 8.5, 6.5, 1.2, 1.0),
+		map_prop("prop-chaise-1", furniture + "chaise_bois.png", 7.4, 6.5, 0.8, 0.9),
+		map_prop("prop-chaise-2", furniture + "chaise_bois.png", 9.6, 6.5, 0.8, 0.9),
+		map_prop("prop-table-2", furniture + "table.png", 11.5, 8.6, 1.2, 1.0),
+		map_prop("prop-banc-1", furniture + "banc.png", 11.5, 9.8, 1.3, 0.7),
+		# Coin nuit / réserve.
+		map_prop("prop-lit", furniture + "lit_paille.png", 13.6, 2.4, 1.3, 1.4),
+		map_prop("prop-coffre", furniture + "coffre_fer.png", 13.6, 4.4, 0.9, 0.9),
+		map_prop("prop-caisse", objects + "caisse.png", 2.4, 9.4, 0.9, 0.9),
+		map_prop("prop-foin", nature + "tas_foin.png", 5.0, 10.0, 1.4, 1.2),
+		# Ambiance : âtre et torches.
+		map_prop("prop-feu", objects + "feu_camp.png", 2.4, 5.6, 1.2, 1.2),
+		map_prop("prop-torche-1", objects + "torche.png", 1.4, 7.5, 0.7, 1.0),
+		map_prop("prop-torche-2", objects + "torche.png", 14.6, 7.5, 0.7, 1.0),
+		map_prop("prop-porte", objects + "porte_bois.png", 7.5, 10.6, 1.1, 1.3),
+	]
+
+# ===========================================================================
+# Démo « Valbois illustrée » — fond IA plein cadre + lieux interactifs
+# ===========================================================================
+#
+# Illustration 2048x1103 générée par une IA externe, 70 px par case => grille
+# 29x16. Chaque lieu porte une interaction simple à clés plates ; la taverne
+# garde un `targetMapId` vers sa carte enfant (navigation au double-clic).
+
+const ILLUSTRATED_MAP_ID := "demo-valbois-illustre"
+const ILLUSTRATED_BG := "res://assets/maps/valbois_table_map.png"
+const ILLUSTRATED_CELL_PX := 70
+const ILLUSTRATED_W := 29
+const ILLUSTRATED_H := 16
+
+static func valbois_illustrated_map(deps: Dictionary) -> Dictionary:
+	var w := ILLUSTRATED_W
+	var h := ILLUSTRATED_H
+	var tiles: Array = []
+	tiles.resize(w * h)
+	# Tuiles de secours : l'image couvre la carte, elles ne servent qu'au
+	# repli si l'illustration est introuvable (fallback tolérant).
+	tiles.fill("grass")
+	return deps["ensure_schema"].call({
+		"id": ILLUSTRATED_MAP_ID,
+		"title": "Valbois — Village de l'Ouest (illustré IA)",
+		"description": "Carte simple illustrée par une image générée par IA : lieux cliquables (message, dé, objet, brouillard), navigation vers la taverne.",
+		"roster": "general",
+		"mapKind": "local",
+		"renderMode": MapSchema.RENDER_MODE_SIMPLE,
+		"renderStyle": "diorama",
+		"scenarioId": "demo-valbois",
+		"width": w,
+		"height": h,
+		"tiles": tiles,
+		"markers": [],
+		"locationLinks": [],
+		"props": [],
+		"backgroundImage": ILLUSTRATED_BG,
+		"groundMode": MapSchema.GROUND_ILLUSTRATED,
+		"cellPixels": ILLUSTRATED_CELL_PX,
+		"showGrid": false,
+		"fogEnabled": false,
+		"parentMapId": "",
+		"grid": {
+			"size": ILLUSTRATED_CELL_PX,
+			"opacity": 0.22,
+			"color": "#ffffff",
+			"enabled": true,
+			"show": false,
+		},
+		"areas": valbois_illustrated_areas(),
+		"playDefaults": {
+			"tokens": [],
+			"effects": [], "zones": [], "fogRevealed": [], "lightRevealed": [], "viewState": {},
+		},
+		"schemaVersion": deps["schema_version"],
+	})
+
+## Lieux de la démo : coordonnées approx. déduites de l'image (centre en cases
+## = pixels / 70), taille = bbox dessinée du bâtiment. La fontaine est un lieu
+## imbriqué dans la place : le plus petit gagne au clic (priorité testée).
+static func valbois_illustrated_areas() -> Array:
+	return [
+		illustrated_area(
+			"area-temple-eliaudre", 14.6, 3.4, 4.4, 3.6,
+			"Temple d'Éliandre", "building", "⛪",
+			{
+				"interactionType": "message",
+				"interactionSpeaker": "Sœur Myrrha",
+				"interactionText": "Les portes du temple sont ouvertes. « La Brume monte du cimetière, mon enfant. Viens prier avant la nuit. »",
+			}
+		),
+		illustrated_area(
+			"area-place-marche", 14.3, 7.9, 6.0, 4.0,
+			"Place du Marché", "poi", "⭐",
+			{
+				"interactionType": "message",
+				"interactionSpeaker": "Marchande Rosa",
+				"interactionText": "Autour de la fontaine, les étals bruissent : « Pommes de Valbois, deux pièces de cuivre ! »",
+			}
+		),
+		illustrated_area(
+			"area-taverne-cerf", 9.6, 6.5, 4.2, 3.2,
+			"Taverne du Cerf", "building", "🍺",
+			{
+				"interactionType": "message",
+				"interactionSpeaker": "Renard le tavernier",
+				"interactionText": "« Bienvenue au Cerf ! » — double-cliquez pour entrer dans la taverne.",
+				"targetMapId": "demo-auberge-simple",
+			}
+		),
+		illustrated_area(
+			"area-forge", 19.3, 3.2, 3.6, 3.0,
+			"Forge", "shop", "🔨",
+			{
+				"interactionType": "effect",
+				"interactionEffect": "show_object",
+				"interactionSpeaker": "Forgeron Gaspard",
+				"interactionText": "Gaspard, le forgeron, soulève un coffre de commande couvert de suie.",
+				"interactionData": {
+					"objectLabel": "Coffre de commande",
+					"objectText": "Un coffre de fer martelé : à l'intérieur, une commande gravée d'un sceau de la Capitale.",
+					"objectImage": "res://data/props/furniture/coffre_fer.png",
+				},
+			}
+		),
+		illustrated_area(
+			"area-fontaine", 14.0, 7.8, 2.2, 2.2,
+			"Fontaine", "poi", "⛲",
+			{
+				"interactionType": "effect",
+				"interactionEffect": "roll",
+				"interactionSpeaker": "",
+				"interactionText": "L'eau de la fontaine est claire : tentez votre chance.",
+				"interactionData": {"dice": "1d20"},
+			}
+		),
+		illustrated_area(
+			"area-epicerie", 17.7, 6.4, 3.2, 2.8,
+			"Épicerie", "shop", "🧺",
+			{
+				"interactionType": "message",
+				"interactionSpeaker": "Épicier Odo",
+				"interactionText": "« Des lanternes ? Il n'en reste qu'une. La Brume a vidé mes rayons. »",
+			}
+		),
+		illustrated_area(
+			"area-maison-maire", 24.3, 10.5, 3.6, 3.0,
+			"Maison du Maire", "building", "🏛️",
+			{
+				"interactionType": "message",
+				"interactionSpeaker": "Maire Corbin",
+				"interactionText": "« Valbois a besoin de bras. Le cimetière de Brumeval n'est plus sûr. »",
+			}
+		),
+		illustrated_area(
+			"area-sortie-capitale", 14.7, 15.0, 3.2, 1.8,
+			"Chemin de la Capitale", "exit", "🚪",
+			{
+				"interactionType": "message",
+				"interactionSpeaker": "",
+				"interactionText": "Le chemin de la Capitale quitte le village vers le sud. La route est longue.",
+			}
+		),
+	]
+
+## Lieu illustré : champs plats `interaction*` non imbriqués (cf. MapInteraction).
+static func illustrated_area(
+	id: String, x: float, y: float, w: float, h: float,
+	label: String, category: String, icon: String, extra: Dictionary
+) -> Dictionary:
+	var area := {
+		"id": id,
+		"x": x, "y": y, "w": w, "h": h,
+		"shape": "rect",
+		"label": label,
+		"category": category,
+		"icon": icon,
+		"showCallout": true,
+		"targetMapId": "",
+	}
+	area.merge(extra, true)
+	return area

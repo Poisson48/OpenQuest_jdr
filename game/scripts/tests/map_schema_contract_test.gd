@@ -42,6 +42,7 @@ func _run() -> void:
 		"areas", "props", "meshes", "terrainHeights", "terrainMaterials",
 		"terrainCarves", "waterLevel", "waterBodies", "ambientFx", "worldId",
 		"parentMapId", "status", "layers", "renderStyle",
+		"backgroundImage", "cellPixels", "showGrid",
 	])
 
 	_assert("schema_version", int(map.get("schemaVersion", 0)) == 1)

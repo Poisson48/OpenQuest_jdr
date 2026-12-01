@@ -26,6 +26,9 @@ const DEFAULT_GRID_CONFIG := {
 	"color": "#ffffff",
 	"enabled": true,
 }
+## Pixels de l'image par case d'une carte simple illustrée (fond IA), défaut
+## de la branche 2D (`DEFAULT_CELL_PIXELS`).
+const DEFAULT_CELL_PIXELS := 70
 const DEFAULT_LIGHTING_CONFIG := {
 	"enabled": false,
 	"direction": "nw",
@@ -159,6 +162,17 @@ static func ensure_map_schema(map_data: Dictionary, is_world: bool, is_demo: boo
 			grid = grid.duplicate(true)
 			grid["show"] = false
 			map_data["grid"] = grid
+	# Fond illustré (mode simple 2D, fonds IA) : champs à plat avec les défauts
+	# neutres de la branche 2D (`create_illustrated_map`) — ajoutés en FIN
+	# d'insertion pour ne pas déplacer les clés déjà figées par le contrat de
+	# sérialisation. `groundMode` a déjà son défaut plus haut (illustré si une
+	# image est fournie, sinon sol par défaut).
+	if not map_data.has("backgroundImage"):
+		map_data["backgroundImage"] = ""
+	if not map_data.has("cellPixels"):
+		map_data["cellPixels"] = DEFAULT_CELL_PIXELS
+	if not map_data.has("showGrid"):
+		map_data["showGrid"] = false
 	return map_data
 
 
