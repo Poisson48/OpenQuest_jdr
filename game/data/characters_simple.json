@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "image": "res://assets/tiles/simple/simple_characters.png",
+  "frameWidth": 16,
+  "frameHeight": 32,
+  "frames": 3,
+  "directions": {
+    "down": 0,
+    "left": 1,
+    "right": 2,
+    "up": 3
+  },
+  "entries": [
+    {
+      "id": "paysan",
+      "row": 0,
+      "match": [
+        "paysan",
+        "paysanne",
+        "villageois",
+        "fermier",
+        "fermière",
+        "témoin",
+        "informateur",
+        "bûcheron"
+      ]
+    },
+    {
+      "id": "villageoise",
+      "row": 4,
+      "match": [
+        "villageoise",
+        "aubergiste",
+        "servante",
+        "lavandière",
+        "couturière",
+        "ménagère"
+      ]
+    },
+    {
+      "id": "garde",
+      "row": 8,
+      "match": [
+        "garde",
+        "guarde",
+        "capitaine",
+        "milice",
+        "soldat",
+        "sentinelle",
+        "patrouille"
+      ]
+    },
+    {
+      "id": "marchand",
+      "row": 12,
+      "match": [
+        "marchand",
+        "marchande",
+        "herboriste",
+        "boutiquier",
+        "colporteur",
+        "commerçant",
+        "commerçante"
+      ]
+    },
+    {
+      "id": "forgeron",
+      "row": 16,
+      "match": [
+        "forgeron",
+        "forgeronne",
+        "forge",
+        "armurier",
+        "maréchal"
+      ]
+    },
+    {
+      "id": "pretresse",
+      "row": 20,
+      "match": [
+        "prêtre",
+        "prêtresse",
+        "pretresse",
+        "soeur",
+        "sœur",
+        "religieuse",
+        "temple",
+        "oracle",
+        "prêtre-mage"
+      ]
+    },
+    {
+      "id": "chevalier",
+      "row": 24,
+      "match": [
+        "chevalier",
+        "chevaleresse",
+        "paladin",
+        "templier",
+        "croisé",
+        "chef de la garde"
+      ]
+    },
+    {
+      "id": "aventurier",
+      "row": 28,
+      "match": [
+        "aventurier",
+        "aventurière",
+        "chasseur",
+        "chasseuse",
+        "rôdeur",
+        "rôdeuse",
+        "explorateur",
+        "mercenaire",
+        "guide"
+      ]
+    },
+    {
+      "id": "bandit",
+      "row": 32,
+      "match": [
+        "bandit",
+        "voleur",
+        "voleuse",
+        "brigand",
+        "contrebandier",
+        "assassin",
+        "coupe-jarret",
+        "rôdeur des bois"
+      ]
+    }
+  ]
+}

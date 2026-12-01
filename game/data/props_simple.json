@@ -1,0 +1,928 @@
+{
+  "schema": 1,
+  "image": "res://assets/tiles/simple/simple_props.png",
+  "unit": 16,
+  "entries": [
+    {
+      "id": "arbre_valbois",
+      "rect": [
+        2,
+        2,
+        16,
+        32
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.6,
+      "match": [
+        "arbre_valbois"
+      ],
+      "variants": [
+        [
+          20,
+          2,
+          16,
+          32
+        ],
+        [
+          38,
+          2,
+          16,
+          32
+        ],
+        [
+          56,
+          2,
+          16,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "chene_isole",
+      "rect": [
+        74,
+        2,
+        32,
+        32
+      ],
+      "cells": [
+        2,
+        2
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.75,
+      "match": [
+        "chene_isole",
+        "chene"
+      ],
+      "variants": [
+        [
+          108,
+          2,
+          32,
+          32
+        ],
+        [
+          142,
+          2,
+          32,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "sapin",
+      "rect": [
+        176,
+        2,
+        16,
+        32
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.6,
+      "match": [
+        "sapin"
+      ],
+      "variants": [
+        [
+          194,
+          2,
+          16,
+          32
+        ],
+        [
+          212,
+          2,
+          16,
+          32
+        ],
+        [
+          230,
+          2,
+          16,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "arbre",
+      "rect": [
+        248,
+        2,
+        16,
+        32
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.6,
+      "match": [
+        "arbre",
+        "arbre_automne"
+      ],
+      "variants": [
+        [
+          266,
+          2,
+          16,
+          32
+        ],
+        [
+          284,
+          2,
+          16,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "buisson",
+      "rect": [
+        302,
+        2,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.4,
+      "match": [
+        "buisson"
+      ],
+      "variants": [
+        [
+          320,
+          2,
+          16,
+          16
+        ],
+        [
+          338,
+          2,
+          16,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "fleurs_sauvages",
+      "rect": [
+        356,
+        2,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.0,
+      "match": [
+        "fleurs_sauvages",
+        "fleurs"
+      ],
+      "variants": [
+        [
+          374,
+          2,
+          16,
+          16
+        ],
+        [
+          392,
+          2,
+          16,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "rocher",
+      "rect": [
+        410,
+        2,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.45,
+      "match": [
+        "rocher"
+      ],
+      "variants": [
+        [
+          428,
+          2,
+          16,
+          16
+        ],
+        [
+          446,
+          2,
+          16,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "tas_foin",
+      "rect": [
+        2,
+        36,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.45,
+      "match": [
+        "tas_foin",
+        "foin"
+      ],
+      "variants": [
+        [
+          20,
+          36,
+          16,
+          16
+        ],
+        [
+          38,
+          36,
+          16,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "porte_bois",
+      "rect": [
+        56,
+        36,
+        16,
+        24
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.35,
+      "match": [
+        "porte_bois",
+        "porte"
+      ]
+    },
+    {
+      "id": "panneau_bois",
+      "rect": [
+        74,
+        36,
+        16,
+        24
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.3,
+      "match": [
+        "panneau_bois",
+        "panneau"
+      ]
+    },
+    {
+      "id": "coffre_fer",
+      "rect": [
+        92,
+        36,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.4,
+      "match": [
+        "coffre_fer",
+        "coffre"
+      ]
+    },
+    {
+      "id": "fontaine",
+      "rect": [
+        110,
+        36,
+        16,
+        24
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.4,
+      "match": [
+        "fontaine"
+      ]
+    },
+    {
+      "id": "puits",
+      "rect": [
+        128,
+        36,
+        16,
+        24
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.4,
+      "match": [
+        "puits"
+      ]
+    },
+    {
+      "id": "torche",
+      "rect": [
+        146,
+        36,
+        16,
+        32
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.25,
+      "match": [
+        "torche"
+      ]
+    },
+    {
+      "id": "caisse",
+      "rect": [
+        164,
+        36,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.35,
+      "match": [
+        "caisse",
+        "crate"
+      ]
+    },
+    {
+      "id": "feu_camp",
+      "rect": [
+        182,
+        36,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.5,
+      "match": [
+        "feu_camp",
+        "feu"
+      ]
+    },
+    {
+      "id": "lampe",
+      "rect": [
+        200,
+        36,
+        16,
+        32
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.25,
+      "match": [
+        "lampe"
+      ]
+    },
+    {
+      "id": "tonneau",
+      "rect": [
+        218,
+        36,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.4,
+      "match": [
+        "tonneau"
+      ],
+      "variants": [
+        [
+          236,
+          36,
+          16,
+          16
+        ],
+        [
+          254,
+          36,
+          16,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "maison_maire",
+      "rect": [
+        272,
+        36,
+        48,
+        64
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.9,
+      "match": [
+        "maison_maire",
+        "mairie"
+      ]
+    },
+    {
+      "id": "grange",
+      "rect": [
+        322,
+        36,
+        48,
+        48
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.85,
+      "match": [
+        "grange"
+      ],
+      "variants": [
+        [
+          372,
+          36,
+          48,
+          48
+        ],
+        [
+          422,
+          36,
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "id": "auberge",
+      "rect": [
+        2,
+        102,
+        48,
+        64
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.85,
+      "match": [
+        "auberge"
+      ],
+      "variants": [
+        [
+          52,
+          102,
+          48,
+          64
+        ],
+        [
+          102,
+          102,
+          48,
+          64
+        ]
+      ]
+    },
+    {
+      "id": "boulangerie",
+      "rect": [
+        152,
+        102,
+        48,
+        48
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.8,
+      "match": [
+        "boulangerie"
+      ]
+    },
+    {
+      "id": "forge_valbois",
+      "rect": [
+        202,
+        102,
+        48,
+        48
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.8,
+      "match": [
+        "forge_valbois",
+        "forge"
+      ]
+    },
+    {
+      "id": "moulin_valbois",
+      "rect": [
+        252,
+        102,
+        48,
+        64
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.8,
+      "match": [
+        "moulin_valbois"
+      ]
+    },
+    {
+      "id": "moulin_eau",
+      "rect": [
+        302,
+        102,
+        48,
+        64
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.8,
+      "match": [
+        "moulin_eau"
+      ]
+    },
+    {
+      "id": "tour",
+      "rect": [
+        352,
+        102,
+        32,
+        64
+      ],
+      "cells": [
+        2,
+        2
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.7,
+      "match": [
+        "tour"
+      ]
+    },
+    {
+      "id": "temple_eliandre",
+      "rect": [
+        386,
+        102,
+        64,
+        64
+      ],
+      "cells": [
+        4,
+        4
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.95,
+      "match": [
+        "temple_eliandre",
+        "eliandre"
+      ]
+    },
+    {
+      "id": "temple_pierre",
+      "rect": [
+        2,
+        168,
+        64,
+        64
+      ],
+      "cells": [
+        4,
+        4
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.95,
+      "match": [
+        "temple_pierre"
+      ]
+    },
+    {
+      "id": "maison",
+      "rect": [
+        68,
+        168,
+        48,
+        48
+      ],
+      "cells": [
+        3,
+        3
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.85,
+      "match": [
+        "maison"
+      ],
+      "variants": [
+        [
+          118,
+          168,
+          48,
+          48
+        ],
+        [
+          168,
+          168,
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "id": "table",
+      "rect": [
+        218,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.4,
+      "match": [
+        "table"
+      ]
+    },
+    {
+      "id": "chaise_bois",
+      "rect": [
+        236,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.35,
+      "match": [
+        "chaise_bois",
+        "chaise"
+      ]
+    },
+    {
+      "id": "banc",
+      "rect": [
+        254,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.4,
+      "match": [
+        "banc"
+      ]
+    },
+    {
+      "id": "etagere",
+      "rect": [
+        272,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.3,
+      "match": [
+        "etagere",
+        "étagère"
+      ]
+    },
+    {
+      "id": "lit_paille",
+      "rect": [
+        290,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.45,
+      "match": [
+        "lit_paille",
+        "lit"
+      ]
+    },
+    {
+      "id": "charrette_valbois",
+      "rect": [
+        308,
+        168,
+        32,
+        24
+      ],
+      "cells": [
+        2,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.6,
+      "match": [
+        "charrette_valbois"
+      ]
+    },
+    {
+      "id": "charrette",
+      "rect": [
+        342,
+        168,
+        32,
+        24
+      ],
+      "cells": [
+        2,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.6,
+      "match": [
+        "charrette",
+        "chariot"
+      ]
+    },
+    {
+      "id": "brouette",
+      "rect": [
+        376,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.35,
+      "match": [
+        "brouette"
+      ]
+    },
+    {
+      "id": "etale_marche",
+      "rect": [
+        394,
+        168,
+        32,
+        32
+      ],
+      "cells": [
+        2,
+        2
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.6,
+      "match": [
+        "etale_marche",
+        "etale",
+        "étale"
+      ]
+    },
+    {
+      "id": "crane",
+      "rect": [
+        428,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.25,
+      "match": [
+        "crane",
+        "skull"
+      ]
+    },
+    {
+      "id": "oriflamme",
+      "rect": [
+        446,
+        168,
+        16,
+        16
+      ],
+      "cells": [
+        1,
+        1
+      ],
+      "anchor": "bottom-center",
+      "shadow": 0.2,
+      "match": [
+        "oriflamme",
+        "banniere",
+        "drapeau"
+      ]
+    }
+  ]
+}
