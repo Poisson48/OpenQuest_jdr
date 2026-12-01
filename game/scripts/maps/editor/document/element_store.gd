@@ -251,6 +251,18 @@ func modify_element(id: String, mutations: Dictionary, note: String = "Modificat
 			and not mutations.has("start") and not mutations.has("end"):
 		BridgeMesh.move_entry(elem, float(mutations.get("x", elem.get("x", 0.0))),
 			float(mutations.get("y", elem.get("y", 0.0))))
+	# Un lieu polygonal a ses sommets en coordonnées absolues : bouger son
+	# centre (x/y) doit translater le tracé, sinon le hit-test se désaligne.
+	var shifted_points: Array = []
+	var polygon_drag: bool = (elem.get("shape") == "polygon" and elem.get("points") is Array
+		and (mutations.has("x") or mutations.has("y")))
+	if polygon_drag:
+		var from := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
+		var to := Vector2(
+			float(mutations.get("x", from.x)),
+			float(mutations.get("y", from.y))
+		)
+		shifted_points = DocumentHelpers.translate_polygon(elem["points"], to.x - from.x, to.y - from.y)
 	for key in mutations.keys():
 		if key == "display" and mutations[key] is Dictionary:
 			var display: Dictionary = (elem.get("display", {}) as Dictionary).duplicate(true)
@@ -258,6 +270,8 @@ func modify_element(id: String, mutations: Dictionary, note: String = "Modificat
 			elem["display"] = display
 		else:
 			elem[key] = mutations[key]
+	if polygon_drag:
+		elem["points"] = shifted_points
 	_doc._elements[id] = elem
 	if DocumentHelpers._states_equal(before, elem):
 		return  # Aucun changement réel : pas de delta parasite dans l'historique.
@@ -276,6 +290,12 @@ func set_live_position(id: String, gx: float, gy: float) -> void:
 	if not _doc._elements.has(id):
 		return
 	var elem: Dictionary = _doc._elements[id]
+	# Polygone : le centre se déplace avec les sommets (coordonnées absolues).
+	if elem.get("shape") == "polygon" and elem.get("points") is Array:
+		var dx := gx - float(elem.get("x", 0.0))
+		var dy := gy - float(elem.get("y", 0.0))
+		if not is_zero_approx(dx) or not is_zero_approx(dy):
+			elem["points"] = DocumentHelpers.translate_polygon(elem["points"], dx, dy)
 	BridgeMesh.move_entry(elem, gx, gy)
 	_doc._elements[id] = elem
 

@@ -40,6 +40,17 @@ static func normalize_element(raw: Dictionary, kind: String, default_layer: int 
 	elem["notes"] = str(elem.get("notes", ""))
 	if str(elem.get("label", "")).is_empty():
 		elem["label"] = default_label(elem)
+	# Lieu polygonal : les sommets font foi pour l'emprise. x/y deviennent le
+	# centre de la boîte englobante et w/h son étendue (badge, sélection).
+	if kind == DocumentDefs.KIND_AREA and str(elem.get("shape", "")) == "polygon" and elem.get("points") is Array:
+		var polygon_points: Array = polygon_serialize(elem["points"])
+		if polygon_points.size() >= 3:
+			var polygon_box := polygon_bounds(polygon_points)
+			elem["points"] = polygon_points
+			elem["x"] = polygon_box.get_center().x
+			elem["y"] = polygon_box.get_center().y
+			elem["w"] = maxf(0.1, polygon_box.size.x)
+			elem["h"] = maxf(0.1, polygon_box.size.y)
 	var display: Dictionary = DocumentDefs.DEFAULT_DISPLAY.duplicate(true)
 	if elem.get("display") is Dictionary:
 		display.merge(elem["display"], true)

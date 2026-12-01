@@ -177,6 +177,10 @@ func paste(gx: float = INF, gy: float = INF) -> Array:
 		var old_id = str(elem.get("id", ""))
 		BridgeMesh.move_entry(elem, float(elem.get("x", 0.0)) + offset.x,
 			float(elem.get("y", 0.0)) + offset.y)
+		# Lieu polygonal : translater aussi les sommets (coordonnées absolues),
+		# sinon add_element redéfinit le centre depuis les sommets non déplacés.
+		if elem.get("shape") == "polygon" and elem.get("points") is Array:
+			elem["points"] = _doc.translate_polygon(elem["points"], offset.x, offset.y)
 		elem["id"] = MapData.generate_id(str(elem.get("kind", "elem")).substr(0, 3))
 		var group = str(elem.get("group", ""))
 		if not group.is_empty():
