@@ -9,4 +9,8 @@
 #
 # Voir docs/refactor/BASELINE_TESTS.md (échecs connus) et le plan de refactor.
 
-user_flow_test   # TODO (round 4+) : parcours E2E écrit sur l'ancienne API MainMenu/session (get_panel, %BtnPlay) ; échoue aussi sur la capture PNG finale. À réécrire sur l'API actuelle.
+# Historique : `user_flow_test` a été RÉÉCRIT sur l'API actuelle (menu → Hub →
+# GameSetup → session démo Valbois → retour menu, décembre 2026) et n'est plus
+# cassé : il est sorti de cette liste. Garder cette liste vide tant qu'aucun
+# test n'est cassé pour une raison documentée.
+
