@@ -204,7 +204,38 @@ func lit_material(source: StandardMaterial3D, haze: Color, haze_amount: float) -
 		var faded := base.lerp(haze, clampf(weight, 0.0, 0.5))
 		faded.a = base.a
 		material.albedo_color = faded
+	_apply_pbr_sidecars(material, source)
 	return material
+
+
+## Cartes PBR dérivées (P1.12 du bilan 3D/UI-UX) : `tools/art/gen_pbr_maps.py`
+## écrit `<atlas>_normal.jpg` / `<atlas>_roughness.jpg` à côté de chaque albédo
+## externe du kit. Sans sidecar, le matériau reste strictement identique ; une
+## normale déjà embarquée (rochers Tripo3D) et une rugosité texturée existante
+## ne sont jamais écrasées.
+func _apply_pbr_sidecars(material: StandardMaterial3D, source: StandardMaterial3D) -> void:
+	var tex: Texture2D = source.albedo_texture
+	if tex == null:
+		return
+	var path := String(tex.resource_path)
+	# Textures embarquées dans le GLB (`...glb::Texture_x`) : pas de sidecar.
+	if path.is_empty() or path.contains("::"):
+		return
+	var base := path.get_basename()
+	if not source.normal_enabled:
+		var normal_path := base + "_normal.jpg"
+		if ResourceLoader.exists(normal_path):
+			material.normal_enabled = true
+			material.normal_texture = load(normal_path)
+			material.normal_scale = 1.0
+	if source.roughness_texture == null:
+		var rough_path := base + "_roughness.jpg"
+		if ResourceLoader.exists(rough_path):
+			material.roughness_texture = load(rough_path)
+			material.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			# La texture porte la rugosité (≥ plancher « mat » du kit) :
+			# la multiplication reste dans [plancher ; 1.0].
+			material.roughness = 1.0
 
 
 ## Vrai pour un matériau de VÉGÉTATION EN CARTOUCHES ALPHA (généré par

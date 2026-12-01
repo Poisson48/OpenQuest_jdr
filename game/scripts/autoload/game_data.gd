@@ -1225,6 +1225,37 @@ func add_log_entry(author: String, text: String, type: String = "player") -> voi
 	active_game["log"].append(entry)
 	save_active_game()
 
+# ---------------------------------------------------------------------------
+# Traversée de l'eau (P2.17 — règle de table)
+# ---------------------------------------------------------------------------
+
+## Règle de table pour la traversée de l'eau : "free" (défaut, liberté du MJ) |
+## "difficult" (traversée tolérée, signalée au journal) | "blocked" (l'eau
+## profonde exige un pont ou une barque — flottaison).
+func get_water_traversal() -> String:
+	if active_game.is_empty():
+		return "free"
+	var rules: Dictionary = active_game.get("rules", {}) \
+		if active_game.get("rules") is Dictionary else {}
+	return str(rules.get("waterTraversal", "free"))
+
+func set_water_traversal(mode: String) -> void:
+	if active_game.is_empty() or mode not in ["free", "difficult", "blocked"]:
+		return
+	var rules: Dictionary = active_game.get("rules", {}) \
+		if active_game.get("rules") is Dictionary else {}
+	rules["waterTraversal"] = mode
+	active_game["rules"] = rules
+
+## Entrée « système » SANS sauvegarde (l'appelant, ex. `apply_map_op`, sauvegarde).
+func _append_system_log(text: String) -> void:
+	if active_game.is_empty():
+		return
+	active_game["log"].append({
+		"author": "Système", "type": "system", "text": text,
+		"time": Time.get_time_string_from_system(),
+	})
+
 func get_playable_members() -> Array:
 	return Roster.playable_members(active_game)
 
@@ -2359,20 +2390,33 @@ func _apply_map_op_inner(map_id: String, op: Dictionary, entry: Dictionary) -> b
 	match type:
 		MAP_OP_MOVE_TOKEN:
 			var token_id := str(op.get("tokenId", ""))
-			var found := false
-			var dest_x := 0.0
-			var dest_y := 0.0
+			var target: Dictionary = {}
 			for token_variant in entry["tokens"]:
 				var token: Dictionary = token_variant
 				if str(token.get("id", "")) == token_id:
-					token["x"] = float(op.get("x", token.get("x", 0)))
-					token["y"] = float(op.get("y", token.get("y", 0)))
-					dest_x = float(token["x"])
-					dest_y = float(token["y"])
-					found = true
+					target = token
 					break
-			if not found:
+			if target.is_empty():
 				return false
+			var dest_x := float(op.get("x", target.get("x", 0)))
+			var dest_y := float(op.get("y", target.get("y", 0)))
+			# --- Traversée de l'eau (P2.17) : règle de table ---------------
+			# "free" (défaut, liberté du MJ) | "difficult" (tolérée + journal) |
+			# "blocked" (l'eau profonde exige un pont ou une barque).
+			var water_state := MapData.water_state(map_def, dest_x, dest_y)
+			if water_state == "water":
+				match get_water_traversal():
+					"blocked":
+						return false
+					"difficult":
+						_append_system_log(
+							"Traversée difficile — %s entre dans l'eau." % str(
+								target.get("label", target.get("name", token_id))))
+			target["x"] = dest_x
+			target["y"] = dest_y
+			target["waterState"] = water_state
+			dest_x = float(target["x"])
+			dest_y = float(target["y"])
 			if is_los_enabled(map_id):
 				recompute_dynamic_fog(map_id)
 			else:

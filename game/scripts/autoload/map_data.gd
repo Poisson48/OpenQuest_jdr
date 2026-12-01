@@ -10,6 +10,8 @@ const MapSchema := preload("res://scripts/core/maps/map_schema.gd")
 const DemoCatalog := preload("res://scripts/core/maps/demo_catalog.gd")
 ## Persistance JSON résistante (écriture atomique `.tmp` + secours `.bak`).
 const GameStorage := preload("res://scripts/core/persistence/game_storage.gd")
+## Convention de détection des ponts (P2.17 — traversées).
+const PathsBridges := preload("res://scripts/maps/map_layers/meshes/paths_bridges.gd")
 const RENDER_MODE_SIMPLE = MapSchema.RENDER_MODE_SIMPLE
 const RENDER_MODE_COMPLEX := "complex"
 ## Type de sol d'une carte 2.5D : vrai terrain 3D (heightfield) ou fond illustré plat.
@@ -1804,3 +1806,62 @@ func _save_json(path: String, data: Variant) -> void:
 	# Écriture atomique + secours `.bak` : `user://maps.json` ne peut plus être
 	# tronqué par une interruption (voir `core/persistence/game_storage.gd`).
 	GameStorage.save_json(path, data)
+
+# ---------------------------------------------------------------------------
+# Traversée de l'eau (P2.17 — gameplay) — aide PURE sur la donnée de carte.
+# ---------------------------------------------------------------------------
+
+## État de traversée d'une case (cases entières) :
+##   "dry"      — hors d'eau (ou au-dessus du niveau) ;
+##   "water"    — immergée, sans ouvrage ni embarcation ;
+##   "crossing" — un pont/chemin/plate-forme couvre la case ;
+##   "boat"     — une barque flotte dessus (flottaison).
+## Conventions d'assets : `meshes/paths_bridges.is_bridge` pour les ponts,
+## nom d'asset contenant « barque » pour les embarcations. Les corps d'eau
+## localisés (`waterBodies`) sont pris en compte avec leur propre niveau.
+func water_state(map: Dictionary, x: float, y: float) -> String:
+	var w := maxi(1, int(map.get("width", 1)))
+	var h := maxi(1, int(map.get("height", 1)))
+	var ix := int(floorf(x))
+	var iy := int(floorf(y))
+	if ix < 0 or iy < 0 or ix >= w or iy >= h:
+		return "dry"
+	var heights = map.get("terrainHeights", [])
+	var height := 0.0
+	if heights is Array and (heights as Array).size() == w * h:
+		height = float((heights as Array)[iy * w + ix])
+	var level := float(map.get("waterLevel", -1.0))
+	var submerged := level >= 0.0 and height < level
+	if not submerged:
+		for body_variant in map.get("waterBodies", []):
+			if typeof(body_variant) != TYPE_DICTIONARY:
+				continue
+			var body: Dictionary = body_variant
+			if not _elem_covers(body, x, y):
+				continue
+			var body_level := float(body.get("level", level))
+			if body_level >= 0.0 and height < body_level:
+				submerged = true
+				break
+	if not submerged:
+		return "dry"
+	for key in ["meshes", "props"]:
+		for elem_variant in map.get(key, []):
+			if typeof(elem_variant) != TYPE_DICTIONARY:
+				continue
+			var elem: Dictionary = elem_variant
+			var asset := str(elem.get("asset", ""))
+			if asset.contains("barque") and _elem_covers(elem, x, y):
+				return "boat"
+			if (PathsBridges.is_bridge(asset) or asset.contains("pont") \
+					or asset.contains("path") or asset.contains("plank")) \
+					and _elem_covers(elem, x, y):
+				return "crossing"
+	return "water"
+
+## Empreinte approximative d'un élément (cases, rotation ignorée, marge 0,35).
+func _elem_covers(elem: Dictionary, x: float, y: float) -> bool:
+	var w := maxf(0.5, absf(float(elem.get("w", 1.0))))
+	var h := maxf(0.5, absf(float(elem.get("h", 1.0))))
+	return absf(x - float(elem.get("x", 0.0))) <= w * 0.5 + 0.35 \
+		and absf(y - float(elem.get("y", 0.0))) <= h * 0.5 + 0.35

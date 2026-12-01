@@ -85,12 +85,19 @@ L'ombre de contact est gérée **côté moteur**, rien n'est cuit dans les asset
 
 ## Catalogue
 
-89 assets. Les dimensions et les budgets actuels figurent dans
+93 assets (GLB). Les dimensions et les budgets actuels figurent dans
 `manifest.json`. Les tableaux ci-dessous donnent les dimensions
 des prototypes qui ont servi de gabarits de placement.
 Pour les objets muraux et les modules de toit, les dimensions listées sont
 celles de l'AABB ; `height_above_floor` (manifeste) donne la hauteur de pose
 depuis le pied du mur ou la base du toit.
+
+> **Cartes PBR dérivées** (bilan 3D/UI-UX, P1.12) : chaque atlas d'albédo
+> externe peut porter deux sidecars, chargés automatiquement par le moteur
+> (`meshes/materials_quality.gd`) : `<atlas>_normal.jpg` (normale) et
+> `<atlas>_roughness.jpg` (rugosité). Ils sont générés depuis l'atlas par
+> `tools/art/gen_pbr_maps.py` et remplacés sans toucher au moteur par de
+> vraies cuissons Blender si besoin.
 
 ### Bâtiments et structures — `buildings/`
 
