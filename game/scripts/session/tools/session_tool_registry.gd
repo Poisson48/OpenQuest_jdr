@@ -13,7 +13,11 @@ const MEMBER := "member"
 const MARKER := "marker"
 const EFFECT := "effect"
 const FOG := "fog"
+const FOG_REVEAL := "fog_reveal"
+const FOG_HIDE := "fog_hide"
 const ZONE := "zone"
+const MEASURE := "measure"
+const DOOR := "door"
 const ERASE := "erase"
 
 ## Outils dont les boutons sont engendrés depuis les données de la partie
@@ -32,6 +36,11 @@ const DEFS := [
 		"hint": "Clic : déplacer le personnage sélectionné (ou actif) vers la case cliquée.",
 	},
 	{
+		"id": MEASURE, "label": "Mesure", "glyph": "Mes", "group": "base",
+		"modes": ["simple"], "gm_only": false,
+		"hint": "Glisser sur la carte : mesurer la distance en cases (et en mètres).",
+	},
+	{
 		"id": MEMBER, "label": "Personnage", "glyph": "PJ", "group": "place",
 		"modes": ["simple", "complex"], "gm_only": true,
 		"hint": "Clic : poser le personnage choisi s'il n'est pas déjà sur la carte.",
@@ -43,7 +52,7 @@ const DEFS := [
 	},
 	{
 		"id": EFFECT, "label": "Effet", "glyph": "Effet", "group": "gm",
-		"modes": ["complex"], "gm_only": true,
+		"modes": ["simple", "complex"], "gm_only": true,
 		"hint": "Clic : poser un effet (feu, fumée, magie). ▶ le déclenche.",
 	},
 	{
@@ -52,9 +61,24 @@ const DEFS := [
 		"hint": "Clic ou glisser : révéler le brouillard. Ctrl : le remettre.",
 	},
 	{
+		"id": FOG_REVEAL, "label": "Révéler", "glyph": "Voile+", "group": "gm",
+		"modes": ["simple"], "gm_only": true,
+		"hint": "Clic ou glisser : révéler le brouillard autour du curseur.",
+	},
+	{
+		"id": FOG_HIDE, "label": "Voiler", "glyph": "Voile−", "group": "gm",
+		"modes": ["simple"], "gm_only": true,
+		"hint": "Clic ou glisser : remettre le brouillard sur les cases.",
+	},
+	{
 		"id": ZONE, "label": "Zone", "glyph": "Zone", "group": "gm",
-		"modes": ["complex"], "gm_only": true,
+		"modes": ["simple", "complex"], "gm_only": true,
 		"hint": "Clic : marquer une zone d'effet (sort, piège, aura).",
+	},
+	{
+		"id": DOOR, "label": "Porte", "glyph": "Porte", "group": "gm",
+		"modes": ["simple"], "gm_only": true,
+		"hint": "Clic sur une porte : l'ouvrir ou la fermer. La ligne de vue est recalculée.",
 	},
 	{
 		"id": ERASE, "label": "Gomme", "glyph": "Gomme", "group": "edit",
@@ -72,7 +96,7 @@ const GROUP_LABELS := {
 
 const GROUP_ORDER := ["base", "place", "gm", "edit"]
 
-const PLACE_MODES := [MEMBER, MARKER, EFFECT, FOG, ZONE, ERASE]
+const PLACE_MODES := [MEMBER, MARKER, EFFECT, FOG, FOG_REVEAL, FOG_HIDE, ZONE, ERASE, DOOR]
 
 const EFFECT_PRESETS := ["fire", "smoke", "magic"]
 
@@ -157,6 +181,29 @@ static func to_simple_tool(tool: Dictionary) -> Dictionary:
 			return { "mode": MARKER, "markerType": str(tool.get("marker_type", "")) }
 		MEMBER:
 			return { "mode": MEMBER, "memberId": str(tool.get("member_id", "")) }
+		MEASURE:
+			return { "mode": MEASURE }
+		FOG_REVEAL:
+			return { "mode": FOG, "reveal": true }
+		FOG_HIDE:
+			return { "mode": FOG, "reveal": false }
+		DOOR:
+			return { "mode": DOOR }
+		EFFECT:
+			return {
+				"mode": EFFECT,
+				"preset": str(tool.get("preset", EFFECT_PRESETS[0])),
+				"radius": float(tool.get("radius", 1.0)),
+				"label": str(tool.get("label", "")),
+			}
+		ZONE:
+			return {
+				"mode": ZONE,
+				"shape": str(tool.get("shape", "circle")),
+				"radius": float(tool.get("radius", 1.5)),
+				"label": str(tool.get("label", "Zone")),
+				"color": str(tool.get("color", "#c9a227")),
+			}
 		_:
 			return { "mode": SELECT }
 
