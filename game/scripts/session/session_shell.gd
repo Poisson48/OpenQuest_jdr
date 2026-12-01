@@ -9,6 +9,7 @@ extends Control
 
 const PlayerHudScene = preload("res://scenes/session/panels/player_hud.tscn")
 const CharacterSheetScene = preload("res://scenes/session/panels/character_sheet.tscn")
+const MapObjectCardScene = preload("res://scenes/session/panels/map_object_card.tscn")
 const UiShortcuts := preload("res://scripts/shared/ui_shortcuts.gd")
 
 @onready var _margins: MarginContainer = %Margins
@@ -34,6 +35,7 @@ var model: SessionViewModel = null
 var layout: SessionLayout = null
 
 var _player_hud: PlayerSessionHud = null
+var _object_card: Control = null
 var _started_msec: int = 0
 var _elapsed: int = -1
 var _preview_player_view: bool = false
@@ -70,6 +72,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_speaker_dialogue.clear()
 		else:
 			_speaker_dialogue.visible = false
+		if vp != null:
+			vp.set_input_as_handled()
+		return
+	if _object_card != null and is_instance_valid(_object_card) and _object_card.visible:
+		_object_card.close()
 		if vp != null:
 			vp.set_input_as_handled()
 		return
@@ -127,6 +134,12 @@ func _connect_panels() -> void:
 		_map.speaker_focus_requested.connect(func(npc: String): _console.select_npc(npc))
 	if _map.has_signal("notice_requested"):
 		_map.notice_requested.connect(_on_session_notice)
+	# Interactions de lieux (carte simple illustrée) : le dé passe par le
+	# modèle (autorité hôte existante), l'objet ouvre un overlay dédié.
+	if _map.has_signal("interaction_dice_requested"):
+		_map.interaction_dice_requested.connect(_on_area_dice_requested)
+	if _map.has_signal("object_card_requested"):
+		_map.object_card_requested.connect(_show_object_card)
 	_theme_confirm()
 
 	if _player_hud_node != null:
@@ -311,6 +324,26 @@ func _open_character_sheet(member: Dictionary) -> void:
 	if _character_sheet.get_parent() == self:
 		_character_sheet.move_to_front()
 
+## Interaction de lieu « lancer de dé » : même autorité que le plateau de dés.
+func _on_area_dice_requested(formula: String) -> void:
+	model.roll(formula, false)
+
+## Interaction de lieu « afficher un objet » : overlay instancié à la demande,
+## au-dessus du HUD joueur immersif (z_index 85).
+func _show_object_card(card: Dictionary) -> void:
+	if _object_card == null:
+		_object_card = MapObjectCardScene.instantiate()
+		add_child(_object_card)
+		if _object_card.has_signal("closed"):
+			_object_card.closed.connect(_on_object_card_closed)
+	_object_card.open(card)
+	if _object_card.get_parent() == self:
+		_object_card.move_to_front()
+
+func _on_object_card_closed() -> void:
+	if _map != null and _map.has_method("notify_object_card_closed"):
+		_map.notify_object_card_closed()
+
 func _ensure_player_hud() -> void:
 	if _player_hud != null:
 		return
@@ -421,6 +454,17 @@ func get_panel(id: String) -> Control:
 func get_player_hud() -> Control:
 	return _player_hud
 
+func get_object_card() -> Control:
+	return _object_card
+
+## Pilotage UI de la carte objet (simulateur / tests).
+func ui_open_object_card(card: Dictionary) -> void:
+	_show_object_card(card)
+
+func ui_close_object_card() -> void:
+	if _object_card != null and _object_card.visible:
+		_object_card.close()
+
 func describe() -> Dictionary:
 	var report := layout.describe()
 	report["role"] = model.role.kind if model != null and model.role != null else ""
@@ -430,6 +474,7 @@ func describe() -> Dictionary:
 	report["action_size"] = _action.size
 	report["party_size"] = _party.size
 	report["hud_visible"] = _player_hud != null and _player_hud.visible
+	report["object_card_open"] = _object_card != null and _object_card.visible
 	report["preview_player_view"] = _preview_player_view
 	report["map"] = _map.describe()
 	report["waiting_for_gm"] = GameData.is_waiting_for_gm()

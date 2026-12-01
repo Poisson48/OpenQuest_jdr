@@ -21,19 +21,32 @@ signal effect_trigger_requested(effect_id: String)
 signal area_clicked(area: Dictionary)
 signal area_hovered(area: Dictionary)
 signal area_activate_requested(area: Dictionary)
+## Clic simple sur un lieu interactif du mode simple : le moteur signale le
+## lieu, le panneau parent décide de l'interaction à jouer.
+signal simple_area_activated(area: Dictionary)
 signal navigation_requested(action: String, data: Dictionary)
+signal door_toggle_requested(door_id: String)
 signal view_changed
 
 ## Insets HUD immersif (gauche, haut, droite, bas) — repli si le HUD n'a pas encore mesuré.
 ## Pas une colonne héros : le fallback doit laisser une carte jouable en 2x2 (~1720×696).
 const IMMERSIVE_INSET := Vector4(16.0, 52.0, 260.0, 120.0)
+## Taille de case de référence pour traduire l'échelle en pourcentage lisible.
+const REFERENCE_CELL_PX := 64.0
 const SpeechBubbles := preload("res://scripts/session/panels/speech_bubble_overlay.gd")
 const FogOverlayScript := preload("res://scripts/session/panels/fog_overlay.gd")
 
 @onready var _simple: Control = %SimpleMap
 @onready var _complex: Control = %ComplexMap
+@onready var _chrome: Control = %Chrome
+@onready var _info_icon: TextureRect = %IconInfo
+@onready var _info_title: Label = %LblStageTitle
+@onready var _info_mode: Label = %LblStageMode
+@onready var _info_scale: Label = %LblStageScale
 
 var _mode: String = MapMode.SIMPLE
+## Dernière carte configurée : alimente la pill d'info du stage (titre, mode).
+var _display_map: Dictionary = {}
 var _immersive: bool = false
 var _immersive_inset: Vector4 = IMMERSIVE_INSET
 var _loaded_map_id: String = ""
@@ -41,15 +54,21 @@ var _loaded_map_id: String = ""
 var _pending_fit: bool = false
 var _fit_size: Vector2 = Vector2.ZERO
 var _bubbles = null
+## Voile de brouillard « vision courante » (moteur 3D uniquement).
 var _fog_overlay: Control = null
+## Overlay du moteur simple : notes MJ (brouillard de session) + mesure.
+var _overlay: Dictionary = {}
+var _tool_mode: String = SessionToolRegistry.SELECT
+var _fog_tool_reveal: bool = true
+var _pending_fog_cells: Array = []
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", SessionStyle.flat_stylebox(ThemeColors.SURFACE_DEEP, 4))
+	# Cadre de carte : la variation `StagePanel` du thème porte radius/hairline.
 	_bubbles = SpeechBubbles.new()
 	_bubbles.name = "SpeechBubbles"
 	_bubbles.set_projector(_project_grid)
 	add_child(_bubbles)
-	_simple.cell_clicked.connect(func(x: int, y: int): cell_clicked.emit(x, y))
+	_simple.cell_clicked.connect(_on_simple_cell_clicked)
 	_simple.navigation_requested.connect(func(a: String, d: Dictionary): navigation_requested.emit(a, d))
 	_simple.zoom_changed.connect(func(_z: float): view_changed.emit())
 	if _simple.has_signal("token_selected"):
@@ -62,6 +81,20 @@ func _ready() -> void:
 		_simple.inspect_requested.connect(func(info: Dictionary): inspect_requested.emit(info))
 	if _simple.has_signal("area_hovered"):
 		_simple.area_hovered.connect(func(area: Dictionary): area_hovered.emit(area))
+	if _simple.has_signal("area_activated"):
+		_simple.area_activated.connect(func(area: Dictionary): simple_area_activated.emit(area))
+	if _simple.has_signal("effect_trigger_requested"):
+		_simple.effect_trigger_requested.connect(func(id: String): effect_trigger_requested.emit(id))
+	# Mesure et peinture du brouillard (mode simple) : le moteur signale, la
+	# scène met en forme (overlay) ou relaie au panneau parent.
+	if _simple.has_signal("rect_preview"):
+		_simple.rect_preview.connect(_on_simple_rect_preview)
+	if _simple.has_signal("cell_drag_ended"):
+		_simple.cell_drag_ended.connect(_on_simple_measure_ended)
+	if _simple.has_signal("cell_paint"):
+		_simple.cell_paint.connect(_on_simple_cell_paint)
+	if _simple.has_signal("paint_drag_finished"):
+		_simple.paint_drag_finished.connect(_on_simple_paint_finished)
 
 	_complex.map_clicked.connect(func(gx: float, gy: float, tool: Dictionary): grid_clicked.emit(gx, gy, tool))
 	_complex.token_moved.connect(func(id: String, gx: float, gy: float): token_moved.emit(id, gx, gy))
@@ -85,6 +118,16 @@ func _ready() -> void:
 		_complex.add_child(_fog_overlay)
 		_complex.zoom_changed.connect(func(_z: float): _redraw_fog_overlay())
 		_fog_overlay.visible = false
+	# Contrôles de zoom flottants du stage (même API que le navigateur).
+	%BtnStageZoomOut.pressed.connect(zoom_out)
+	%BtnStageZoomIn.pressed.connect(zoom_in)
+	%BtnStageFit.pressed.connect(fit)
+	UiStyle2D.apply_icon(%BtnStageZoomOut, "zoom-out")
+	UiStyle2D.apply_icon(%BtnStageZoomIn, "zoom-in")
+	UiStyle2D.apply_icon(%BtnStageFit, "maximize")
+	_info_icon.texture = UiStyle2D.icon("map")
+	view_changed.connect(_update_stage_info)
+	_update_stage_info()
 
 # ---------------------------------------------------------------------------
 # Affichage
@@ -97,6 +140,7 @@ func configure(payload: Dictionary) -> void:
 	if display_map.is_empty():
 		return
 	_mode = str(payload.get("mode", MapMode.SIMPLE))
+	_display_map = display_map.duplicate(true)
 	var complex_mode := MapMode.is_complex(_mode)
 	_simple.visible = not complex_mode
 	_complex.visible = complex_mode
@@ -156,16 +200,143 @@ func configure(payload: Dictionary) -> void:
 			payload.get("suppressed_areas", []),
 			payload.get("suppressed_links", []),
 			payload.get("suppressed_props", []),
+			payload.get("effects", []),
+			payload.get("zones", []),
+			payload.get("visible_now", []),
+			payload.get("door_states", {}),
 		)
 		var tool: Dictionary = payload.get("tool", {})
-		_simple.set_session_tool(str(tool.get("mode", SessionToolRegistry.SELECT)), tool)
+		_tool_mode = str(tool.get("mode", SessionToolRegistry.SELECT))
+		_simple.set_session_tool(_tool_mode, tool)
 		if _simple.has_method("set_move_policy"):
 			_simple.set_move_policy(bool(payload.get("is_gm", false)), str(payload.get("owned_member_id", "")))
 		if _simple.has_method("set_selected_token"):
 			_simple.set_selected_token(str(payload.get("selected_token", "")))
+		# Overlay (notes MJ, mesure) et mode d'interaction du moteur simple.
+		var overlay_payload = payload.get("overlay", {})
+		_overlay = overlay_payload.duplicate(true) if overlay_payload is Dictionary else {}
+		_pending_fog_cells.clear()
+		_fog_tool_reveal = bool(tool.get("reveal", true))
+		_apply_simple_overlay()
+		_apply_simple_interaction()
 
 	call_deferred("_flush_fit")
 	view_changed.emit()
+
+func _apply_simple_overlay() -> void:
+	if _simple == null:
+		return
+	_simple.set_overlay(_overlay)
+
+## Mode d'interaction du moteur simple (les constantes du moteur sont des
+## chaînes : « click », « measure », « paint »).
+func _apply_simple_interaction() -> void:
+	if _simple == null:
+		return
+	match _tool_mode:
+		SessionToolRegistry.MEASURE:
+			_simple.set_interaction_mode("measure")
+		SessionToolRegistry.FOG:
+			_simple.set_interaction_mode("paint")
+		_:
+			_simple.set_interaction_mode("click")
+
+## Clic simple : l'outil « Porte » intercepte le clic sur une porte (le moteur
+## reste muet sur l'état de partie : il signale seulement l'id de la porte).
+func _on_simple_cell_clicked(x: int, y: int) -> void:
+	if _tool_mode == SessionToolRegistry.DOOR:
+		var door_id := _door_at_cell(x, y)
+		if not door_id.is_empty():
+			door_toggle_requested.emit(door_id)
+			return
+	cell_clicked.emit(x, y)
+
+## Porte la plus proche d'une case cliquée ("" si aucune).
+func _door_at_cell(x: int, y: int) -> String:
+	var map_def = _simple.get("map_data") if _simple != null else null
+	if not map_def is Dictionary or (map_def as Dictionary).is_empty():
+		return ""
+	var door := MapVision.door_near(map_def, Vector2(float(x) + 0.5, float(y) + 0.5), 1.4)
+	if door.is_empty():
+		door = MapVision.door_near(map_def, Vector2(float(x), float(y)), 1.4)
+	return str(door.get("id", ""))
+
+## Vrai si le moteur simple rend une ligne de vue (payload `visible_now`).
+func is_simple_los_active() -> bool:
+	if _simple == null or MapMode.is_complex(_mode):
+		return false
+	var cells = _simple.get("visible_now")
+	return cells is Array and not (cells as Array).is_empty()
+
+# ---------------------------------------------------------------------------
+# Mesure et brouillard (mode simple)
+# ---------------------------------------------------------------------------
+
+func _on_simple_rect_preview(from_cell: Vector2i, to_cell: Vector2i) -> void:
+	if _tool_mode != SessionToolRegistry.MEASURE:
+		return
+	_overlay["measure"] = { "from": from_cell, "to": to_cell }
+	_apply_simple_overlay()
+
+func _on_simple_measure_ended(_x: int, _y: int) -> void:
+	if _tool_mode != SessionToolRegistry.MEASURE or not _overlay.has("measure"):
+		return
+	_overlay.erase("measure")
+	_apply_simple_overlay()
+
+func _on_simple_cell_paint(x: int, y: int) -> void:
+	if _tool_mode != SessionToolRegistry.FOG:
+		return
+	_pending_fog_cells.append("%d,%d" % [x, y])
+
+## Peinture terminée : on relaie en une seule fois (une sauvegarde par geste).
+func _on_simple_paint_finished() -> void:
+	if _tool_mode != SessionToolRegistry.FOG or _pending_fog_cells.is_empty():
+		return
+	var cells: Array = _pending_fog_cells.duplicate()
+	_pending_fog_cells.clear()
+	if _fog_tool_reveal:
+		fog_revealed.emit(cells)
+	else:
+		fog_hidden.emit(cells)
+
+# ---------------------------------------------------------------------------
+# Introspection (tests de session)
+# ---------------------------------------------------------------------------
+
+func is_simple_fog_active() -> bool:
+	if _simple == null or MapMode.is_complex(_mode):
+		return false
+	return bool(_simple.get("fog_enabled"))
+
+func get_simple_overlay() -> Dictionary:
+	return _overlay.duplicate(true)
+
+func get_visible_token_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("tokens") is Array:
+		return 0
+	return (renderer.get("tokens") as Array).size()
+
+func get_visible_effect_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("effects") is Array:
+		return 0
+	return (renderer.get("effects") as Array).size()
+
+func get_visible_zone_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("zones") is Array:
+		return 0
+	return (renderer.get("zones") as Array).size()
+
+## Nombre de cases explorées fournies au moteur (toutes les cases = vue MJ
+## sans brouillard sur une carte locale).
+func get_explored_cell_count() -> int:
+	var renderer := active_renderer()
+	if renderer == null or not renderer.get("explored") is Array:
+		return 0
+	return (renderer.get("explored") as Array).size()
 
 func set_immersive(on: bool) -> void:
 	if not is_node_ready():
@@ -174,9 +345,13 @@ func set_immersive(on: bool) -> void:
 		return
 	_immersive = on
 	_apply_view_inset()
-	add_theme_stylebox_override("panel", SessionStyle.flat_stylebox(
-		ThemeColors.SURFACE_DEEP, 0 if on else 4
-	))
+	# Immersif : cadre effacé pour laisser la carte plein écran sous le HUD.
+	if on:
+		add_theme_stylebox_override("panel", SessionStyle.flat_stylebox(
+			ThemeColors.SURFACE_DEEP, 0
+		))
+	else:
+		remove_theme_stylebox_override("panel")
 	_arm_fit()
 
 ## Recalcule le cadrage immersif depuis les tailles réelles du HUD (journal, hero, barres).
@@ -250,6 +425,43 @@ func get_effective_scale() -> float:
 		return float(renderer.get_effective_scale())
 	return 0.0
 
+# ---------------------------------------------------------------------------
+# Chrome du stage : pill d'info (titre, mode, échelle) et zoom flottant
+# ---------------------------------------------------------------------------
+
+## Met à jour la pill d'info en bas à gauche du cadre de carte.
+func _update_stage_info() -> void:
+	if _info_title == null or _display_map.is_empty():
+		return
+	var title := str(_display_map.get("title", "Carte")).strip_edges()
+	_info_title.text = title if not title.is_empty() else "Carte"
+	_info_title.tooltip_text = _info_title.text
+	var mode_text := "Simple"
+	if MapMode.is_complex(_mode):
+		mode_text = "Table"
+	elif MapData.has_method("is_illustrated_simple") and MapData.is_illustrated_simple(_display_map):
+		mode_text = "Illustré"
+	_info_mode.text = mode_text
+	var pixels := get_effective_scale()
+	var scale_text := "—"
+	if pixels > 0.0:
+		scale_text = "%d %% · %d×%d" % [
+			int(round(pixels / REFERENCE_CELL_PX * 100.0)),
+			int(_display_map.get("width", 0)),
+			int(_display_map.get("height", 0)),
+		]
+	_info_scale.text = scale_text
+
+## État de la chrome du stage (surface de test de la refonte UI).
+func get_stage_info() -> Dictionary:
+	return {
+		"title": _info_title.text if _info_title != null else "",
+		"mode": _info_mode.text if _info_mode != null else "",
+		"scale": _info_scale.text if _info_scale != null else "",
+		"chrome_visible": _chrome.visible if _chrome != null else false,
+		"zoom_buttons": _chrome.get_node_or_null("%BtnStageZoomIn") != null if _chrome != null else false,
+	}
+
 func get_view_state() -> Dictionary:
 	if MapMode.is_complex(_mode) and _complex.has_method("get_view_state"):
 		return _complex.get_view_state()
@@ -260,8 +472,11 @@ func set_snap_to_grid(on: bool) -> void:
 		_complex.set_snap_to_grid(on)
 
 func play_effect(effect_id: String) -> void:
-	if _complex.has_method("trigger_effect"):
-		_complex.trigger_effect(effect_id)
+	if MapMode.is_complex(_mode):
+		if _complex.has_method("trigger_effect"):
+			_complex.trigger_effect(effect_id)
+	elif _simple != null and _simple.has_method("trigger_effect"):
+		_simple.trigger_effect(effect_id)
 
 ## Pulsation de cadrage à l'arrivée sur une zone (déléguée au moteur carte).
 func play_arrival_pulse(strength: float = 1.0) -> void:
@@ -275,6 +490,10 @@ func is_arrival_pulse_playing() -> bool:
 	if renderer != null and renderer.has_method("is_arrival_pulse_playing"):
 		return bool(renderer.is_arrival_pulse_playing())
 	return false
+
+func _redraw_fog_overlay() -> void:
+	if _fog_overlay != null:
+		_fog_overlay.queue_redraw()
 
 func show_speech(speaker: String, text: String, grid: Vector2 = Vector2(-1, -1)) -> void:
 	if _bubbles == null:
@@ -291,23 +510,8 @@ func center_on_grid(gx: float, gy: float) -> void:
 	if renderer != null and renderer.has_method("center_on_grid"):
 		renderer.center_on_grid(gx, gy)
 
-func center_on_grid_smooth(gx: float, gy: float) -> void:
-	var renderer := active_renderer()
-	if renderer != null and renderer.has_method("center_on_grid_smooth"):
-		renderer.center_on_grid_smooth(gx, gy)
-	elif renderer != null and renderer.has_method("center_on_grid"):
-		renderer.center_on_grid(gx, gy)
-
 func speech_bubble_count() -> int:
 	return _bubbles.visible_count() if _bubbles else 0
-
-## Voile de brouillard (tests / debug).
-func fog_overlay() -> Control:
-	return _fog_overlay
-
-func _redraw_fog_overlay() -> void:
-	if _fog_overlay != null:
-		_fog_overlay.queue_redraw()
 
 func _project_grid(grid: Vector2) -> Vector2:
 	var renderer := active_renderer()
@@ -319,7 +523,9 @@ func _project_grid(grid: Vector2) -> Vector2:
 		var fallback := _fallback_grid()
 		gx = fallback.x
 		gy = fallback.y
-	return renderer.grid_to_screen(gx, gy, SpeechBubbles.LIFT_CELLS)
+	# La texture StagePanel ajoute des marges internes : le moteur reste ancré
+	# à sa propre origine, on replace la bulle dans le repère du stage.
+	return renderer.grid_to_screen(gx, gy, SpeechBubbles.LIFT_CELLS) + renderer.position
 
 func _fallback_grid() -> Vector2:
 	var renderer := active_renderer()
@@ -329,6 +535,7 @@ func _fallback_grid() -> Vector2:
 	return Vector2(4, 4)
 
 func _on_resized() -> void:
+	_update_stage_info()
 	if _pending_fit:
 		call_deferred("_flush_fit")
 
