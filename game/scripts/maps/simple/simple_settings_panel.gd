@@ -21,6 +21,9 @@ signal background_import_requested
 signal background_remove_requested
 signal grid_changed
 signal background_options_changed
+signal calibrate_requested
+
+const PresetsScript := preload("res://scripts/maps/simple/illustrated_presets.gd")
 
 const CELL_PIXELS_MIN := 20
 const CELL_PIXELS_MAX := 160
@@ -38,6 +41,12 @@ var _prompt_status: Label
 var _preview_path: String = ""
 ## Voile assombri derrière le dialogue prompt IA.
 var _prompt_dim: ColorRect
+## Preset d'intention sélectionné ("" = prompt libre).
+var _preset_select: OptionButton
+var _btn_preset_prompt: Button
+var _btn_preset_brief: Button
+var _btn_calibrate: Button
+var _brief_dialog: FileDialog
 
 func _ready() -> void:
 	%SpinWidth.value_changed.connect(func(_v): size_changed.emit())
@@ -56,6 +65,7 @@ func _ready() -> void:
 		grid_changed.emit()
 	)
 	%ChkShowGrid.toggled.connect(func(_on): background_options_changed.emit())
+	_build_preset_block()
 	_style_controls()
 
 ## Icônes + variations de boutons (aucun emoji dans le chrome).
@@ -81,6 +91,119 @@ func _style_controls() -> void:
 	UiStyle2D.apply_icon(reveal_btn, "eye")
 
 	_apply_status_pill("neutral")
+
+## Construit en code le bloc « Modèle d'intention » (presets double-face) et le
+## bouton de calibration, insérés dans la carte « Fond de carte (IA) ».
+func _build_preset_block() -> void:
+	if not has_node("%BtnBgImport"):
+		return
+	var actions: VBoxContainer = %BtnBgImport.get_parent()
+	var body: VBoxContainer = actions.get_parent()
+
+	# Preset : libellé + sélecteur.
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var lbl := Label.new()
+	lbl.text = "Modèle d'intention"
+	lbl.theme_type_variation = &"FieldLabel"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(lbl)
+	_preset_select = OptionButton.new()
+	_preset_select.add_item("— Prompt libre —", 0)
+	for item_variant in PresetsScript.menu_items():
+		var item: Dictionary = item_variant
+		_preset_select.add_item(str(item.get("label", "?")))
+	_preset_select.tooltip_text = "Base du prompt : un modèle d'intention (village, donjon…) ou un prompt libre."
+	_preset_select.custom_minimum_size = Vector2(0, 36)
+	_preset_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preset_select.item_selected.connect(func(_idx):
+		refresh_prompt()
+	)
+	row.add_child(_preset_select)
+	body.add_child(row)
+	body.move_child(row, actions.get_index())
+
+	# Actions preset : copier le prompt IA / exporter le brief graphiste.
+	var preset_actions := HBoxContainer.new()
+	preset_actions.add_theme_constant_override("separation", 8)
+	_btn_preset_prompt = Button.new()
+	_btn_preset_prompt.text = "Prompt IA"
+	_btn_preset_prompt.tooltip_text = "Copier le prompt (générateur d'images IA) dans le presse-papiers."
+	_btn_preset_prompt.custom_minimum_size = Vector2(0, 36)
+	_btn_preset_prompt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_preset_prompt.pressed.connect(_on_copy_preset_prompt)
+	preset_actions.add_child(_btn_preset_prompt)
+	_btn_preset_brief = Button.new()
+	_btn_preset_brief.text = "Brief"
+	_btn_preset_brief.tooltip_text = "Exporter le brief artistique (.md) pour un graphiste ou pour soi-même."
+	_btn_preset_brief.custom_minimum_size = Vector2(0, 36)
+	_btn_preset_brief.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_preset_brief.pressed.connect(_on_export_brief)
+	preset_actions.add_child(_btn_preset_brief)
+	body.add_child(preset_actions)
+	body.move_child(preset_actions, actions.get_index() + 1)
+
+	# Calibration d'échelle (deux clics sur la carte).
+	_btn_calibrate = Button.new()
+	_btn_calibrate.text = "Calibrer l'échelle (2 clics)"
+	_btn_calibrate.tooltip_text = "Cliquez deux points de l'image dont vous connaissez la distance en cases (bords d'une porte…) pour caler l'échelle."
+	_btn_calibrate.custom_minimum_size = Vector2(0, 36)
+	_btn_calibrate.pressed.connect(func(): calibrate_requested.emit())
+	actions.add_child(_btn_calibrate)
+
+## Id du preset sélectionné ("" = prompt libre).
+func selected_preset_id() -> String:
+	if _preset_select == null or _preset_select.selected <= 0:
+		return ""
+	var items := PresetsScript.menu_items()
+	var idx := _preset_select.selected - 1
+	if idx < 0 or idx >= items.size():
+		return ""
+	return str((items[idx] as Dictionary).get("id", ""))
+
+## Copie le prompt du preset (ou le prompt libre) dans le presse-papiers.
+func _on_copy_preset_prompt() -> void:
+	var text := copy_prompt()
+	if text.is_empty() and _prompt_status != null:
+		_prompt_status.text = "Prompt vide."
+
+## Exporte le brief graphiste du preset sélectionné en Markdown.
+func _on_export_brief() -> void:
+	var preset_id := selected_preset_id()
+	if preset_id.is_empty():
+		if _prompt_status != null:
+			_prompt_status.text = "Choisissez un modèle d'intention pour exporter un brief."
+		return
+	var dialog := _ensure_brief_dialog()
+	dialog.current_file = "brief_%s.md" % preset_id
+	dialog.popup_centered_ratio(0.5)
+
+func _ensure_brief_dialog() -> FileDialog:
+	if _brief_dialog != null:
+		return _brief_dialog
+	_brief_dialog = FileDialog.new()
+	_brief_dialog.title = "Exporter le brief artistique"
+	_brief_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	_brief_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_brief_dialog.filters = PackedStringArray(["*.md ; Markdown"])
+	_brief_dialog.file_selected.connect(func(path):
+		var preset_id := selected_preset_id()
+		var text := PresetsScript.brief_markdown(preset_id)
+		if text.is_empty():
+			return
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null:
+			if _prompt_status != null:
+				_prompt_status.text = "Export impossible : %s" % path
+			return
+		file.store_string(text)
+		file.close()
+		if _prompt_status != null:
+			_prompt_status.text = "Brief exporté : %s" % path.get_file()
+	)
+	add_child(_brief_dialog)
+	UiStyle2D.style_file_dialog(_brief_dialog)
+	return _brief_dialog
 
 func sync_from(map_data: Dictionary) -> void:
 	_map_ref = map_data
@@ -306,8 +429,14 @@ func _exit_tree() -> void:
 		_prompt_dim.queue_free()
 		_prompt_dim = null
 
-## Prompt IA proposé, recomposé depuis le titre, le roster et le style saisi.
+## Prompt IA proposé : le prompt du preset sélectionné, sinon le prompt libre
+## recomposé depuis le titre, le roster et le style saisi.
 func build_prompt() -> String:
+	var preset_id := selected_preset_id()
+	if not preset_id.is_empty():
+		var preset_prompt := PresetsScript.prompt_text(preset_id)
+		if not preset_prompt.is_empty():
+			return preset_prompt
 	var title := str(_map_ref.get("title", "")).strip_edges()
 	if title.is_empty():
 		title = "scène de jeu de rôle"

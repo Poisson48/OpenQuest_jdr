@@ -64,6 +64,9 @@ var _last_click_cell: Vector2i = Vector2i(-1, -1)
 var _last_click_ms: int = 0
 ## Fond de carte illustré : dialogue d'import + dernière erreur d'E/S.
 var _background_import_dialog: FileDialog
+## Calibration d'échelle en cours (deux clics puis distance en cases).
+var _calibrating := false
+var _calib_points: Array[Vector2i] = []
 var _last_io_error: String = ""
 var _prop_asset: String = ""
 var _prop_size: float = 2.0
@@ -335,6 +338,129 @@ func set_background_options(pixels_per_case: int, show_grid: bool) -> void:
 		_settings.sync_from(doc.map_data)
 	_sync_view()
 
+# ===========================================================================
+# Calibration d'échelle (deux clics → cellPixels)
+# ===========================================================================
+
+## Démarre la calibration : deux clics sur la carte, puis la distance réelle
+## en cases entre ces deux points déduit `cellPixels`. Annulable avec Échap.
+func start_calibration() -> void:
+	if doc.map_data.is_empty():
+		_set_status("Calibration : aucune carte ouverte.")
+		return
+	if not MapData.is_illustrated_simple(doc.map_data):
+		_set_status("Calibration : réservée aux cartes à fond illustré.")
+		return
+	if str(MapData.get_simple_background_path(doc.map_data)).is_empty():
+		_set_status("Calibration : importez d'abord un fond de carte.")
+		return
+	_calibrating = true
+	_calib_points.clear()
+	_set_status("Calibration : cliquez deux points distants dont vous connaissez la distance (bords d'une porte…). Échap pour annuler.")
+
+func _cancel_calibration(message: String = "") -> void:
+	_calibrating = false
+	_calib_points.clear()
+	_set_status(message if not message.is_empty() else "Calibration annulée.")
+
+func _calibration_click(cell: Vector2i) -> void:
+	_calib_points.append(cell)
+	if _calib_points.size() == 1:
+		_set_status("Calibration : premier point en %s — cliquez le second." % str(cell))
+		return
+	var a := Vector2(_calib_points[0])
+	var b := Vector2(_calib_points[1])
+	var grid_dist := a.distance_to(b)
+	if grid_dist < 0.5:
+		_cancel_calibration("Calibration : les deux points sont trop proches — recommencez.")
+		return
+	_ask_calibration_cells(grid_dist)
+
+func _ask_calibration_cells(grid_dist: float) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Calibrer l'échelle"
+	dialog.dialog_text = "Distance mesurée : %.2f cases (grille actuelle).\nCombien de cases font réellement ces deux points ?" % grid_dist
+	dialog.ok_button_text = "Calibrer"
+	dialog.cancel_button_text = "Annuler"
+	var spin := SpinBox.new()
+	spin.min_value = 1.0
+	spin.max_value = 200.0
+	spin.step = 1.0
+	spin.value = maxf(1.0, roundf(grid_dist))
+	spin.custom_minimum_size = Vector2(160, 0)
+	dialog.add_child(spin)
+	dialog.confirmed.connect(func():
+		_apply_calibration(grid_dist, int(spin.value))
+		dialog.queue_free()
+	)
+	dialog.canceled.connect(func():
+		_cancel_calibration()
+		dialog.queue_free()
+	)
+	get_tree().root.add_child(dialog)
+	dialog.popup_centered()
+
+func _apply_calibration(grid_dist: float, real_cells: int) -> void:
+	_calibrating = false
+	_calib_points.clear()
+	if real_cells <= 0:
+		_set_status("Calibration annulée.")
+		return
+	var old_px := MapData.get_simple_cell_pixels(doc.map_data)
+	var new_px := clampi(int(roundf(float(old_px) * grid_dist / float(real_cells))), 20, 160)
+	var old_w := int(doc.map_data.get("width", 0))
+	var old_h := int(doc.map_data.get("height", 0))
+	if old_w <= 0 or old_h <= 0:
+		_set_status("Calibration : dimensions de carte invalides.")
+		return
+	var new_w := clampi(int(roundf(float(old_w) * float(old_px) / float(new_px))), 1, 512)
+	var new_h := clampi(int(roundf(float(old_h) * float(old_px) / float(new_px))), 1, 512)
+	# Garde-fou : la grille change sous les éléments déjà posés.
+	var element_count := 0
+	if doc.has_method("element_ids"):
+		element_count = doc.element_ids().size()
+	if element_count > 0:
+		var confirm := ConfirmationDialog.new()
+		confirm.title = "Grille modifiée"
+		confirm.dialog_text = "La nouvelle échelle passe la grille à %d×%d cases.\nLes %d éléments posés gardent leurs coordonnées en cases : ils bougeront visuellement sur l'image. Continuer ?" % [new_w, new_h, element_count]
+		confirm.ok_button_text = "Recaler la grille"
+		confirm.cancel_button_text = "Annuler"
+		confirm.confirmed.connect(func():
+			commit_calibration(new_px, new_w, new_h)
+			confirm.queue_free()
+		)
+		confirm.canceled.connect(func():
+			_cancel_calibration()
+			confirm.queue_free()
+		)
+		get_tree().root.add_child(confirm)
+		confirm.popup_centered()
+		return
+	commit_calibration(new_px, new_w, new_h)
+
+## Applique la calibration (une seule étape d'annulation).
+func commit_calibration(new_px: int, new_w: int, new_h: int) -> void:
+	var grid: Dictionary = doc.map_data.get("grid", {}) if doc.map_data.get("grid") is Dictionary else {}
+	grid = grid.duplicate(true)
+	grid["size"] = new_px
+	var show_grid := false
+	if doc.map_data.has("showGrid"):
+		show_grid = bool(doc.map_data.get("showGrid", false))
+	doc.begin_transaction()
+	if new_w != int(doc.map_data.get("width", 0)) or new_h != int(doc.map_data.get("height", 0)):
+		doc.resize_grid(new_w, new_h)
+	doc.set_meta_values({
+		"grid": grid,
+		"cellPixels": new_px,
+		"showGrid": show_grid,
+	}, "Calibration d'échelle")
+	doc.commit_transaction()
+	if _settings:
+		_settings.sync_from(doc.map_data)
+	_sync_view(true)
+	_refresh_panels()
+	_set_status("Calibré : 1 case = %d px — grille %d×%d." % [new_px, new_w, new_h])
+
 ## Ouvre l'onglet Réglages sur la section « Fond de carte (IA) » (Hub →
 ## « Carte illustrée »). `section_id` : "background" pour l'instant.
 func open_settings_section(section_id: String) -> void:
@@ -595,6 +721,7 @@ func _bind_ui() -> void:
 	_settings.background_remove_requested.connect(remove_background)
 	_settings.grid_changed.connect(_on_background_options_changed)
 	_settings.background_options_changed.connect(_on_background_options_changed)
+	_settings.calibrate_requested.connect(start_calibration)
 
 	_library.tile_picked.connect(func(tile_id):
 		_paint_tile = tile_id
@@ -1727,6 +1854,9 @@ func _on_paint_finished() -> void:
 func _on_cell_clicked(x: int, y: int) -> void:
 	if not _editable:
 		return
+	if _calibrating:
+		_calibration_click(Vector2i(x, y))
+		return
 	match _tool:
 		ToolsScript.TOKEN:
 			_place_token(x, y)
@@ -2330,7 +2460,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_polygon()
 			accept_event()
 		elif key.keycode == KEY_ESCAPE:
-			if not _area_points.is_empty():
+			if _calibrating:
+				_cancel_calibration()
+			elif not _area_points.is_empty():
 				_cancel_polygon()
 			elif not _link_source.is_empty():
 				_cancel_link()
