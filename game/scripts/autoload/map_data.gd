@@ -13,6 +13,11 @@ const RENDER_MODE_COMPLEX := "complex"
 ## Type de sol d'une carte 2.5D : vrai terrain 3D (heightfield) ou fond illustré plat.
 const GROUND_TERRAIN3D = MapSchema.GROUND_TERRAIN3D
 const GROUND_ILLUSTRATED = MapSchema.GROUND_ILLUSTRATED
+
+## Modes de fond des cartes simples 2D (tuiles pixel vs illustration importée).
+const GROUND_MODE_TILES := "tiles"
+const GROUND_MODE_ILLUSTRATED := "illustrated"
+const DEFAULT_CELL_PIXELS := 70
 ## Matières de sol peintes (`terrainMaterials`, une par case) : herbe, terre,
 ## pierre, neige, sable. Mêmes valeurs que le document et le calque sol.
 const MATERIAL_GRASS := 0
@@ -33,6 +38,7 @@ const ProceduralCityScript := preload("res://scripts/maps/construction/procedura
 const CutoutScript := preload("res://scripts/core/image/cutout.gd")
 const NightTextureScript := preload("res://scripts/core/image/night_texture.gd")
 const ThumbnailScript := preload("res://scripts/core/image/thumbnail.gd")
+const MapInteractionScript := preload("res://scripts/maps/map_interaction.gd")
 const DEFAULT_GRID_CONFIG = MapSchema.DEFAULT_GRID_CONFIG
 const LIGHTING_PRESET_ORDER := ["jour", "matin", "coucher", "nuit", "donjon", "tiny_glade", "performance"]
 ## `atmosFog` : opt-in de la brume atmosphérique (profondeur + hauteur) du
@@ -137,6 +143,7 @@ var preview_map_id: String = ""
 var editor_mode: String = "preview"
 var pending_link_target_id: String = ""
 var _tile_defs: Dictionary = {}
+var _background_texture_cache: Dictionary = {}
 
 func _ready() -> void:
 	_load_tile_defs()
@@ -799,8 +806,51 @@ func get_area(map_data: Dictionary, area_id: String) -> Dictionary:
 			return area_variant
 	return {}
 
+## Point {x,y} ou Vector2 → Vector2 (coordonnées continues de grille).
+static func _polygon_point(value) -> Vector2:
+	if value is Vector2:
+		return value
+	if value is Vector2i:
+		return Vector2(value)
+	if value is Dictionary:
+		return Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0)))
+	return Vector2.ZERO
+
+## Test d'appartenance d'un point à un polygone (ray casting, règle pair/impair).
+## `points` : Array de {x,y} (ou Vector2) en coordonnées continues de grille.
+static func polygon_contains(points: Array, gx: float, gy: float) -> bool:
+	var count := points.size()
+	if count < 3:
+		return false
+	var inside := false
+	var j := count - 1
+	for i in range(count):
+		var pi := _polygon_point(points[i])
+		var pj := _polygon_point(points[j])
+		# Le test sur les ordonnées évite toute division par zéro (arête horizontale).
+		if (pi.y > gy) != (pj.y > gy) \
+				and gx < (pj.x - pi.x) * (gy - pi.y) / (pj.y - pi.y) + pi.x:
+			inside = not inside
+		j = i
+	return inside
+
+## Emprise d'un polygone en coordonnées de grille : position = min, size = étendue.
+static func polygon_bounds(points: Array) -> Rect2:
+	if points.is_empty():
+		return Rect2()
+	var min_point := Vector2(INF, INF)
+	var max_point := Vector2(-INF, -INF)
+	for value in points:
+		var point := _polygon_point(value)
+		min_point.x = minf(min_point.x, point.x)
+		min_point.y = minf(min_point.y, point.y)
+		max_point.x = maxf(max_point.x, point.x)
+		max_point.y = maxf(max_point.y, point.y)
+	return Rect2(min_point, max_point - min_point)
+
 ## Lieu dont l'emprise contient la position grille donnée (le plus petit gagne,
-## pour qu'un lieu imbriqué l'emporte sur celui qui le contient).
+## pour qu'un lieu imbriqué l'emporte sur celui qui le contient). Gère rect,
+## circle et polygon ; un polygone de moins de 3 points retombe sur son rect.
 func get_area_at(map_data: Dictionary, gx: float, gy: float) -> Dictionary:
 	var best: Dictionary = {}
 	var best_size := INF
@@ -812,18 +862,224 @@ func get_area_at(map_data: Dictionary, gx: float, gy: float) -> Dictionary:
 		var half_h := float(area.get("h", 2.0)) * 0.5
 		var cx := float(area.get("x", 0.0))
 		var cy := float(area.get("y", 0.0))
+		var shape := str(area.get("shape", "rect"))
 		var inside := false
-		if str(area.get("shape", "rect")) == "circle":
+		var size := half_w * half_h
+		if shape == "polygon":
+			var points: Array = area.get("points", []) if typeof(area.get("points", [])) == TYPE_ARRAY else []
+			if points.size() >= 3:
+				inside = polygon_contains(points, gx, gy)
+				var bounds := polygon_bounds(points)
+				size = maxf(0.0, bounds.size.x) * maxf(0.0, bounds.size.y)
+			else:
+				inside = absf(gx - cx) <= half_w and absf(gy - cy) <= half_h
+		elif shape == "circle":
 			inside = Vector2(gx - cx, gy - cy).length() <= maxf(half_w, half_h)
 		else:
 			inside = absf(gx - cx) <= half_w and absf(gy - cy) <= half_h
 		if not inside:
 			continue
-		var size := half_w * half_h
 		if size < best_size:
 			best_size = size
 			best = area
 	return best
+
+# ===========================================================================
+# Cartes simples illustrées (fond IA importé) + interactions de lieux
+# ===========================================================================
+
+## Vrai si la carte simple affiche une illustration de fond au lieu des tuiles.
+func is_illustrated_simple(map_data: Dictionary) -> bool:
+	if map_data.is_empty():
+		return false
+	if get_render_mode(map_data) == RENDER_MODE_COMPLEX:
+		return false
+	return str(map_data.get("groundMode", "")).strip_edges().to_lower() == GROUND_MODE_ILLUSTRATED
+
+func get_simple_background_path(map_data: Dictionary) -> String:
+	if not is_illustrated_simple(map_data):
+		return ""
+	return str(map_data.get("backgroundImage", "")).strip_edges()
+
+## Pixels de l'image par case : `cellPixels`, sinon `grid.size`, sinon 70.
+func get_simple_cell_pixels(map_data: Dictionary) -> int:
+	var pixels := int(map_data.get("cellPixels", 0))
+	if pixels <= 0:
+		pixels = int(get_grid_config(map_data).get("size", DEFAULT_CELL_PIXELS))
+	return maxi(20, pixels)
+
+## Texture du fond illustré, décodée UNE fois puis mise en cache (chemin+mtime).
+## Ne jamais appeler plusieurs fois par frame : le cache renvoie la même texture.
+func get_background_texture(map_data: Dictionary) -> Texture2D:
+	var path := str(map_data.get("backgroundImage", "")).strip_edges()
+	if path.is_empty():
+		return null
+	var mtime := 0
+	if FileAccess.file_exists(path):
+		mtime = int(FileAccess.get_modified_time(path))
+	var key := "%s|%d" % [path, mtime]
+	if _background_texture_cache.has(key):
+		return _background_texture_cache[key]
+	var texture := load_background_texture(map_data)
+	if texture == null:
+		return null
+	# Une seule entrée par chemin : purge des versions périmées (fichier réimporté).
+	for old_key_variant in _background_texture_cache.keys():
+		var old_key := str(old_key_variant)
+		if old_key.begins_with(path + "|") and old_key != key:
+			_background_texture_cache.erase(old_key)
+	_background_texture_cache[key] = texture
+	return texture
+
+## Vide le cache des fonds (import/écrasement d'une image hors mtime).
+func clear_background_texture_cache() -> void:
+	_background_texture_cache.clear()
+
+## Importe une image IA comme fond de carte simple illustrée.
+## Copie le fichier vers user://map_assets/<map_id>-ia.<ext>, met à jour les
+## dimensions de la grille (via suggest_cells_from_image) et redimensionne les
+## tuiles sans détruire leur contenu. NE force PAS le mode complexe.
+## Retour : {ok, path, width, height, cellPixels, error}.
+func set_simple_background(map_id: String, source_path: String, cell_pixels: int = 0) -> Dictionary:
+	var result := {
+		"ok": false, "path": "", "width": 0, "height": 0,
+		"cellPixels": int(cell_pixels), "error": "",
+	}
+	if map_id.is_empty():
+		result["error"] = "map_id vide"
+		return result
+	if source_path.is_empty() or not FileAccess.file_exists(source_path):
+		result["error"] = "image introuvable : %s" % source_path
+		return result
+	var map := get_by_id(map_id)
+	if map.is_empty():
+		result["error"] = "carte inconnue : %s" % map_id
+		return result
+	var pixels := int(cell_pixels)
+	if pixels <= 0:
+		pixels = get_simple_cell_pixels(map)
+	DirAccess.make_dir_recursive_absolute(MAP_ASSETS_DIR)
+	var ext := source_path.get_extension().to_lower()
+	if ext.is_empty():
+		ext = "png"
+	var dest := "%s%s-ia.%s" % [MAP_ASSETS_DIR, map_id, ext]
+	if not _copy_asset_file(source_path, dest):
+		result["error"] = "copie impossible vers %s" % dest
+		return result
+	var cells := suggest_cells_from_image(dest, pixels)
+	var old_w := int(map.get("width", 0))
+	var old_h := int(map.get("height", 0))
+	var old_tiles: Array = map.get("tiles", []) if typeof(map.get("tiles", [])) == TYPE_ARRAY else []
+	var fill_tile := "plains" if is_world_map(map) else "grass"
+	map["backgroundImage"] = dest
+	map["groundMode"] = GROUND_MODE_ILLUSTRATED
+	map["cellPixels"] = pixels
+	map["width"] = cells.x
+	map["height"] = cells.y
+	map["tiles"] = _resize_tiles_preserving(old_tiles, old_w, old_h, cells.x, cells.y, fill_tile)
+	var grid := get_grid_config(map).duplicate(true)
+	grid["size"] = pixels
+	if not grid.has("show"):
+		grid["show"] = false
+	map["grid"] = grid
+	# Carte simple : renderMode reste inchangé (surtout pas "complex").
+	update_map(map)
+	clear_background_texture_cache()
+	result["ok"] = true
+	result["path"] = dest
+	result["width"] = cells.x
+	result["height"] = cells.y
+	result["cellPixels"] = pixels
+	return result
+
+## Revient au fond tuilé (les dimensions et le contenu des tuiles sont gardés).
+func clear_simple_background(map_id: String) -> void:
+	var map := get_by_id(map_id)
+	if map.is_empty():
+		return
+	map["groundMode"] = GROUND_MODE_TILES
+	map["backgroundImage"] = ""
+	update_map(map)
+	clear_background_texture_cache()
+
+## Nouvelle carte simple vide prête à recevoir un fond IA (éditeur/Hub).
+func create_illustrated_map(title: String, roster: String, map_kind: String = "local") -> Dictionary:
+	var is_world := map_kind == "world"
+	var w: int = 48 if is_world else 20
+	var h: int = 32 if is_world else 14
+	var tiles: Array = []
+	tiles.resize(w * h)
+	tiles.fill("plains" if is_world else "grass")
+	var grid := DEFAULT_GRID_CONFIG.duplicate(true)
+	grid["size"] = DEFAULT_CELL_PIXELS
+	grid["show"] = false
+	var map := ensure_map_schema({
+		"id": generate_id("map"),
+		"title": title,
+		"description": "",
+		"roster": roster,
+		"mapKind": map_kind,
+		"renderMode": RENDER_MODE_SIMPLE,
+		"scenarioId": "",
+		"status": "draft",
+		"width": w,
+		"height": h,
+		"tiles": tiles,
+		"markers": [],
+		"locationLinks": [],
+		"props": [],
+		"areas": [],
+		"backgroundImage": "",
+		"groundMode": GROUND_MODE_ILLUSTRATED,
+		"cellPixels": DEFAULT_CELL_PIXELS,
+		"showGrid": false,
+		"fogEnabled": false,
+		"parentMapId": "",
+		"grid": grid,
+		"playDefaults": DEFAULT_PLAY_DEFAULTS.duplicate(true),
+		"schemaVersion": SCHEMA_VERSION,
+	})
+	maps.append(map)
+	save_maps()
+	return map
+
+## Interaction d'un lieu au format normalisé (cf. MapInteraction.sanitize).
+func get_area_interaction(area: Dictionary) -> Dictionary:
+	return MapInteractionScript.sanitize(area)
+
+## Vrai si un clic sur ce lieu doit déclencher une interaction.
+func area_interaction_active(area: Dictionary) -> bool:
+	if area.is_empty():
+		return false
+	return MapInteractionScript.is_active(get_area_interaction(area))
+
+## Copie binaire d'un fichier (crée le dossier de destination au besoin).
+func _copy_asset_file(source_path: String, dest_path: String) -> bool:
+	var src := FileAccess.open(source_path, FileAccess.READ)
+	if src == null:
+		return false
+	var bytes := src.get_buffer(src.get_length())
+	src.close()
+	var dst := FileAccess.open(dest_path, FileAccess.WRITE)
+	if dst == null:
+		return false
+	dst.store_buffer(bytes)
+	dst.close()
+	return true
+
+## Redimensionne un tableau de tuiles row-major en conservant les cases communes.
+func _resize_tiles_preserving(tiles: Array, old_w: int, old_h: int, new_w: int, new_h: int, fill_tile: String) -> Array:
+	var out: Array = []
+	out.resize(new_w * new_h)
+	out.fill(fill_tile)
+	if old_w <= 0 or old_h <= 0:
+		return out
+	for y in range(mini(old_h, new_h)):
+		for x in range(mini(old_w, new_w)):
+			var old_idx := y * old_w + x
+			if old_idx < tiles.size():
+				out[y * new_w + x] = tiles[old_idx]
+	return out
 
 ## Crée la carte enfant d'un lieu et la relie dans les deux sens.
 ## Renvoie la carte créée (ou l'existante si le lieu en avait déjà une).
