@@ -15,6 +15,10 @@ const SetupToggleRowScene := preload("res://scenes/hub/panels/setup_toggle_row.t
 @onready var scenario_preview_lbl: RichTextLabel = %ScenarioPreview
 @onready var joiner_panel: PanelContainer = %JoinerPanel
 @onready var opt_joiner_char: OptionButton = %OptJoinerChar
+# Références capturées à _ready : les lookups %Nom DYNAMIQUES échouent quand
+# l'UI est reparentée (viewport étroit → colonnes dans un StackVBox).
+@onready var btn_start_game: Button = %BtnStartGame
+@onready var lbl_main_char: Label = %LblMainChar
 @onready var maps_container: VBoxContainer = %MapsContainer
 @onready var maps_hint_lbl: Label = %MapsHint
 @onready var scroll_body: ScrollContainer = $MainLayout/ScrollBody
@@ -38,7 +42,7 @@ var _is_pooling_host: bool = false
 
 func _ready() -> void:
 	%TopBar.back_pressed.connect(_on_back_pressed)
-	%BtnStartGame.pressed.connect(_on_start_game_pressed)
+	btn_start_game.pressed.connect(_on_start_game_pressed)
 	%BtnJoinerRegister.pressed.connect(_on_joiner_register_pressed)
 
 	_setup_options()
@@ -258,7 +262,7 @@ func _apply_host_joiner_ui() -> void:
 	_is_joiner = _is_pooling_joiner
 	joiner_panel.visible = _is_joiner
 	if _is_joiner:
-		%BtnStartGame.visible = false
+		btn_start_game.visible = false
 		opt_scenario.disabled = true
 		opt_mode.disabled = true
 		opt_gm.disabled = true
@@ -270,8 +274,8 @@ func _apply_host_joiner_ui() -> void:
 		else:
 			%LblJoinerHint.text = "En attente que l'hôte lance la partie. Confirmez votre personnage ci-dessous."
 	elif _is_pooling_host:
-		%BtnStartGame.visible = true
-		%BtnStartGame.text = "🚀 Lancer l'Aventure (P2P) !"
+		btn_start_game.visible = true
+		btn_start_game.text = "🚀 Lancer l'Aventure (P2P) !"
 		opt_scenario.disabled = false
 		# Table réseau = toujours multi ; le MJ ne joue pas un PJ.
 		for i in range(opt_mode.item_count):
@@ -294,8 +298,8 @@ func _apply_host_joiner_ui() -> void:
 				_on_scenario_selected(i)
 				break
 	else:
-		%BtnStartGame.visible = true
-		%BtnStartGame.text = "🚀 Lancer l'Aventure !"
+		btn_start_game.visible = true
+		btn_start_game.text = "🚀 Lancer l'Aventure !"
 		opt_scenario.disabled = false
 		opt_mode.disabled = false
 		opt_gm.disabled = false
@@ -305,16 +309,16 @@ func _apply_host_joiner_ui() -> void:
 	_update_start_button_for_maps()
 
 	var show_main_char := _host_plays_character()
-	%LblMainChar.visible = show_main_char
+	lbl_main_char.visible = show_main_char
 	opt_main_char.visible = show_main_char
 	if _is_pooling_host and not show_main_char:
-		%LblMainChar.text = "Les joueurs choisissent leur personnage dans le salon."
-		%LblMainChar.visible = true
+		lbl_main_char.text = "Les joueurs choisissent leur personnage dans le salon."
+		lbl_main_char.visible = true
 	elif not show_main_char and not _is_joiner:
-		%LblMainChar.text = "MJ humain — vous ne jouez pas de personnage."
-		%LblMainChar.visible = true
+		lbl_main_char.text = "MJ humain — vous ne jouez pas de personnage."
+		lbl_main_char.visible = true
 	else:
-		%LblMainChar.text = "Votre Personnage principal :"
+		lbl_main_char.text = "Votre Personnage principal :"
 
 func _on_lobby_updated(_host_id: String, _players: Array) -> void:
 	_apply_host_joiner_ui()
@@ -386,11 +390,11 @@ func _refresh_maps_picker(reset_selection: bool = false) -> void:
 	_update_start_button_for_maps()
 
 func _update_start_button_for_maps() -> void:
-	if _is_joiner or not has_node("%BtnStartGame"):
+	if _is_joiner or btn_start_game == null:
 		return
 	var missing := selected_map_ids.is_empty()
-	%BtnStartGame.disabled = missing
-	%BtnStartGame.tooltip_text = (
+	btn_start_game.disabled = missing
+	btn_start_game.tooltip_text = (
 		"Impossible de lancer : ajoute au moins une carte (Hub → Cartes)." if missing else ""
 	)
 
@@ -580,8 +584,8 @@ func _on_start_game_pressed() -> void:
 		# Groupe = uniquement les fiches enregistrées dans le salon (pas bots / pas PJ MJ).
 		party = []
 		_waiting_server_start = true
-		%BtnStartGame.disabled = true
-		%BtnStartGame.text = "⏳ Lancement P2P..."
+		btn_start_game.disabled = true
+		btn_start_game.text = "⏳ Lancement P2P..."
 		MultiplayerManager.client_request_start_game(scn_id, party, mode_val, gm_val, quest_format, party_size, map_ids)
 		return
 
@@ -607,16 +611,16 @@ func _update_net_panel() -> void:
 
 func _on_pooling_game_started(_game_id: String, state: Dictionary) -> void:
 	_waiting_server_start = false
-	%BtnStartGame.disabled = false
-	%BtnStartGame.text = "🚀 Lancer l'Aventure (P2P) !"
+	btn_start_game.disabled = false
+	btn_start_game.text = "🚀 Lancer l'Aventure (P2P) !"
 	GameData.apply_server_state(state)
 	get_tree().change_scene_to_file("res://scenes/session/session.tscn")
 
 func _on_pooling_error(message: String) -> void:
 	if _waiting_server_start:
 		_waiting_server_start = false
-		%BtnStartGame.disabled = false
-		%BtnStartGame.text = "🚀 Lancer l'Aventure (P2P) !"
+		btn_start_game.disabled = false
+		btn_start_game.text = "🚀 Lancer l'Aventure (P2P) !"
 	net_status_lbl_fallback(message)
 
 func net_status_lbl_fallback(msg: String) -> void:
