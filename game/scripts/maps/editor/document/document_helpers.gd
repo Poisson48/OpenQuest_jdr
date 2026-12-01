@@ -128,6 +128,12 @@ static func element_contains(elem: Dictionary, gx: float, gy: float) -> bool:
 	var h := float(elem.get("h", 1.0))
 	match kind:
 		DocumentDefs.KIND_AREA, DocumentDefs.KIND_PROP, DocumentDefs.KIND_ZONE:
+			if str(elem.get("shape", "rect")) == "polygon":
+				var points: Array = elem.get("points", []) if elem.get("points") is Array else []
+				if points.size() >= 3:
+					return polygon_contains(points, gx, gy)
+				# Polygone incomplet : repli sur son rectangle englobant.
+				return absf(gx - x) <= w * 0.5 and absf(gy - y) <= h * 0.5
 			if str(elem.get("shape", "rect")) == "circle":
 				return Vector2(gx - x, gy - y).length() <= maxf(w, h) * 0.5
 			return absf(gx - x) <= w * 0.5 and absf(gy - y) <= h * 0.5
@@ -176,4 +182,70 @@ static func _distance_point_segment(p: Vector2, a: Vector2, b: Vector2) -> float
 		return p.distance_to(a)
 	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
 	return p.distance_to(a + ab * t)
+
+
+# ===========================================================================
+# Polygones (lieux rect/circle/polygon) — même convention que MapData :
+# points en coordonnées continues de grille. Dupliqué pour éviter toute
+# dépendance circulaire document ↔ autoload.
+# ===========================================================================
+
+## Point {x,y} / Vector2 / Vector2i / [x,y] → Vector2 (coordonnées continues).
+static func _polygon_point(value) -> Vector2:
+	if value is Vector2:
+		return value
+	if value is Vector2i:
+		return Vector2(value)
+	if value is Dictionary:
+		return Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0)))
+	if value is Array and (value as Array).size() >= 2:
+		return Vector2(float(value[0]), float(value[1]))
+	return Vector2.ZERO
+
+## Test d'appartenance d'un point à un polygone (ray casting, règle pair/impair).
+static func polygon_contains(points: Array, gx: float, gy: float) -> bool:
+	var count := points.size()
+	if count < 3:
+		return false
+	var inside := false
+	var j := count - 1
+	for i in range(count):
+		var pi := _polygon_point(points[i])
+		var pj := _polygon_point(points[j])
+		# Test sur les ordonnées : aucune division par zéro sur arête horizontale.
+		if (pi.y > gy) != (pj.y > gy) \
+				and gx < (pj.x - pi.x) * (gy - pi.y) / (pj.y - pi.y) + pi.x:
+			inside = not inside
+		j = i
+	return inside
+
+## Emprise d'un polygone : position = min, size = étendue (coordonnées grille).
+static func polygon_bounds(points: Array) -> Rect2:
+	if points.is_empty():
+		return Rect2()
+	var min_point := Vector2(INF, INF)
+	var max_point := Vector2(-INF, -INF)
+	for value in points:
+		var point := _polygon_point(value)
+		min_point.x = minf(min_point.x, point.x)
+		min_point.y = minf(min_point.y, point.y)
+		max_point.x = maxf(max_point.x, point.x)
+		max_point.y = maxf(max_point.y, point.y)
+	return Rect2(min_point, max_point - min_point)
+
+## Normalise des sommets en `[{x, y}]` (coordonnées continues de grille).
+static func polygon_serialize(points: Array) -> Array:
+	var out: Array = []
+	for value in points:
+		var point := _polygon_point(value)
+		out.append({"x": point.x, "y": point.y})
+	return out
+
+## Translate des sommets (déplacement d'un lieu polygonal : x/y est son centre).
+static func translate_polygon(points: Array, dx: float, dy: float) -> Array:
+	var out: Array = []
+	for value in points:
+		var point := _polygon_point(value)
+		out.append({"x": point.x + dx, "y": point.y + dy})
+	return out
 

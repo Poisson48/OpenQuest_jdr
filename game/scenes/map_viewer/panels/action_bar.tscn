@@ -1,71 +1,66 @@
 [gd_scene format=3]
 
 [node name="ActionBar" type="HBoxContainer"]
+custom_minimum_size = Vector2(0, 48)
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
+[node name="BtnToggleRail" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+theme_type_variation = &"IconButton"
+tooltip_text = "Replier ou déplier le rail d'outils"
+
+[node name="Sep0" type="VSeparator" parent="."]
+layout_mode = 2
+
 [node name="BtnUndo" type="Button" parent="."]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
+theme_type_variation = &"IconButton"
 tooltip_text = "Annuler (Ctrl+Z)"
-text = "↶"
 
 [node name="BtnRedo" type="Button" parent="."]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
+theme_type_variation = &"IconButton"
 tooltip_text = "Rétablir (Ctrl+Y)"
-text = "↷"
 
 [node name="Sep1" type="VSeparator" parent="."]
 layout_mode = 2
 
-[node name="BtnZoomOut" type="Button" parent="."]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 0)
+[node name="ToolInfos" type="VBoxContainer" parent="."]
 layout_mode = 2
-theme_type_variation = &"ToolButton"
-text = "−"
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
 
-[node name="LblZoom" type="Label" parent="."]
+[node name="LblToolName" type="Label" parent="ToolInfos"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 0)
 layout_mode = 2
-theme_type_variation = &"HeadingLabel"
-text = "100%"
-horizontal_alignment = 1
+theme_type_variation = &"HeaderMedium"
+text = "Outil"
 
-[node name="BtnZoomIn" type="Button" parent="."]
+[node name="LblToolHelp" type="Label" parent="ToolInfos"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 0)
 layout_mode = 2
-theme_type_variation = &"ToolButton"
-text = "+"
+theme_type_variation = &"CaptionLabel"
+clip_text = true
+text_overrun_behavior = 3
+text = ""
 
-[node name="BtnZoomReset" type="Button" parent="."]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 0)
+[node name="Spacer" type="Control" parent="."]
 layout_mode = 2
-theme_type_variation = &"ToolButton"
-tooltip_text = "Recadrer"
-text = "⟲"
+size_flags_horizontal = 3
 
 [node name="Sep2" type="VSeparator" parent="."]
 layout_mode = 2
 
 [node name="BtnMenu" type="Button" parent="."]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
+theme_type_variation = &"IconButton"
 tooltip_text = "Menu éditeur (Échap)"
-text = "☰"
-
-[node name="Spacer" type="Control" parent="."]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="LblStatus" type="Label" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"CaptionLabel"
-clip_text = true
-text = ""

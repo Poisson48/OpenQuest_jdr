@@ -180,6 +180,18 @@ static func default_label(elem: Dictionary) -> String:
 static func element_contains(elem: Dictionary, gx: float, gy: float) -> bool:
 	return DocumentHelpers.element_contains(elem, gx, gy)
 
+static func polygon_contains(points: Array, gx: float, gy: float) -> bool:
+	return DocumentHelpers.polygon_contains(points, gx, gy)
+
+static func polygon_bounds(points: Array) -> Rect2:
+	return DocumentHelpers.polygon_bounds(points)
+
+static func polygon_serialize(points: Array) -> Array:
+	return DocumentHelpers.polygon_serialize(points)
+
+static func translate_polygon(points: Array, dx: float, dy: float) -> Array:
+	return DocumentHelpers.translate_polygon(points, dx, dy)
+
 static func default_layer_for_kind(kind: String) -> int:
 	return DocumentHelpers.default_layer_for_kind(kind)
 

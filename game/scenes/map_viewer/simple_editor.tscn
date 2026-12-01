@@ -24,56 +24,141 @@ size_flags_vertical = 3
 theme = ExtResource("2_theme")
 script = ExtResource("1_script")
 
-[node name="SplitOuter" type="HSplitContainer" parent="."]
-unique_name_in_owner = true
-clip_contents = true
+[node name="RootVBox" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_constants/separation = 0
 
-[node name="LeftScroll" type="ScrollContainer" parent="SplitOuter"]
+[node name="SplitOuter" type="HSplitContainer" parent="RootVBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(168, 0)
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="LeftDock" type="VBoxContainer" parent="RootVBox/SplitOuter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.0
+theme_override_constants/separation = 8
+
+[node name="LeftScroll" type="ScrollContainer" parent="RootVBox/SplitOuter/LeftDock"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="LeftPanel" type="VBoxContainer" parent="SplitOuter/LeftScroll"]
+[node name="LeftPanel" type="VBoxContainer" parent="RootVBox/SplitOuter/LeftDock/LeftScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="RailCard" type="PanelContainer" parent="RootVBox/SplitOuter/LeftDock/LeftScroll/LeftPanel"]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="RailMargin" type="MarginContainer" parent="RootVBox/SplitOuter/LeftDock/LeftScroll/LeftPanel/RailCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="RailBox" type="VBoxContainer" parent="RootVBox/SplitOuter/LeftDock/LeftScroll/LeftPanel/RailCard/RailMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RailHeader" type="HBoxContainer" parent="RootVBox/SplitOuter/LeftDock/LeftScroll/LeftPanel/RailCard/RailMargin/RailBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LblTools" type="Label" parent="RootVBox/SplitOuter/LeftDock/LeftScroll/LeftPanel/RailCard/RailMargin/RailBox/RailHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HeadingLabel"
+text = "Outils"
+
+[node name="ToolHost" type="VBoxContainer" parent="RootVBox/SplitOuter/LeftDock/LeftScroll/LeftPanel/RailCard/RailMargin/RailBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BottomDock" type="VBoxContainer" parent="RootVBox/SplitOuter/LeftDock"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OptionsCard" type="PanelContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock"]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="OptMargin" type="MarginContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock/OptionsCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="OptBox" type="VBoxContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock/OptionsCard/OptMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LblToolOptions" type="Label" parent="RootVBox/SplitOuter/LeftDock/BottomDock/OptionsCard/OptMargin/OptBox"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "OPTIONS DE L'OUTIL"
+
+[node name="OptScroll" type="ScrollContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock/OptionsCard/OptMargin/OptBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="ToolOptions" type="VBoxContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock/OptionsCard/OptMargin/OptBox/OptScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="ToolHost" type="VBoxContainer" parent="SplitOuter/LeftScroll/LeftPanel"]
+[node name="SnapCard" type="PanelContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock"]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="SnapMargin" type="MarginContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock/SnapCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="SnapBox" type="HBoxContainer" parent="RootVBox/SplitOuter/LeftDock/BottomDock/SnapCard/SnapMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblSnap" type="Label" parent="RootVBox/SplitOuter/LeftDock/BottomDock/SnapCard/SnapMargin/SnapBox"]
+layout_mode = 2
+theme_type_variation = &"EyebrowLabel"
+text = "AIMANTATION"
+vertical_alignment = 1
+
+[node name="SnapOption" type="OptionButton" parent="RootVBox/SplitOuter/LeftDock/BottomDock/SnapCard/SnapMargin/SnapBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+size_flags_horizontal = 3
 
-[node name="LblToolOptions" type="Label" parent="SplitOuter/LeftScroll/LeftPanel"]
-layout_mode = 2
-theme_type_variation = &"SectionLabel"
-text = "⚙️ Options"
-
-[node name="ToolOptions" type="VBoxContainer" parent="SplitOuter/LeftScroll/LeftPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="LblSnap" type="Label" parent="SplitOuter/LeftScroll/LeftPanel"]
-layout_mode = 2
-theme_type_variation = &"SectionLabel"
-text = "🧲 Aimantation"
-
-[node name="SnapOption" type="OptionButton" parent="SplitOuter/LeftScroll/LeftPanel"]
-unique_name_in_owner = true
+[node name="PadBottom" type="Control" parent="RootVBox/SplitOuter/LeftDock/BottomDock"]
+custom_minimum_size = Vector2(0, 8)
 layout_mode = 2
 
-[node name="SplitInner" type="HSplitContainer" parent="SplitOuter"]
+[node name="SplitInner" type="HSplitContainer" parent="RootVBox/SplitOuter"]
 unique_name_in_owner = true
 clip_contents = true
 layout_mode = 2
@@ -81,7 +166,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 1.0
 
-[node name="CenterColumn" type="VBoxContainer" parent="SplitOuter/SplitInner"]
+[node name="CenterColumn" type="VBoxContainer" parent="RootVBox/SplitOuter/SplitInner"]
 unique_name_in_owner = true
 clip_contents = true
 custom_minimum_size = Vector2(80, 0)
@@ -90,73 +175,104 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 4
 
-[node name="ActionBar" parent="SplitOuter/SplitInner/CenterColumn" instance=ExtResource("3_action")]
+[node name="ActionBar" parent="RootVBox/SplitOuter/SplitInner/CenterColumn" instance=ExtResource("3_action")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="SimpleStage" parent="SplitOuter/SplitInner/CenterColumn" instance=ExtResource("4_stage")]
+[node name="SimpleStage" parent="RootVBox/SplitOuter/SplitInner/CenterColumn" instance=ExtResource("4_stage")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
 
-[node name="LblHint" type="Label" parent="SplitOuter/SplitInner/CenterColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-autowrap_mode = 3
-text = ""
-
-[node name="RightTabs" type="TabContainer" parent="SplitOuter/SplitInner"]
+[node name="RightTabs" type="TabContainer" parent="RootVBox/SplitOuter/SplitInner"]
 unique_name_in_owner = true
 clip_contents = true
-custom_minimum_size = Vector2(220, 0)
+custom_minimum_size = Vector2(280, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.0
 
-[node name="Inspecteur" type="ScrollContainer" parent="SplitOuter/SplitInner/RightTabs"]
+[node name="Inspecteur" type="ScrollContainer" parent="RootVBox/SplitOuter/SplitInner/RightTabs"]
 layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="Inspector" parent="SplitOuter/SplitInner/RightTabs/Inspecteur" instance=ExtResource("5_insp")]
+[node name="Inspector" parent="RootVBox/SplitOuter/SplitInner/RightTabs/Inspecteur" instance=ExtResource("5_insp")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Calques" type="ScrollContainer" parent="SplitOuter/SplitInner/RightTabs"]
+[node name="Calques" type="ScrollContainer" parent="RootVBox/SplitOuter/SplitInner/RightTabs"]
 visible = false
 layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="Outliner" parent="SplitOuter/SplitInner/RightTabs/Calques" instance=ExtResource("6_out")]
+[node name="Outliner" parent="RootVBox/SplitOuter/SplitInner/RightTabs/Calques" instance=ExtResource("6_out")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Carte" type="ScrollContainer" parent="SplitOuter/SplitInner/RightTabs"]
+[node name="Carte" type="ScrollContainer" parent="RootVBox/SplitOuter/SplitInner/RightTabs"]
 visible = false
 layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="Settings" parent="SplitOuter/SplitInner/RightTabs/Carte" instance=ExtResource("7_set")]
+[node name="Settings" parent="RootVBox/SplitOuter/SplitInner/RightTabs/Carte" instance=ExtResource("7_set")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Biblio" type="ScrollContainer" parent="SplitOuter/SplitInner/RightTabs"]
+[node name="Biblio" type="ScrollContainer" parent="RootVBox/SplitOuter/SplitInner/RightTabs"]
 visible = false
 layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="Library" parent="SplitOuter/SplitInner/RightTabs/Biblio" instance=ExtResource("8_lib")]
+[node name="Library" parent="RootVBox/SplitOuter/SplitInner/RightTabs/Biblio" instance=ExtResource("8_lib")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Historique" type="ScrollContainer" parent="SplitOuter/SplitInner/RightTabs"]
+[node name="Historique" type="ScrollContainer" parent="RootVBox/SplitOuter/SplitInner/RightTabs"]
 visible = false
 layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="History" parent="SplitOuter/SplitInner/RightTabs/Historique" instance=ExtResource("9_hist")]
+[node name="History" parent="RootVBox/SplitOuter/SplitInner/RightTabs/Historique" instance=ExtResource("9_hist")]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="StatusBar" type="PanelContainer" parent="RootVBox"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+theme_type_variation = &"StatusBar"
+
+[node name="StatusMargin" type="MarginContainer" parent="RootVBox/StatusBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 2
+
+[node name="StatusRow" type="HBoxContainer" parent="RootVBox/StatusBar/StatusMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LblStatus" type="Label" parent="RootVBox/StatusBar/StatusMargin/StatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"CaptionLabel"
+clip_text = true
+text_overrun_behavior = 3
+text = ""
+
+[node name="LblScale" type="Label" parent="RootVBox/StatusBar/StatusMargin/StatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "1 case = 1,5 m"
+
+[node name="LblMapMode" type="Label" parent="RootVBox/StatusBar/StatusMargin/StatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Simple"
 
 [node name="EscMenu" parent="." instance=ExtResource("10_esc")]
 unique_name_in_owner = true
