@@ -31,7 +31,7 @@ Phase 0  Filets & vert                    ✅ 2026-11-17
 Phase 1  Purge du code mort               ✅ 2026-11-17  (−3 276 lignes, 27 scripts supprimés)
 Phase 2  Contrats & cœur client           ✅ 2.0-2.7 livrés (+ 2.8 image) ; reste 2.8 schéma/démos
 Phase 3  Éditeur de scénario              ✅ livrée : 3.1-3.6 — `scenario_editor.gd` 3 204 → **777 l.** (−75,7 %), 11 modules extraits
-Phase 4  Éditeur de cartes 2.5D (5 vagues)🔄 perf 4a-4f largement livrée (édition 45 ms, release 47-55 ms, terrain releases ÷2,5-5,7) ; V1 tool_options ✅ ; vagues V2-V5 (document/terrain/construction/moteur/contrôleur) à suivre
+Phase 4  Éditeur de cartes 2.5D (5 vagues)🔄 perf 4a-4f livrée ; V1/V2 ✅ (document 2 753→745, sol 2 289→654, eau 2 251→382, meshes 1 636→499, tool_options 1 019→266) ; reste construction/moteur/contrôleur/panneaux
 Phase 5  Serveur & contrat de données     ✅ 5.2-5.5 livrées (dés uniques, validateur, contrat v2, ADR-004)
 Phase 6  Industrialisation & docs         🔄 6.1-6.3 livrées (CI, index docs, CONTRIBUTING) ; 6.4 métriques finales + suite complète à faire
 ```
@@ -167,13 +167,13 @@ Voir [BASELINE_TESTS.md](BASELINE_TESTS.md) pour le détail complet (par test, d
 
 | Vague | Cible | Lignes actuelles | Cible | Risque |
 |---|---|---:|---:|---|
-| V1 | `editor/map_edit_document.gd` → 7 modules purs | 2 623 | 600-800 | **Faible** |
+| V1 | `editor/map_edit_document.gd` → modules purs | 2 623 → **745** ✅ (13 modules, 186/186 fonctions) | 600-800 | **Faible** |
 | V1 | `terrain/terrain_carve_field.gd` (+ suppression des 4 copies de sampling) | 1 364 | ~450 | Moyen |
 | V1 | `editor/map_editor_tool_options.gd` (fonction de 806 l. → dispatcher) | 1 018 → **266** ✅ (7 familles, 991 l. de modules) | ~120 | Faible |
 | V1/4f | `terrain_carve_field.gd` + copies de sampling → **TerrainSampler unique** (46/46 hashes) ; release terrain stable (polish 0 ms) ; sculpture ÷1,7-2,7 | 1 364 | ~450 | Moyen |
-| V2 | `map_layers/map_water_3d.gd` (`_build_river_body` 435 l.) | 2 235 | ~350 | Faible |
-| V2 | `map_layers/map_ground_3d.gd` | 2 303 | ~400 | Moyen |
-| V2 | `map_layers/map_meshes_3d.gd` | 1 512 | ~250 | Faible |
+| V2 | `map_layers/map_water_3d.gd` (`_build_river_body` 435 l.) | 2 235 → **382** ✅ (13 modules, 55/55 hashes) | ~350 | Faible |
+| V2 | `map_layers/map_ground_3d.gd` | 2 303 → **654** ✅ (9 modules, 131/131 corps, parité byte) | ~400 | Moyen |
+| V2 | `map_layers/map_meshes_3d.gd` | 1 512 → **499** ✅ (8 modules) | ~250 | Faible |
 | V3 | `editor/map_editor_construction.gd` (façade `setup(editor)`) | 2 679 | ~150 | Faible-Moyen |
 | V3 | `complex_map_engine_3d.gd` (3 sous-vagues : rendu → caméra → tokens) | 4 230 | 500-700 | **Élevé** |
 | V4 | `map_complex_editor.gd` par slices (builders UI → layout → settings → commandes → terrain/eau → placement) | 5 359 | ~900 | **Très élevé** |
@@ -276,9 +276,9 @@ Règles : **jamais deux god files dans le même commit** ; conserver les wrapper
 
 | Métrique | Avant (2026-11-17) | Cible après chantier |
 |---|---:|---:|
-| Fichiers `.gd` > 1 000 lignes | 20 → **17** (round 7) | 0 |
-| Fichiers `.gd` > 500 lignes | 51 → **54** (round 7) | 0 |
-| Lignes client | 116 299 → **121 321** (round 7 : les extractions ajoutent façades/modules) | stabiliser puis décroître |
+| Fichiers `.gd` > 1 000 lignes | 20 → **13** (round 8) | 0 |
+| Fichiers `.gd` > 500 lignes | 51 → **58** (round 8, dont ~10 de la nouvelle carte simple) | 0 |
+| Lignes client | 116 299 → **135 074** (round 8 : +~14 k l. de nouvelle feature « carte simple » d'une autre session, 26 tests) | stabiliser puis décroître |
 | `core/` vivant | 28 % | 100 % (modules conservés = modules exécutés) |
 | `game_data.gd` | 4 587 l. → **4 199** (round 3) | ≤ 400 l. (façade) |
 | `map_complex_editor.gd` | 5 360 l. | ≤ 1 000 l. |
@@ -306,8 +306,10 @@ Règles : **jamais deux god files dans le même commit** ; conserver les wrapper
 3. **Round 7 — fin de 3.6** : slices « console chrome » (~173 l.) + méta/formats (~180 l.) pour `scenario_editor.gd` ≤ 800 l. ; puis `map_workspace.gd` (1 321 l.).
 > **État au 2026-12-01 (fin de round 7)** : phase 3 ✅ (scenario_editor 3 204 → 777 l.), phases 0-2 et 5 complètes, phase 4 perf largement livrée (édition 45 ms, release 47-55 ms, terrain releases ÷2,5-5,7, TerrainSampler unique), V1 tool_options ✅ (1 019 → 266 l.), user_flow_test réécrit (57 assertions, plus aucun test rouge connu), bug game_setup viewport étroit corrigé. Inventaire : **411 scripts / 121 321 l. / 17 fichiers > 1000 l.** (20 au départ).
 
-1. **Round 8 — V1/V2 extractions** : `map_edit_document.gd` (2 753 l.) → 7 modules purs ; `map_water_3d.gd` (2 251 l., `_build_river_body`) ; `map_ground_3d.gd` (2 289 l.) ; `map_meshes_3d.gd` (1 636 l.).
-2. **Round 8 — 4f résiduel** : ne plus sérialiser le champ de sculpture à chaque tampon (flush par chunks sales au release/save) + `_make_terrain_mesh` partiel → viser ≤16 ms/tampon (meilleur mode actuel 56 ms).
-3. **Round 8 — V3/V4** : `map_editor_construction.gd` (2 687 l.) puis `complex_map_engine_3d.gd` (4 493 l.) et `map_complex_editor.gd` (5 610 l.) par slices.
-4. **Round 8 — vérification finale** : suite complète sur état figé (attendu : 1 échec WebRTC ; + user_flow et tests de contrat), 6.4 métriques finales, handover à jour.
-5. **Dettes ciblées** : drag d'une lumière (world_env hors TARGETED_LAYERS), `props` diff, alignement `scenario`/`map` schemas (P1 ADR-004), `map_workspace.gd` (1 321 l.).
+> **État au 2026-12-01 (fin de round 8)** : phases 0-2, 3 et 5 complètes ; phase 4 perf livrée + **V1/V2 terminées** (document 2 753 → 745, sol 2 289 → 654, eau 2 251 → 382, meshes 1 636 → 499, tool_options 1 019 → 266 ; parités prouvées par hash). Inventaire : **485 scripts / 135 074 l. / 13 fichiers > 1000 l.** (20 au départ ; +~14 k l. et 26 tests viennent d'une nouvelle fonctionnalité « carte simple » d'une autre session).
+
+1. **Round 9 — V3** : `map_editor_construction.gd` (2 687 l.) → modules construction ; `map_editor_parametres.gd` (2 131 l.) ; `procedural_city.gd` (1 611 l.).
+2. **Round 9 — V3/V4 moteur et contrôleur** : `complex_map_engine_3d.gd` (4 493 l.) en sous-vagues (chargement de couches / synchro / caméra / input), puis `map_complex_editor.gd` (5 610 l.) par slices.
+3. **Round 9 — 4f résiduel** : champ de sculpture vivant dans le document + flush par chunks sales au release/save ; `_make_terrain_mesh` partiel → viser ≤16 ms/tampon (meilleur mode actuel 56 ms).
+4. **Round 9 — panneaux et terrain** : `map_editor_world_panel.gd` (1 487 l.), `terrain_carve_field.gd` (1 398 l.), `map_workspace.gd` (1 321 l.), `graph_link_overlay.gd` (1 176 l.).
+5. **Round 9 — clôture** : suite complète (`./tools/refactor/full_suite.ps1`, échecs attendus dans `expected_failures.txt`), 6.4 métriques finales, handover à jour ; dettes ciblées (lumière drag, props diff, alignement schemas ADR-004).

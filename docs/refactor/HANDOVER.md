@@ -1,6 +1,6 @@
 # Handover — chantier de refactorisation OpenQuest JDR
 
-> **Dernière session : 2026-12-01** · branche `feat/carte-2.5d-editeur` · HEAD `8747b47` (après round 7)
+> **Dernière session : 2026-12-01** · branche `feat/carte-2.5d-editeur` · HEAD après round 8 (voir `git log`)
 > **Statut : arbre propre, tout poussé sur origin, `verify.ps1` vert.** Le chantier n'est PAS terminé (voir « reste à faire »).
 > Reprise : `git pull`, puis `./tools/refactor/verify.ps1` pour vérifier l'environnement avant de toucher au code.
 
@@ -19,7 +19,7 @@ Index du chantier : [README.md](README.md). Baseline : [BASELINE_TESTS.md](BASEL
 | 1 — purge code mort | ✅ | −3 276 lignes, 27 scripts supprimés |
 | 2 — contrats & cœur client | ✅ | Tests de contrat (SessionViewModel 30, GameData 40, contrat éditeur), `game_data.gd` 4 586 → 4 199 l., `map_data.gd` 2 287 → 1 533 l. (image, schéma, cartes de démo) |
 | 3 — éditeur de scénario | ✅ | 3.1-3.6 : routeur → `core/graph/`, style, graphe, panneaux, console/méta/notes/commandes — `scenario_editor.gd` 3 204 → **777 l.** (cible ≤800 atteinte), 11 modules |
-| 4 — éditeur de cartes | 🔄 | **Perf livrée** : édition 1 506 → 45 ms, release 47-55 ms, tous outils + undo/redo ciblés, TerrainSampler unique, releases terrain ÷2,5-5,7 ; V1 tool_options ✓ (1 019 → 266 l.). **Restent les vagues d'extraction V1-V5 et le 4f résiduel (≤16 ms/tampon)** |
+| 4 — éditeur de cartes | 🔄 | **Perf livrée** (édition 45 ms, release 47-55 ms, undo 132 ms, TerrainSampler, releases terrain ÷2,5-5,7) ; **V1/V2 terminées** : document 2 753 → 745, sol 2 289 → 654, eau 2 251 → 382, meshes 1 636 → 499, tool_options 1 019 → 266 (parités par hash). **Restent construction (2 687), moteur (4 493), contrôleur (5 610), paramètres (2 131), city (1 611), panneaux, terrain_carve_field (1 398) et le 4f résiduel** |
 | 5 — serveur & données | ✅ | Une seule implémentation de dés (TS archivé), validateur `data/schemas` + [ADR-004](ADR-004-schemas.md), contrat pooling v2 (309 vérifs), bug client de résolution corrigé, docs alignées |
 | 6 — industrialisation & docs | 🔄 | CI GitHub Actions (3 jobs), index `docs/README.md` (27 rapports archivés), `CONTRIBUTING.md` à jour. **Reste 6.4 (métriques finales)** |
 
@@ -34,7 +34,9 @@ Index du chantier : [README.md](README.md). Baseline : [BASELINE_TESTS.md](BASEL
 | Release de drag (move/rotate/décor) | 1 492-2 916 ms | **47-55 ms** |
 | `game_data.gd` | 4 586 l. | 4 199 l. (façade + `core/*` purs) |
 | `map_data.gd` | 2 287 l. | 1 533 l. |
-| `scenario_editor.gd` | 3 204 l. | **777 l.** |
+| `scenario_editor.gd` | 3 204 l. | **777 l.**
+| `map_edit_document.gd` | 2 753 l. | **745 l.**
+| `map_ground_3d.gd` / `map_water_3d.gd` / `map_meshes_3d.gd` | 2 289 / 2 251 / 1 636 l. | **654 / 382 / 499 l.** |
 | `graph_link_overlay.gd` | 1 849 l. | 1 176 l. |
 | Serveur | 4 863 l. + build rouge | 1 682 l. + build/tests verts (401 vérifs) |
 | Code mort client | — | −3 276 l. supprimées |

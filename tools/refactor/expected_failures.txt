@@ -1,0 +1,10 @@
+# Liste des échecs ATTENDUS de la suite complète headless (pas des régressions).
+#
+# Format : nom de base du test (sans .gd), un par ligne. Le texte après '#'
+# est un commentaire libre (raison). full_suite.ps1 compare les échecs réels à
+# cette liste : tout échec ABSENT d'ici est une régression (exit 1).
+#
+# À mettre à jour uniquement avec une justification (test d'environnement, test
+# cassé connu documenté...) ; jamais pour masquer une régression.
+
+webrtc_pooling_e2e_test   # nécessite un serveur pooling LAN local (PASS en 3,7 s avec serveur, cf. BASELINE_TESTS.md §5)

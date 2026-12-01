@@ -34,9 +34,9 @@ Guide complet : **[docs/COLLABORATION.md](docs/COLLABORATION.md)**
 Une seule commande pour vérifier le dépôt (client + serveur + contrat de données) :
 
 ```powershell
-./tools/refactor/verify.ps1            # compilation Godot + typecheck serveur + gate data/schemas + 26 tests rapides (~3 min)
-./tools/refactor/verify.ps1 -Scenes    # + chargement des 85 scènes (à lancer avant une PR qui touche une scène)
-./scripts/run_tests.ps1                # suite complète headless (~20 min, les captures GPU sont exclues)
+./tools/refactor/verify.ps1            # compilation Godot + typecheck serveur + gate data/schemas + 28 tests rapides (~3 min)
+./tools/refactor/verify.ps1 -Scenes    # + chargement des 89 scènes (à lancer avant une PR qui touche une scène)
+./tools/refactor/full_suite.ps1        # suite complète headless (~25 min) + comparaison aux échecs attendus (exit 1 si régression)
 ```
 
 La CI GitHub Actions (`.github/workflows/tests.yml`) exécute les mêmes portes à chaque push/PR.
