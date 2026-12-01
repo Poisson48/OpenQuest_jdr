@@ -1,14 +1,14 @@
 ﻿extends RefCounted
 
-## Sous-objets procÃ©duraux de la couche `MapMeshes3D`.
+## Sous-objets procéduraux de la couche `MapMeshes3D`.
 ##
-## Extrait de `map_meshes_3d.gd` (V2, round 8) : visuels procÃ©duraux gÃ©nÃ©rÃ©s par
+## Extrait de `map_meshes_3d.gd` (V2, round 8) : visuels procéduraux générés par
 ## les scripts `MapConstruction/*` (rocher, mur de roche, toit poly, campement,
-## tente, clÃ´ture, dallage, zone de fleurs, chemin, mur, toit en shader, pont),
-## conformation des sommets sur le relief (chemins/clÃ´tures qui suivent la
-## pente), rebake aprÃ¨s Ã©dition du relief, et scintillement des feux de camp.
+## tente, clôture, dallage, zone de fleurs, chemin, mur, toit en shader, pont),
+## conformation des sommets sur le relief (chemins/clôtures qui suivent la
+## pente), rebake après édition du relief, et scintillement des feux de camp.
 ##
-## La couche `MapMeshes3D` possÃ¨de cette instance ; elle rÃ©fÃ©rence l'ancrage
+## La couche `MapMeshes3D` possède cette instance ; elle référence l'ancrage
 ## terrain (`_host._grounding`) et chemins/ponts (`_host._paths_bridges`).
 
 const ProceduralWallMeshScript := preload("res://scripts/maps/construction/procedural_wall_mesh.gd")
@@ -28,7 +28,7 @@ const PathRibbonShader := preload("res://shaders/path_ribbon.gdshader")
 const PathsBridgesScript := preload("res://scripts/maps/map_layers/meshes/paths_bridges.gd")
 
 var _host = null
-## LumiÃ¨res de feu de camp Ã  faire scintiller.
+## Lumières de feu de camp à faire scintiller.
 var _fire_lights: Array = []
 var _fire_time: float = 0.0
 
@@ -41,12 +41,12 @@ func clear() -> void:
 	_fire_lights.clear()
 
 
-## Purge les lumiÃ¨res de feu dont le nÅ“ud a Ã©tÃ© libÃ©rÃ© (sync/rebuild ciblÃ©s).
+## Purge les lumières de feu dont le nœud a été libéré (sync/rebuild ciblés).
 func purge_fire_lights() -> void:
 	_fire_lights = _fire_lights.filter(func(light): return light != null and is_instance_valid(light))
 
 
-## Fait scintiller les feux de camp (appelÃ© par `_process` de la couche).
+## Fait scintiller les feux de camp (appelé par `_process` de la couche).
 func tick_fire(delta: float) -> void:
 	if _fire_lights.is_empty():
 		return
@@ -189,14 +189,14 @@ func build_procedural_visual(mesh: Dictionary) -> Node3D:
 	mesh_instance.material_override = material
 	conform_procedural_mesh(mesh_instance, mesh)
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Petits dÃ©cors procÃ©duraux : culling de distance pour les grandes cartes.
+	# Petits décors procéduraux : culling de distance pour les grandes cartes.
 	if asset in ["procedural://flower_zone", "procedural://tent", "procedural://campfire"]:
 		mesh_instance.visibility_range_end = 70.0
 		mesh_instance.visibility_range_end_margin = 5.0
 	return mesh_instance
 
 
-## Fait suivre le relief aux meshes procÃ©duraux : chaque sommet est dÃ©calÃ© Ã  la
+## Fait suivre le relief aux meshes procéduraux : chaque sommet est décalé à la
 ## hauteur du terrain sous sa position, en conservant sa hauteur relative.
 func conform_procedural_mesh(mesh_instance: MeshInstance3D, mesh: Dictionary) -> void:
 	if not _host._grounding.follows_terrain(mesh) or not _host._grounding.terrain_relief():
@@ -236,11 +236,11 @@ func conform_procedural_mesh(mesh_instance: MeshInstance3D, mesh: Dictionary) ->
 				if vi < 0 or vi >= vertices.size():
 					continue
 				var v := vertices[vi]
-				# La racine est posÃ©e au centre de case (+0.5) : on Ã©chantillonne
-				# le terrain aux coordonnÃ©es grille rÃ©elles du sommet.
+				# La racine est posée au centre de case (+0.5) : on échantillonne
+				# le terrain aux coordonnées grille réelles du sommet.
 				var gx := center.x + 0.5 + v.x
 				var gy := center.y + 0.5 + v.z
-				# Hauteur absolue du terrain : la racine sera posÃ©e Ã  y=0.
+				# Hauteur absolue du terrain : la racine sera posée à y=0.
 				v.y = _host._grounding.terrain_surface_height_at(gx, gy) + v.y
 				if vi < colors.size():
 					st.set_color(colors[vi])
@@ -253,8 +253,8 @@ func conform_procedural_mesh(mesh_instance: MeshInstance3D, mesh: Dictionary) ->
 	mesh_instance.set_meta("terrain_baked", true)
 
 
-## AprÃ¨s un changement de relief, repart du mesh plat d'origine puis le
-## reconforme aux nouvelles hauteurs (clÃ´ture qui reste posÃ©e sur la colline).
+## Après un changement de relief, repart du mesh plat d'origine puis le
+## reconforme aux nouvelles hauteurs (clôture qui reste posée sur la colline).
 func rebake_procedural_visual(mesh_instance: MeshInstance3D, entry: Dictionary) -> void:
 	if str(entry.get("asset", "")) == "procedural://path_texture":
 		var rebuilt_texture: ArrayMesh = _host._paths_bridges.build_textured_path_mesh(entry)

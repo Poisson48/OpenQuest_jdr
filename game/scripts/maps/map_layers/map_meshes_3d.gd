@@ -1,35 +1,35 @@
 ﻿extends Node3D
 class_name MapMeshes3D
 
-## Objets 3D gÃ©nÃ©riques (kind Â« mesh Â») posÃ©s sur la carte 2.5D â€” **faÃ§ade**.
+## Objets 3D génériques (kind « mesh ») posés sur la carte 2.5D — **façade**.
 ##
-## V2 (round 8) : la couche est dÃ©coupÃ©e en modules (`map_layers/meshes/`) ; ce
-## fichier garde l'API publique utilisÃ©e par le moteur, l'Ã©tat de la couche
+## V2 (round 8) : la couche est découpée en modules (`map_layers/meshes/`) ; ce
+## fichier garde l'API publique utilisée par le moteur, l'état de la couche
 ## (`_nodes`, `_mesh_entries`, index d'occlusion) et l'orchestration :
-##   â€¢ `configure()` â€” chargement COMPLET (Ã©tat final identique Ã  l'historique) ;
-##   â€¢ `sync()`      â€” DIFF par rapport Ã  l'Ã©tat courant (phase 4b) : rÃ©utilise/
+##   • `configure()` — chargement COMPLET (état final identique à l'historique) ;
+##   • `sync()`      — DIFF par rapport à l'état courant (phase 4b) : réutilise/
 ##                     repositionne au lieu de reconstruire, `dirty_rect` et la
-##                     paritÃ© ciblÃ©â†”rebuild sont prÃ©servÃ©s (editor_commit_perf_test) ;
+##                     parité ciblé↔rebuild sont préservés (editor_commit_perf_test) ;
 ##   â€¢ API publiques : terrain, budget d'ombres, ponts, drag live, occlusion.
 ##
-## Modules (chacun possÃ¨de son propre Ã©tat) :
+## Modules (chacun possède son propre état) :
 ##   â€¢ `asset_cache.gd`          instanciation GLB / fallback / AABB ;
-##   â€¢ `materials_quality.gd`    presets classique/cinÃ©ma, PBR, vÃ©gÃ©tation, ombre peinte ;
+##   • `materials_quality.gd`    presets classique/cinéma, PBR, végétation, ombre peinte ;
 ##   â€¢ `shadow_budget.gd`        budget d'ombres par distance (nÅ“uds vivants) ;
 ##   â€¢ `grounding.gd`            relief, ancrage des racines, inclinaison, ombres de contact ;
-##   â€¢ `subparts.gd`             visuels procÃ©duraux, conformation au relief, feux ;
-##   â€¢ `paths_bridges.gd`        rubans de chemin texturÃ©s + tabliers de pont ;
-##   â€¢ `sync_diff.gd`            signature de pose / rÃ©utilisabilitÃ© (diff) ;
+##   • `subparts.gd`             visuels procéduraux, conformation au relief, feux ;
+##   • `paths_bridges.gd`        rubans de chemin texturés + tabliers de pont ;
+##   • `sync_diff.gd`            signature de pose / réutilisabilité (diff) ;
 ##   â€¢ `outline_lod.gd`          coque `*_outline` sans ombre + culling de distance.
 ##
-## Chaque entrÃ©e de `map_data["meshes"]` rÃ©fÃ©rence une scÃ¨ne 3D importÃ©e
-## (`res://assets/objects3d/<catÃ©gorie>/<nom>.glb`), instanciÃ©e telle quelle et
-## positionnÃ©e sur la grille : `x`/`y` (cases, pivot au centre), `elevation`
-## (cases), `display.rotation` (degrÃ©s, lacet inversÃ©), `display.scale`.
-## L'Ã©chelle racine vaut `cell_size * display.scale`.
+## Chaque entrée de `map_data["meshes"]` référence une scène 3D importée
+## (`res://assets/objects3d/<catégorie>/<nom>.glb`), instanciée telle quelle et
+## positionnée sur la grille : `x`/`y` (cases, pivot au centre), `elevation`
+## (cases), `display.rotation` (degrés, lacet inversé), `display.scale`.
+## L'échelle racine vaut `cell_size * display.scale`.
 ##
 ## **Fallback** : si l'asset est vide/introuvable/illisible (headless avant
-## import des GLB), une boÃ®te neutre est posÃ©e au sol pour que la carte reste
+## import des GLB), une boîte neutre est posée au sol pour que la carte reste
 ## lisible et testable sans asset. Voir `materials_quality.gd` (preset CS2) et
 ## `shadow_budget.gd` (ombres par distance).
 
@@ -43,28 +43,28 @@ const SyncDiffScript := preload("res://scripts/maps/map_layers/meshes/sync_diff.
 const OutlineLodScript := preload("res://scripts/maps/map_layers/meshes/outline_lod.gd")
 
 ## Constantes historiques du contrat (tests/probes) : source unique dans les
-## modules, exposÃ©es ici pour compatibilitÃ© de l'API de classe.
+## modules, exposées ici pour compatibilité de l'API de classe.
 const CONTACT_SHADOW_HEIGHT := GroundingScript.CONTACT_SHADOW_HEIGHT
 const FALLBACK_BOX_SIZE := AssetCacheScript.FALLBACK_BOX_SIZE
 const FALLBACK_COLOR := MaterialsQualityScript.FALLBACK_COLOR
 
 var _cell_size: float = 1.0
-## id â†’ nÅ“ud racine (Node3D) du mesh, pour le dÃ©placement live.
+## id → nœud racine (Node3D) du mesh, pour le déplacement live.
 var _nodes: Dictionary = {}
-## id â†’ transparence d'occlusion courante (pour Ã©viter les changements inutiles).
+## id → transparence d'occlusion courante (pour éviter les changements inutiles).
 var _occlusion_alpha: Dictionary = {}
 ## id â†’ cible de fondu d'occlusion.
 var _occlusion_targets: Dictionary = {}
-## id â†’ donnÃ©e source du mesh (pour reposer au sol sur relief en drag live).
+## id → donnée source du mesh (pour reposer au sol sur relief en drag live).
 var _mesh_entries: Dictionary = {}
-## Hauteur de carte (cases) pour la perspective aÃ©rienne des objets.
+## Hauteur de carte (cases) pour la perspective aérienne des objets.
 var _map_height: int = 1
-## id â†’ nÅ“uds `GeometryInstance3D` qui projettent une ombre (budget cinÃ©ma).
-## RÃ©fÃ©rence PARTAGÃ‰E avec `shadow_budget.gd` (mÃªme dictionnaire, mutations
-## visibles des deux cÃ´tÃ©s) : conservÃ© ici pour les tests/probes historiques.
+## id → nœuds `GeometryInstance3D` qui projettent une ombre (budget cinéma).
+## Référence PARTAGÉE avec `shadow_budget.gd` (même dictionnaire, mutations
+## visibles des deux côtés) : conservé ici pour les tests/probes historiques.
 var _shadow_casters: Dictionary = {}
 
-## Modules de la couche (Ã©tat propre Ã  chacun).
+## Modules de la couche (état propre à chacun).
 var _materials = MaterialsQualityScript.new()
 var _shadow_budget = ShadowBudgetScript.new()
 var _grounding = GroundingScript.new()
@@ -77,14 +77,14 @@ func _init() -> void:
 	_grounding.setup(self)
 	_paths_bridges.setup(self)
 	_subparts.setup(self)
-	# Alias : le module d'ombres Ã©crit dans le MÃŠME dictionnaire que la faÃ§ade
-	# (compatibilitÃ© des tests/probes qui lisent `layer._shadow_casters`).
+	# Alias : le module d'ombres écrit dans le MÊME dictionnaire que la façade
+	# (compatibilité des tests/probes qui lisent `layer._shadow_casters`).
 	_shadow_budget._shadow_casters = _shadow_casters
 
 
-## Reconstruit le calque. `map_data` est acceptÃ© pour cohÃ©rence avec les autres
-## calques (MapProps3D) ; il sert Ã  la teinte d'ambiance du fallback et Ã  savoir
-## si le style Ã©claire les objets (VTT) ou non (diorama/DD2, rendu peint).
+## Reconstruit le calque. `map_data` est accepté pour cohérence avec les autres
+## calques (MapProps3D) ; il sert à la teinte d'ambiance du fallback et à savoir
+## si le style éclaire les objets (VTT) ou non (diorama/DD2, rendu peint).
 func configure(meshes: Array, cell_size: float, map_data: Dictionary = {}) -> void:
 	_cell_size = cell_size if cell_size > 0.0 else 1.0
 	_grounding.set_cell_size(_cell_size)
@@ -116,14 +116,14 @@ func configure(meshes: Array, cell_size: float, map_data: Dictionary = {}) -> vo
 	_shadow_budget.refresh_active_count()
 
 
-## Met Ã  jour la couche par DIFF par rapport Ã  l'Ã©tat courant (Ã©tape b de la
-## synchro incrÃ©mentale de l'Ã©diteur) : rÃ©utilise les nÅ“uds dont l'asset et les
-## paramÃ¨tres visuels n'ont pas changÃ© (nouvelle pose et ombre de contact
-## seulement), instancie uniquement les nouveaux, libÃ¨re les absents.
+## Met à jour la couche par DIFF par rapport à l'état courant (étape b de la
+## synchro incrémentale de l'éditeur) : réutilise les nœuds dont l'asset et les
+## paramètres visuels n'ont pas changé (nouvelle pose et ombre de contact
+## seulement), instancie uniquement les nouveaux, libère les absents.
 ##
-## Ã€ la diffÃ©rence de `configure()` (chargement complet), `sync()` ne relit NI le
-## terrain NI le style/qualitÃ© : une synchro ciblÃ©e Â« meshes Â» ne les change pas.
-## Le budget d'ombres est rÃ©appliquÃ© par l'appelant (`ComplexMapEngine3D`).
+## À la différence de `configure()` (chargement complet), `sync()` ne relit NI le
+## terrain NI le style/qualité : une synchro ciblée « meshes » ne les change pas.
+## Le budget d'ombres est réappliqué par l'appelant (`ComplexMapEngine3D`).
 ##
 ## Renvoie `{ "reused": n, "updated": n, "added": n, "removed": n }` (traces).
 func sync(meshes: Array, cell_size: float, map_data: Dictionary = {}) -> Dictionary:
@@ -144,14 +144,14 @@ func sync(meshes: Array, cell_size: float, map_data: Dictionary = {}) -> Diction
 		if id.is_empty():
 			continue
 		wanted[id] = mesh
-	# 1) LibÃ©rer les objets absents (supprimÃ©s, ou passÃ©s en `hidden`).
+	# 1) Libérer les objets absents (supprimés, ou passés en `hidden`).
 	for id_variant in _nodes.keys().duplicate():
 		var id := str(id_variant)
 		if wanted.has(id):
 			continue
 		_free_mesh(id)
 		stats["removed"] = int(stats["removed"]) + 1
-	# 2) RÃ©utiliser / repositionner / reconstruire, dans l'ordre du document.
+	# 2) Réutiliser / repositionner / reconstruire, dans l'ordre du document.
 	for id_variant in wanted.keys():
 		var id := str(id_variant)
 		var mesh: Dictionary = wanted[id_variant]
@@ -167,7 +167,7 @@ func sync(meshes: Array, cell_size: float, map_data: Dictionary = {}) -> Diction
 				_mesh_entries[id] = mesh.duplicate(true)
 				stats["reused"] = int(stats["reused"]) + 1
 			continue
-		# Asset ou paramÃ¨tres visuels diffÃ©rents : reconstruction ciblÃ©e.
+		# Asset ou paramètres visuels différents : reconstruction ciblée.
 		_free_mesh(id)
 		var built := _build_mesh(mesh)
 		if built == null:
@@ -176,15 +176,15 @@ func sync(meshes: Array, cell_size: float, map_data: Dictionary = {}) -> Diction
 		_nodes[id] = built
 		_mesh_entries[id] = mesh.duplicate(true)
 		stats["added"] = int(stats["added"]) + 1
-	# Les lumiÃ¨res de feu des nÅ“uds libÃ©rÃ©s ont pu disparaÃ®tre : purge.
+	# Les lumières de feu des nœuds libérés ont pu disparaître : purge.
 	_subparts.purge_fire_lights()
 	_shadow_budget.refresh_active_count()
 	return stats
 
 
-## RÃ©applique une entrÃ©e modifiÃ©e Ã  un nÅ“ud existant : repose la racine, remet
-## l'ombre de contact Ã  jour, et rebake les visuels procÃ©duraux dÃ©pendants du
-## terrain (chemins, clÃ´tures) ou les ponts â€” mÃªmes opÃ©rations que le reposage
+## Réapplique une entrée modifiée à un nœud existant : repose la racine, remet
+## l'ombre de contact à jour, et rebake les visuels procéduraux dépendants du
+## terrain (chemins, clôtures) ou les ponts — mêmes opérations que le reposage
 ## de terrain, mais sur un seul objet.
 func _refresh_mesh_entry(mesh_id: String, mesh: Dictionary) -> void:
 	var node: Node3D = _nodes.get(mesh_id, null) as Node3D
@@ -204,7 +204,7 @@ func _refresh_mesh_entry(mesh_id: String, mesh: Dictionary) -> void:
 		_grounding.repose_contact_shadow(node, shadow as Node3D, _grounding.is_inclined(mesh))
 
 
-## LibÃ¨re un objet de la couche et purge toutes ses entrÃ©es d'index.
+## Libère un objet de la couche et purge toutes ses entrées d'index.
 func _free_mesh(mesh_id: String) -> void:
 	var node: Node = _nodes.get(mesh_id, null)
 	if node != null and is_instance_valid(node):
@@ -236,8 +236,8 @@ func _build_mesh(mesh: Dictionary) -> Node3D:
 	root.add_child(visual)
 	root.set_meta("visual", visual)
 	_grounding.place_root(root, mesh)
-	# Lanterne : petite lumiÃ¨re d'ambiance au sommet (le GLB porte dÃ©jÃ 
-	# l'Ã©mission du verre, on ajoute juste la lueur qui Ã©claire le sol).
+	# Lanterne : petite lumière d'ambiance au sommet (le GLB porte déjà
+	# l'émission du verre, on ajoute juste la lueur qui éclaire le sol).
 	if str(mesh.get("asset", "")).contains("lanterne"):
 		var light := OmniLight3D.new()
 		var top := AssetCacheScript.visual_aabb(visual).size.y
@@ -247,83 +247,83 @@ func _build_mesh(mesh: Dictionary) -> Node3D:
 		light.omni_range = 3.2
 		light.shadow_enabled = false
 		root.add_child(light)
-	# Rendu 2.5D lÃ©ger : aucune ombre portÃ©e, aucune collision â€” SAUF preset
-	# qualitÃ© `cinema` sur les assets rÃ©ellement importÃ©s (GLB) : eux seuls
-	# projettent une vraie ombre de soleil (les visuels procÃ©duraux du moteur et
+	# Rendu 2.5D léger : aucune ombre portée, aucune collision — SAUF preset
+	# qualité `cinema` sur les assets réellement importés (GLB) : eux seuls
+	# projettent une vraie ombre de soleil (les visuels procéduraux du moteur et
 	# la coque d'encre `*_outline` restent sans ombre).
 	var imported_asset := not asset_path.begins_with("procedural://") \
 		and not PathsBridgesScript.is_bridge(asset_path)
 	var cast_sun_shadow := _materials.cinema_quality() and imported_asset
 	var depth01 := clampf(float(mesh.get("y", 0.0)) / float(maxi(1, _map_height)), 0.0, 1.0)
 	_materials.sanitize_visual(visual, cast_sun_shadow, depth01)
-	# Budget d'ombres : mÃ©morise les nÅ“uds capables de projeter pour pouvoir
-	# les allumer/Ã©teindre selon la distance sans reconstruire l'objet.
+	# Budget d'ombres : mémorise les nœuds capables de projeter pour pouvoir
+	# les allumer/éteindre selon la distance sans reconstruire l'objet.
 	if cast_sun_shadow:
 		var casters: Array = []
 		ShadowBudgetScript.collect_shadow_casters(visual, casters)
 		_shadow_budget.register_casters(str(mesh.get("id", "")), casters)
-	# Ombre de contact peinte : ancre l'objet sur le dÃ©cor (pas d'effet Â« flottant Â»).
-	# Les chemins texturÃ©s sont dÃ©jÃ  posÃ©s au ras du terrain : pas d'ombre ajoutÃ©e.
+	# Ombre de contact peinte : ancre l'objet sur le décor (pas d'effet « flottant »).
+	# Les chemins texturés sont déjà posés au ras du terrain : pas d'ombre ajoutée.
 	if not (visual is Node and visual.has_meta("world_space")):
 		_grounding.add_contact_shadow(root, visual, _grounding.is_inclined(mesh))
 	root.set_meta("fallback", fallback)
-	# DÃ©cor lÃ©ger : culling de distance pour les grandes cartes.
+	# Décor léger : culling de distance pour les grandes cartes.
 	if asset_path.contains("/vegetation/") or asset_path.contains("/props/"):
 		OutlineLodScript.set_visibility_range(visual, 90.0)
 	return root
 
 
-## --- Relief de terrain (dÃ©lÃ¨gue Ã  `grounding.gd`, sans reconstruire les objets) ---
+## --- Relief de terrain (délègue à `grounding.gd`, sans reconstruire les objets) ---
 
-## Met Ã  jour le relief **sans reconstruire les objets** (pinceau de relief de
-## l'Ã©diteur, appelÃ© Ã  chaque mouvement : les GLB ne sont pas rÃ©instanciÃ©s).
+## Met à jour le relief **sans reconstruire les objets** (pinceau de relief de
+## l'éditeur, appelé à chaque mouvement : les GLB ne sont pas réinstanciés).
 func set_terrain_heights(terrain_heights: Array, map_size: Vector2i = Vector2i.ZERO,
 		dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
 	_grounding.set_terrain_heights(terrain_heights, map_size, dirty_rect, shared_field)
 
 
-## Met Ã  jour les creusements volumÃ©triques (Voie B) : les objets sont reposÃ©s
-## sur le sol visible (fond de trou / sol de grotte si concernÃ©s).
+## Met à jour les creusements volumétriques (Voie B) : les objets sont reposés
+## sur le sol visible (fond de trou / sol de grotte si concernés).
 func set_terrain_carves(carves: Array, dirty_rect: Rect2 = Rect2(), shared_field = null) -> void:
 	_grounding.set_terrain_carves(carves, dirty_rect, shared_field)
 
 
-## Met Ã  jour la sculpture volumÃ©trique (dÃ©placement lissÃ©).
+## Met à jour la sculpture volumétrique (déplacement lissé).
 func set_terrain_sculpt(sculpt: Dictionary, dirty_rect: Rect2 = Rect2(),
 		shared_field = null) -> void:
 	_grounding.set_terrain_sculpt(sculpt, dirty_rect, shared_field)
 
 
-## --- Budget d'ombres par distance (preset cinÃ©ma) â€” dÃ©lÃ¨gue Ã  `shadow_budget.gd` ---
+## --- Budget d'ombres par distance (preset cinéma) — délègue à `shadow_budget.gd` ---
 
-## Allume/Ã©teint les ombres des objets selon la distance au point visÃ© (monde,
-## xz). `budget_cells` vient du preset (`shadowDistance`) ; -1 = illimitÃ©.
+## Allume/éteint les ombres des objets selon la distance au point visé (monde,
+## xz). `budget_cells` vient du preset (`shadowDistance`) ; -1 = illimité.
 ## Renvoie le nombre d'objets projetant une ombre.
 func update_shadow_budget(focus_world: Vector2) -> int:
 	return _shadow_budget.update_shadow_budget(focus_world)
 
 
-## Force le budget d'ombres (cases ; -1 = illimitÃ©) sans reconstruire la carte.
+## Force le budget d'ombres (cases ; -1 = illimité) sans reconstruire la carte.
 func set_shadow_budget_cells(cells: float) -> void:
 	_shadow_budget.set_shadow_budget_cells(cells)
 
 
-## Budget d'ombres courant en cases (-1 = illimitÃ©).
+## Budget d'ombres courant en cases (-1 = illimité).
 func get_shadow_budget_cells() -> float:
 	return _shadow_budget.get_shadow_budget_cells()
 
 
-## Nombre d'objets projetant actuellement une ombre (budget appliquÃ©).
+## Nombre d'objets projetant actuellement une ombre (budget appliqué).
 func get_active_shadow_casters() -> int:
 	return _shadow_budget.get_active_shadow_casters()
 
 
-## Nombre d'objets capables de projeter une ombre (preset cinÃ©ma).
+## Nombre d'objets capables de projeter une ombre (preset cinéma).
 func get_shadow_caster_count() -> int:
 	return _shadow_budget.get_shadow_caster_count()
 
 
-## --- Ponts (dÃ©lÃ¨gue Ã  `paths_bridges.gd`) ---
+## --- Ponts (délègue à `paths_bridges.gd`) ---
 
 func update_bridge(entry: Dictionary) -> void:
 	_paths_bridges.update_bridge(entry)
@@ -341,11 +341,11 @@ func raycast_bridges(origin: Vector3, direction: Vector3) -> Vector3:
 	return _paths_bridges.raycast_bridges(origin, direction)
 
 
-## --- Estompage d'occlusion (murs/bÃ¢timents entre la camÃ©ra et le personnage) ---
+## --- Estompage d'occlusion (murs/bâtiments entre la caméra et le personnage) ---
 
-## Estompe les murs/bÃ¢timents situÃ©s entre la camÃ©ra et le personnage, pour
-## qu'il ne disparaisse pas derriÃ¨re une faÃ§ade. Approximation par distance au
-## segment camÃ©ra â†’ personnage, sans raycast physique.
+## Estompe les murs/bâtiments situés entre la caméra et le personnage, pour
+## qu'il ne disparaisse pas derrière une façade. Approximation par distance au
+## segment caméra → personnage, sans raycast physique.
 func set_occlusion_fade(camera_pos: Vector3, target_pos: Vector3) -> void:
 	var from := camera_pos
 	var to := target_pos
@@ -404,12 +404,12 @@ func _set_transparency_recursive(node: Node, alpha: float) -> void:
 
 
 ## ===========================================================================
-# Drag live : transform d'un objet sans reconstruire la scÃ¨ne
+# Drag live : transform d'un objet sans reconstruire la scène
 ## ===========================================================================
 
-## Repositionne un mesh sans reconstruire la scÃ¨ne (glisser en cours).
-## Sur relief, le pied est reposÃ© sur la nouvelle hauteur et l'inclinaison
-## rÃ©Ã©valuÃ©e ; sur terrain plat, comportement historique (x/z seulement).
+## Repositionne un mesh sans reconstruire la scène (glisser en cours).
+## Sur relief, le pied est reposé sur la nouvelle hauteur et l'inclinaison
+## réévaluée ; sur terrain plat, comportement historique (x/z seulement).
 func set_mesh_position(mesh_id: String, gx: float, gy: float) -> void:
 	if not _nodes.has(mesh_id):
 		return
@@ -432,10 +432,10 @@ func set_mesh_position(mesh_id: String, gx: float, gy: float) -> void:
 	node.position.z = gy * _cell_size + _cell_size * 0.5
 
 
-## Met Ã  jour la transform d'un objet 3D **sans reconstruire la scÃ¨ne**
-## (drag live : dÃ©placement, rotation, redimensionnement). `fields` reprend les
-## clÃ©s du document (x, y, w, h, sizeX/Y/Z, displayâ€¦). Ã‰vite le rebuild complet
-## des couches Ã  chaque mouvement de souris (freeze d'environ 1 s avec le kit HD).
+## Met à jour la transform d'un objet 3D **sans reconstruire la scène**
+## (drag live : déplacement, rotation, redimensionnement). `fields` reprend les
+## clés du document (x, y, w, h, sizeX/Y/Z, display…). Évite le rebuild complet
+## des couches à chaque mouvement de souris (freeze d'environ 1 s avec le kit HD).
 func set_mesh_fields(mesh_id: String, fields: Dictionary) -> void:
 	if not _nodes.has(mesh_id):
 		return
@@ -462,28 +462,28 @@ func set_mesh_fields(mesh_id: String, fields: Dictionary) -> void:
 		_grounding.repose_contact_shadow(node, shadow as Node3D, _grounding.is_inclined(entry))
 
 
-## --- CompatibilitÃ© des anciens points d'entrÃ©e privÃ©s (tests/probes) ---
+## --- Compatibilité des anciens points d'entrée privés (tests/probes) ---
 #
 # `map_terrain_test` et les sondes de perf (`scripts/debug/perf_probe_*.gd`)
 # appellent encore ces helpers sur la couche : wrappers d'une ligne vers les
 # modules, pour ne pas casser l'outillage existant.
 
-## Premier descendant portant le meta demandÃ© (null si absent).
+## Premier descendant portant le meta demandé (null si absent).
 func _find_child_with_meta(node: Node, meta_name: String) -> Node:
 	return AssetCacheScript.find_child_with_meta(node, meta_name)
 
 
-## BoÃ®te englobante des gÃ©omÃ©tries du mesh, exprimÃ©e dans le repÃ¨re de la racine.
+## Boîte englobante des géométries du mesh, exprimée dans le repère de la racine.
 func _visual_aabb(visual: Node) -> AABB:
 	return AssetCacheScript.visual_aabb(visual)
 
 
-## Instancie un asset GLB (scÃ¨ne 3D) â€” null si indisponible (fallback).
+## Instancie un asset GLB (scène 3D) — null si indisponible (fallback).
 func _instantiate_asset(asset_path: String) -> Node3D:
 	return AssetCacheScript.instantiate_asset(asset_path)
 
 
-## Coupe les ombres, neutralise les collisions et rÃ¨gle le matÃ©riau des meshes.
+## Coupe les ombres, neutralise les collisions et règle le matériau des meshes.
 func _sanitize_visual(node: Node, cast_sun_shadow: bool = false, depth01: float = 1.0) -> void:
 	_materials.sanitize_visual(node, cast_sun_shadow, depth01)
 

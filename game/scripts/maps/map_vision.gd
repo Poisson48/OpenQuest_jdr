@@ -16,9 +16,6 @@ class_name MapVision
 ## reste visible (on voit le mur qui nous fait face).
 const RAY_END_EPSILON := 0.04
 
-## Moteur de polygone de visibilité (géométrie pure, partagée avec le rendu).
-const VisibilityPolygonScript := preload("res://scripts/core/los/visibility_polygon.gd")
-
 ## Rayon de vision par défaut d'un token, en cases.
 const DEFAULT_VISION_RADIUS := 8.0
 
@@ -43,6 +40,49 @@ static func wall_segments(map_data: Dictionary, blocking_only: bool = true) -> A
 			continue
 		out.append(segment)
 	return out
+
+## Segments implicites des cases de terrain `tile_id` (« wall » par défaut).
+##
+## Une carte simple peut dessiner ses murs uniquement avec des tuiles : on
+## déduit alors les arêtes extérieures des groupes de cases opaques (pas les
+## arêtes mitoyennes entre deux cases de mur) pour un budget raisonnable.
+## Les arêtes sont placées aux demi-cases (±0.5) comme les murs `walls`.
+static func tile_wall_segments(map_data: Dictionary, tile_id: String = "wall") -> Array:
+	var out: Array = []
+	var tiles = map_data.get("tiles", [])
+	if not tiles is Array:
+		return out
+	var width := int(map_data.get("width", 0))
+	var height := int(map_data.get("height", 0))
+	if width <= 0 or height <= 0 or (tiles as Array).size() < width * height:
+		return out
+	for y in range(height):
+		for x in range(width):
+			if str((tiles as Array)[y * width + x]) != tile_id:
+				continue
+			var cx := float(x)
+			var cy := float(y)
+			if y == 0 or str((tiles as Array)[(y - 1) * width + x]) != tile_id:
+				out.append(_tile_edge(cx, cy, cx - 0.5, cy - 0.5, cx + 0.5, cy - 0.5))
+			if y == height - 1 or str((tiles as Array)[(y + 1) * width + x]) != tile_id:
+				out.append(_tile_edge(cx, cy, cx - 0.5, cy + 0.5, cx + 0.5, cy + 0.5))
+			if x == 0 or str((tiles as Array)[y * width + x - 1]) != tile_id:
+				out.append(_tile_edge(cx, cy, cx - 0.5, cy - 0.5, cx - 0.5, cy + 0.5))
+			if x == width - 1 or str((tiles as Array)[y * width + x + 1]) != tile_id:
+				out.append(_tile_edge(cx, cy, cx + 0.5, cy - 0.5, cx + 0.5, cy + 0.5))
+	return out
+
+static func _tile_edge(cx: float, cy: float, ax: float, ay: float, bx: float, by: float) -> Dictionary:
+	return {
+		"a": Vector2(ax, ay),
+		"b": Vector2(bx, by),
+		"door": false,
+		"open": false,
+		"blocks": true,
+		"id": "",
+		"tile": true,
+		"cell": Vector2(cx, cy),
+	}
 
 ## Segment d'un mur unique, ou {} si sa longueur est nulle.
 static func segment_of(wall: Dictionary) -> Dictionary:
@@ -89,26 +129,33 @@ static func is_clear(segments: Array, from: Vector2, to: Vector2) -> bool:
 	return true
 
 ## Ligne de vue entre deux positions grille, murs de `map_data` pris en compte.
-static func has_line_of_sight(map_data: Dictionary, from: Vector2, to: Vector2) -> bool:
-	return is_clear(wall_segments(map_data), from, to)
+## `extra_segments` permet d'ajouter les murs implicites en tuiles.
+static func has_line_of_sight(map_data: Dictionary, from: Vector2, to: Vector2, extra_segments: Array = []) -> bool:
+	var segments := wall_segments(map_data)
+	if not extra_segments.is_empty():
+		segments.append_array(extra_segments)
+	return is_clear(segments, from, to)
 
 # ===========================================================================
 # Champ de vision
 # ===========================================================================
 
 ## Cases visibles depuis `origin` dans un rayon donné, sous forme ["x,y", …].
-static func visible_cells(map_data: Dictionary, origin: Vector2, radius: float = DEFAULT_VISION_RADIUS) -> Array:
-	return visible_cells_multi(map_data, [{"pos": origin, "radius": radius}])
+static func visible_cells(map_data: Dictionary, origin: Vector2, radius: float = DEFAULT_VISION_RADIUS, extra_segments: Array = []) -> Array:
+	return visible_cells_multi(map_data, [{"pos": origin, "radius": radius}], extra_segments)
 
 ## Union des champs de vision de plusieurs sources.
 ## `sources` : [{ "pos": Vector2, "radius": float }]
-static func visible_cells_multi(map_data: Dictionary, sources: Array) -> Array:
+## `extra_segments` : murs implicites supplémentaires (tuiles `wall`, …).
+static func visible_cells_multi(map_data: Dictionary, sources: Array, extra_segments: Array = []) -> Array:
 	var seen: Dictionary = {}
 	if sources.is_empty():
 		return []
 	var width := int(map_data.get("width", 16))
 	var height := int(map_data.get("height", 12))
 	var segments := wall_segments(map_data)
+	if not extra_segments.is_empty():
+		segments.append_array(extra_segments)
 	for source_variant in sources:
 		var source: Dictionary = source_variant
 		var origin: Vector2 = source.get("pos", Vector2.ZERO)
@@ -130,40 +177,6 @@ static func visible_cells_multi(map_data: Dictionary, sources: Array) -> Array:
 				if is_clear(segments, origin, target):
 					seen[key] = true
 	return seen.keys()
-
-# ===========================================================================
-# Polygones de visibilité (rendu du brouillard lissé)
-# ===========================================================================
-#
-# Le calcul des cases révélées reste `visible_cells_multi` (test rayon/case) :
-# mesuré plus rapide en GDScript pour nos tailles de carte. Les polygones
-# servent au rendu (masque lissé) et aux requêtes géométriques ponctuelles.
-
-## Polygones de visibilité des sources, dans l'ordre des sources.
-## `angle_step` : pas angulaire en radians (défaut ≈ 7,5°).
-static func visibility_polygons(map_data: Dictionary, sources: Array, angle_step: float = -1.0) -> Array:
-	var segments := wall_segments(map_data)
-	var out: Array = []
-	for source_variant in sources:
-		if not source_variant is Dictionary:
-			continue
-		var source: Dictionary = source_variant
-		var origin: Vector2 = source.get("pos", Vector2.ZERO)
-		var radius := float(source.get("radius", DEFAULT_VISION_RADIUS))
-		if radius <= 0.0:
-			continue
-		var step := angle_step if angle_step > 0.0 else VisibilityPolygonScript.DEFAULT_ANGLE_STEP
-		out.append(VisibilityPolygonScript.compute(origin, segments, radius, step))
-	return out
-
-## Vrai si `point` est visible depuis au moins une des sources, d'après les
-## polygones (précision limitée par le pas angulaire : pour du gameplay, préférer
-## `has_line_of_sight`).
-static func is_point_visible(map_data: Dictionary, sources: Array, point: Vector2) -> bool:
-	for polygon_variant in visibility_polygons(map_data, sources):
-		if VisibilityPolygonScript.contains(polygon_variant as PackedVector2Array, point):
-			return true
-	return false
 
 ## Sources de vision déduites des tokens.
 ##

@@ -1,14 +1,14 @@
 ﻿extends RefCounted
 
-## Chemins texturÃ©s et ponts procÃ©duraux de la couche `MapMeshes3D`.
+## Chemins texturés et ponts procéduraux de la couche `MapMeshes3D`.
 ##
 ## Extrait de `map_meshes_3d.gd` (V2, round 8) : construction du ruban de chemin
-## cuit en coordonnÃ©es monde (UV.x le long du tracÃ©, UV.y en travers, bords
-## semi-transparents estompÃ©s par le shader `path_ribbon`), paramÃ¨tres du
-## tablier de pont partagÃ©s avec le moteur (figurines, raycast) et cache des
+## cuit en coordonnées monde (UV.x le long du tracé, UV.y en travers, bords
+## semi-transparents estompés par le shader `path_ribbon`), paramètres du
+## tablier de pont partagés avec le moteur (figurines, raycast) et cache des
 ## tabliers pour `bridge_height_at`/`bridge_endpoints`/`raycast_bridges`.
 ##
-## La couche `MapMeshes3D` possÃ¨de cette instance ; elle rÃ©fÃ©rence l'ancrage
+## La couche `MapMeshes3D` possède cette instance ; elle référence l'ancrage
 ## terrain (`_host._grounding`) pour poser le ruban et les rives du pont.
 
 const MapAssetLibraryScript := preload("res://scripts/maps/map_asset_library.gd")
@@ -44,7 +44,7 @@ static func is_bridge(asset: String) -> bool:
 	return asset in [ProceduralBridgeMeshScript.ASSET, ProceduralBridgeMeshScript.CATALOG_ASSET]
 
 
-## DÃ©placement live d'une entrÃ©e de pont (les deux extrÃ©mitÃ©s suivent).
+## Déplacement live d'une entrée de pont (les deux extrémités suivent).
 func move_entry(entry: Dictionary, gx: float, gy: float) -> void:
 	ProceduralBridgeMeshScript.move_entry(entry, gx, gy)
 
@@ -92,8 +92,8 @@ func raycast_bridges(origin: Vector3, direction: Vector3) -> Vector3:
 	return closest
 
 
-## Les deux entrÃ©es (outil de construction et objet du catalogue) produisent
-## le mÃªme tablier, que le moteur utilise aussi pour placer les figurines.
+## Les deux entrées (outil de construction et objet du catalogue) produisent
+## le même tablier, que le moteur utilise aussi pour placer les figurines.
 func bridge_mesh_params(mesh: Dictionary) -> Dictionary:
 	var start: Dictionary = mesh.get("start", {}) if mesh.get("start") is Dictionary else {}
 	var end: Dictionary = mesh.get("end", {}) if mesh.get("end") is Dictionary else {}
@@ -133,7 +133,7 @@ func bridge_mesh_params(mesh: Dictionary) -> Dictionary:
 	}
 
 
-## Plus le terrain est pentu/accidentÃ© sous le chemin, plus on subdivise.
+## Plus le terrain est pentu/accidenté sous le chemin, plus on subdivise.
 func path_detail_for(mesh: Dictionary) -> int:
 	if not _host._grounding.terrain_relief():
 		return 1
@@ -163,9 +163,9 @@ func mesh_point_to_vector(value) -> Vector2:
 	return Vector2.ZERO
 
 
-## Chemin texturÃ© : ruban cuit en coordonnÃ©es **monde**, UV.x le long du tracÃ©,
-## UV.y en travers. SubdivisÃ© en largeur pour que le centre soit opaque et les
-## bords semi-transparents (COLOR.a) estompÃ©s par le shader `path_ribbon`.
+## Chemin texturé : ruban cuit en coordonnées **monde**, UV.x le long du tracé,
+## UV.y en travers. Subdivisé en largeur pour que le centre soit opaque et les
+## bords semi-transparents (COLOR.a) estompés par le shader `path_ribbon`.
 func build_textured_path_mesh(mesh: Dictionary) -> ArrayMesh:
 	var raw_points: Array = mesh.get("points", [])
 	if raw_points.size() < 2:
@@ -176,7 +176,7 @@ func build_textured_path_mesh(mesh: Dictionary) -> ArrayMesh:
 	var tile_length := 2.0
 	# Empilement vertical des chemins : les rubans coplanaires provoquent du
 	# z-fighting (le chemin peint en dernier pouvait passer SOUS le premier).
-	# Chaque chemin successif monte de 2 cm, imperceptible mais dÃ©cisif pour
+	# Chaque chemin successif monte de 2 cm, imperceptible mais décisif pour
 	# le test de profondeur.
 	var path_lift := 0.035 + float(int(mesh.get("pathStack", 0))) * 0.02
 
@@ -190,7 +190,7 @@ func build_textured_path_mesh(mesh: Dictionary) -> ArrayMesh:
 	if samples.size() < 2:
 		return ArrayMesh.new()
 
-	# Longueur du tracÃ© en cases, convertie en UV.x en unitÃ©s monde.
+	# Longueur du tracé en cases, convertie en UV.x en unités monde.
 	var distances: Array[float] = []
 	var total := 0.0
 	for i in range(samples.size()):
@@ -210,7 +210,7 @@ func build_textured_path_mesh(mesh: Dictionary) -> ArrayMesh:
 		var wr := 1.0 + 0.12 * sin(u * 11.0 + 1.9 + float(seed) * 0.5)
 		var lp := samples[i] + nrm * width * 0.5 * wl
 		var rp := samples[i] - nrm * width * 0.5 * wr
-		# Points rÃ©partis en travers du ruban : le centre (sâ‰ˆ0.5) est opaque,
+		# Points répartis en travers du ruban : le centre (s≈0.5) est opaque,
 		# les bords (s=0 / s=1) fondent dans le terrain.
 		var cross: Array = []
 		for a in range(PATH_ACROSS):
@@ -234,13 +234,13 @@ func build_textured_path_mesh(mesh: Dictionary) -> ArrayMesh:
 	return st.commit()
 
 
-## Grille (centre de case) â†’ coordonnÃ©es monde (le terrain est dessinÃ© en unitÃ©s
-## monde, sommet de coin Ã  `i * cell`, centre de case Ã  `(i + 0.5) * cell`).
+## Grille (centre de case) → coordonnées monde (le terrain est dessiné en unités
+## monde, sommet de coin à `i * cell`, centre de case à `(i + 0.5) * cell`).
 func grid_point_to_world(p: Vector2) -> Vector2:
 	return Vector2((p.x + 0.5) * _cell_size, (p.y + 0.5) * _cell_size)
 
 
-## Quad entre deux sections transversales : `pl`/`pr` = section prÃ©cÃ©dente
+## Quad entre deux sections transversales : `pl`/`pr` = section précédente
 ## (s0/s1), `r`/`l` = section courante (s1/s0).
 func _add_path_strip(st: SurfaceTool, pl: Vector3, pr: Vector3, r: Vector3, l: Vector3,
 		u0: float, u1: float, s0: float, s1: float, seed: int) -> void:
@@ -258,8 +258,8 @@ func _add_path_vertex(st: SurfaceTool, pos: Vector3, uv: Vector2, seed: int) -> 
 	st.add_vertex(pos)
 
 
-## Alpha du bord : 1 au centre du ruban, 0 sur les bords, avec une frontiÃ¨re
-## sinusoÃ¯dale qui ne suit pas une ligne droite le long du tracÃ©.
+## Alpha du bord : 1 au centre du ruban, 0 sur les bords, avec une frontière
+## sinusoïdale qui ne suit pas une ligne droite le long du tracé.
 func _path_edge_alpha(s: float, u: float, seed: int) -> float:
 	var d := absf(s - 0.5) * 2.0
 	var edge := clampf(
@@ -269,7 +269,7 @@ func _path_edge_alpha(s: float, u: float, seed: int) -> float:
 	return 1.0 - smoothstep(edge, 1.0, d)
 
 
-## Texture de chemin selon la matiÃ¨re : 1 = terre, 2 = pierre, 4 = sable.
+## Texture de chemin selon la matière : 1 = terre, 2 = pierre, 4 = sable.
 func path_material_texture(material_id: int) -> Texture2D:
 	var path := "res://assets/terrain/dirt.png"
 	match material_id:
@@ -280,7 +280,7 @@ func path_material_texture(material_id: int) -> Texture2D:
 	return load(path) as Texture2D
 
 
-## Teinte de la matiÃ¨re de chemin (la texture de base reste reconnaissable).
+## Teinte de la matière de chemin (la texture de base reste reconnaissable).
 func path_material_tint(material_id: int) -> Color:
 	match material_id:
 		2:
