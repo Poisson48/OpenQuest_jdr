@@ -9,6 +9,7 @@ var _edit_mode: bool = false
 var _title_input: LineEdit
 var _hint_lbl: Label
 var _btn_mode_simple: Button
+var _btn_mode_illustrated: Button
 var _btn_mode_complex: Button
 var _mode_hint_lbl: Label
 var _simple_editor: Control
@@ -321,6 +322,7 @@ func _bind_ui() -> void:
 	_title_input = %TitleInput
 	_hint_lbl = %LblHint
 	_btn_mode_simple = %ModeRow.get_node("%BtnModeSimple")
+	_btn_mode_illustrated = %ModeRow.get_node("%BtnModeIllustrated")
 	_btn_mode_complex = %ModeRow.get_node("%BtnModeComplex")
 	_mode_hint_lbl = %ModeRow.get_node("%LblModeHint")
 	_simple_editor = %SimpleEditor
@@ -353,7 +355,8 @@ func _bind_ui() -> void:
 		MapData.editor_mode = "preview"
 		_rebuild_for_mode()
 	)
-	_btn_mode_simple.pressed.connect(func(): _set_render_mode(MapModeScript.SIMPLE))
+	_btn_mode_simple.pressed.connect(_on_mode_pixel)
+	_btn_mode_illustrated.pressed.connect(_on_mode_illustrated)
 	_btn_mode_complex.pressed.connect(func(): _set_render_mode(MapModeScript.COMPLEX))
 
 	if _simple_editor:
@@ -382,6 +385,7 @@ func _apply_chrome_icons() -> void:
 	UiStyle2D.apply_icon(%BtnPreview, "eye")
 	UiStyle2D.apply_icon(%BtnEdit, "feather")
 	UiStyle2D.apply_icon(_btn_mode_simple, "grid-3x3")
+	UiStyle2D.apply_icon(_btn_mode_illustrated, "image")
 	UiStyle2D.apply_icon(_btn_mode_complex, "layers")
 	%BtnBack.text = "Hub"
 	%BtnSave.text = "Enregistrer"
@@ -465,10 +469,13 @@ func _sync_render_mode_ui() -> void:
 	if _btn_mode_simple == null or _map_data.is_empty():
 		return
 	var mode := MapData.get_render_mode(_map_data)
-	_btn_mode_simple.set_pressed_no_signal(mode == MapModeScript.SIMPLE)
+	var illustrated: bool = mode == MapModeScript.SIMPLE and MapData.is_illustrated_simple(_map_data)
+	_btn_mode_simple.set_pressed_no_signal(mode == MapModeScript.SIMPLE and not illustrated)
+	_btn_mode_illustrated.set_pressed_no_signal(illustrated)
 	_btn_mode_complex.set_pressed_no_signal(mode == MapModeScript.COMPLEX)
 	var editable := _edit_mode
 	_btn_mode_simple.disabled = not editable
+	_btn_mode_illustrated.disabled = not editable
 	_btn_mode_complex.disabled = not editable
 	if editable:
 		if mode == MapModeScript.COMPLEX:
@@ -481,8 +488,10 @@ func _sync_render_mode_ui() -> void:
 				_mode_hint_lbl.text = "Hybride DD2 : fond illustré + caméra inclinée + personnages dressés."
 			else:
 				_mode_hint_lbl.text = "Diorama : fond illustré, lieux cliquables, décors et tokens."
+		elif illustrated:
+			_mode_hint_lbl.text = "Illustré : image de fond, lieux interactifs (rect/cercle/polygone), tokens, brouillard."
 		else:
-			_mode_hint_lbl.text = "Éditeur 2D — tuiles, tokens PJ/PNJ, marqueurs, lieux, notes, brouillard et undo."
+			_mode_hint_lbl.text = "Pixel : tuiles 16 px, peinture, décors, lieux, notes, brouillard et undo."
 	else:
 		_mode_hint_lbl.text = "Cliquez sur « Modifier » pour changer le mode de cette carte."
 
@@ -500,6 +509,79 @@ func _set_render_mode(mode: String) -> void:
 	_sync_render_mode_ui()
 	_update_hint()
 	_refresh_map_view(true)
+
+# ===========================================================================
+# Sélecteur de mode Pixel / Illustré / 3D
+# ===========================================================================
+
+## Bascule vers la carte en tuiles (Pixel). Depuis la 3D : conversion directe ;
+## depuis l'illustré : dialogue (l'image de fond est conservée, masquée).
+func _on_mode_pixel() -> void:
+	if _map_data.is_empty() or not _edit_mode:
+		return
+	if MapData.get_render_mode(_map_data) == MapModeScript.COMPLEX:
+		_set_render_mode(MapModeScript.SIMPLE)
+		_pull_active_editor()
+		MapData.set_simple_ground_mode(str(_map_data.get("id", "")), "tiles")
+		_map_data = MapData.get_by_id(str(_map_data.get("id", ""))).duplicate(true)
+		_sync_editor_mode()
+		_sync_render_mode_ui()
+		_refresh_map_view(true)
+		return
+	_set_simple_style("tiles")
+
+## Bascule vers le fond illustré. Depuis la 3D : conversion directe ;
+## depuis les tuiles : dialogue (les tuiles sont conservées dessous).
+func _on_mode_illustrated() -> void:
+	if _map_data.is_empty() or not _edit_mode:
+		return
+	if MapData.get_render_mode(_map_data) == MapModeScript.COMPLEX:
+		_set_render_mode(MapModeScript.SIMPLE)
+		_pull_active_editor()
+		MapData.set_simple_ground_mode(str(_map_data.get("id", "")), "illustrated")
+		_map_data = MapData.get_by_id(str(_map_data.get("id", ""))).duplicate(true)
+		_sync_editor_mode()
+		_sync_render_mode_ui()
+		_refresh_map_view(true)
+		return
+	_set_simple_style("illustrated")
+
+## Changement de style de fond sur une carte simple, avec confirmation
+## explicite (jamais automatique).
+func _set_simple_style(style: String) -> void:
+	if _map_data.is_empty() or not _edit_mode:
+		return
+	var target: String = "illustrated" if style == "illustrated" else "tiles"
+	var current: String = "illustrated" if MapData.is_illustrated_simple(_map_data) else "tiles"
+	if target == current:
+		_sync_render_mode_ui()
+		return
+	var confirm := ConfirmationDialog.new()
+	if target == "illustrated":
+		confirm.title = "Passer en fond illustré"
+		confirm.dialog_text = "La carte affichera une illustration de fond (à importer dans Réglages → Fond de carte).\nLes tuiles existantes sont conservées dessous. Continuer ?"
+	else:
+		confirm.title = "Revenir aux tuiles"
+		confirm.dialog_text = "Le rendu par tuiles reprend. L'image de fond est conservée mais masquée. Continuer ?"
+	confirm.ok_button_text = "Changer de mode"
+	confirm.cancel_button_text = "Annuler"
+	confirm.confirmed.connect(func():
+		var map_id := str(_map_data.get("id", ""))
+		_pull_active_editor()
+		MapData.set_simple_ground_mode(map_id, target)
+		_map_data = MapData.get_by_id(map_id).duplicate(true)
+		_sync_editor_mode()
+		_sync_render_mode_ui()
+		_update_hint()
+		_refresh_map_view(true)
+		confirm.queue_free()
+	)
+	confirm.canceled.connect(func():
+		_sync_render_mode_ui()
+		confirm.queue_free()
+	)
+	get_tree().root.add_child(confirm)
+	confirm.popup_centered()
 
 func _pull_active_editor() -> void:
 	if _map_data.is_empty():

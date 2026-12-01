@@ -86,7 +86,7 @@ const DEFS := [
 	},
 	{
 		"id": TOKEN, "icon": "🧍", "label": "Token", "shortcut": "1", "group": "place",
-		"hint": "Clic : poser un token joueur/PNJ. Choisissez la couleur et la taille dans les options.",
+		"hint": "Clic : poser un PJ / PNJ. Choisissez le type, le nom et le rôle (le rôle pilote le sprite pixel). Clic sur un token existant : le sélectionner.",
 	},
 	{
 		"id": MARKER, "icon": "📍", "label": "Marqueur", "shortcut": "2", "group": "place",
@@ -97,19 +97,19 @@ const DEFS := [
 		"hint": "Clic : poser un effet de particules (feu, fumée, magie, pluie).",
 	},
 	{
-		"id": ZONE, "icon": "⭕", "label": "Zone ronde", "shortcut": "O", "group": "place",
+		"id": ZONE, "icon": "⭕", "label": "Zone ronde", "shortcut": "4", "group": "place",
 		"hint": "Clic : poser une zone circulaire (sort, piège, aura).",
 	},
 	{
-		"id": ZONE_RECT, "icon": "▭", "label": "Zone rect.", "shortcut": "R", "group": "place",
+		"id": ZONE_RECT, "icon": "▭", "label": "Zone rect.", "shortcut": "5", "group": "place",
 		"hint": "Clic-glisser : tracer une zone rectangulaire.",
 	},
 	{
-		"id": ZONE_POLY, "icon": "⬡", "label": "Zone libre", "shortcut": "F", "group": "place",
+		"id": ZONE_POLY, "icon": "⬡", "label": "Zone libre", "shortcut": "6", "group": "place",
 		"hint": "Clics successifs : sommets du polygone · Entrée ou clic droit : fermer · Échap : annuler.",
 	},
 	{
-		"id": PLATFORM, "icon": "🟫", "label": "Plateforme", "shortcut": "T", "group": "place",
+		"id": PLATFORM, "icon": "🟫", "label": "Plateforme", "shortcut": "7", "group": "place",
 		"hint": "Clic-glisser : tracer une plateforme surélevée (étage, pont, estrade).",
 	},
 	{
@@ -269,16 +269,16 @@ const DEFS := [
 		"hint": "Clic-glisser : peint de l'eau en creusant le sol sous le niveau d'eau. Maj : effacer l'eau (remonte le sol).",
 	},
 	{
-		"id": FOG_REVEAL, "icon": "🌫", "label": "Révéler", "shortcut": "", "group": "fog",
+		"id": FOG_REVEAL, "icon": "🌫", "label": "Révéler", "shortcut": "R", "group": "fog",
 		"hint": "Clic ou glisser : révéler le brouillard de guerre autour du curseur.",
 	},
 	{
-		"id": FOG_HIDE, "icon": "🚫", "label": "Masquer", "shortcut": "", "group": "fog",
+		"id": FOG_HIDE, "icon": "🚫", "label": "Masquer", "shortcut": "T", "group": "fog",
 		"hint": "Clic ou glisser : remasquer les cases déjà révélées.",
 	},
 	{
-		"id": LINK, "icon": "🔗", "label": "Lier", "shortcut": "", "group": "tools",
-		"hint": "Clic sur la source puis sur la cible : crée un lien orienté (patrouille, passage, chaîne d'indices).",
+		"id": LINK, "icon": "🔗", "label": "Lier", "shortcut": "L", "group": "tools",
+		"hint": "Clic source puis clic cible : lien orienté entre deux éléments (carte locale), ou entre une case du monde et une scène locale (carte monde).",
 	},
 	{
 		"id": MEASURE, "icon": "📏", "label": "Mesurer", "shortcut": "M", "group": "tools",
@@ -286,7 +286,7 @@ const DEFS := [
 	},
 	{
 		"id": TEMPLATE, "icon": "🧩", "label": "Template", "shortcut": "K", "group": "tools",
-		"hint": "Clic : poser le template sélectionné. R : le faire pivoter avant de poser.",
+		"hint": "Clic : poser le template sélectionné dans la bibliothèque (bloc réutilisable). Pivotez-le avant de poser si besoin.",
 	},
 	{
 		"id": ERASE, "icon": "🧹", "label": "Gomme", "shortcut": "E", "group": "tools",
@@ -305,10 +305,11 @@ const GROUP_LABELS := {
 const GROUP_ORDER := ["base", "place", "terrain", "fog", "tools"]
 
 ## Sous-ensemble 2D : même flux (sélection, palette, inspecteur, undo)
-## sans murs / lumières / plateformes / effets 3D.
+## sans murs / lumières / plateformes ni polygones 3D. Les zones et effets y
+## sont rendus en canvas pixel (voir `interactive_map.gd`).
 const SIMPLE_IDS := [
-	SELECT, PAN, MARKER, NOTE, AREA, PROP,
-	PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, ERASE,
+	SELECT, PAN, TOKEN, MARKER, EFFECT, ZONE, ZONE_RECT, NOTE, AREA, PROP,
+	PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, TEMPLATE, ERASE,
 ]
 
 static func get_def(tool_id: String) -> Dictionary:
@@ -413,7 +414,7 @@ const SHORTCUTS := [
 	{"keys": "Y", "action": "Peinture du sol (herbe / terre / pierre)"},
 	{"keys": "Échap", "action": "Annuler l'action en cours / menu éditeur"},
 	{"keys": "Flèches", "action": "Décaler la sélection (Maj : 1 case)"},
-	{"keys": "Molette", "action": "Zoom · clic droit glissé : déplacer · Maj+clic droit : orbite"},
+	{"keys": "Molette", "action": "Zoom · clic droit/milieu glissé : déplacer la vue (3D : Maj+clic droit = orbite)"},
 	{"keys": "Espace maintenu", "action": "Navigation temporaire"},
 	{"keys": "Ctrl+clic", "action": "Ajouter/retirer de la sélection"},
 	{"keys": "Maj+clic", "action": "Ajouter à la sélection"},
@@ -423,7 +424,7 @@ const SHORTCUTS := [
 	{"keys": "Poignée de mur 3D", "action": "Étirer une extrémité : l'opposée reste fixe, les murs alignés raccordés suivent, la hauteur est conservée"},
 	{"keys": "Tracé organique", "action": "Clic-glisser libre : courbe lissée en modules continus (mur/clôture/palissade), relâchez pour construire"},
 	{"keys": "Végétation", "action": "Clic-glisser : dispersion auto de buissons/arbres/rochers (densité, taille, rayon), un seul undo par trait"},
-	{"keys": "V H 1..0 B G U R T L M K E O", "action": "Sélection directe d'un outil"},
+	{"keys": "V H 1..0 B G R T L M K E · J P Q U Y", "action": "Sélection directe d'un outil"},
 ]
 
 static func shortcuts_text() -> String:

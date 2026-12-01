@@ -1004,6 +1004,23 @@ func clear_simple_background(map_id: String) -> void:
 	update_map(map)
 	clear_background_texture_cache()
 
+## Bascule le mode de fond d'une carte simple (tuiles ↔ illustré) SANS toucher
+## au contenu : les tuiles sont conservées et l'image de fond aussi (cachée en
+## mode tuiles, de nouveau active en mode illustré). Seule « Retirer le fond »
+## (`clear_simple_background`) détruit l'image. `ground_mode` : "tiles"|"illustrated".
+func set_simple_ground_mode(map_id: String, ground_mode: String) -> bool:
+	var map := get_by_id(map_id)
+	if map.is_empty():
+		return false
+	var normalized := GROUND_MODE_ILLUSTRATED \
+		if ground_mode.strip_edges().to_lower() == GROUND_MODE_ILLUSTRATED else GROUND_MODE_TILES
+	if str(map.get("groundMode", "")) == normalized:
+		return true
+	map["groundMode"] = normalized
+	update_map(map)
+	clear_background_texture_cache()
+	return true
+
 ## Nouvelle carte simple vide prête à recevoir un fond IA (éditeur/Hub).
 func create_illustrated_map(title: String, roster: String, map_kind: String = "local") -> Dictionary:
 	var is_world := map_kind == "world"

@@ -67,6 +67,14 @@ var _background_import_dialog: FileDialog
 ## Calibration d'échelle en cours (deux clics puis distance en cases).
 var _calibrating := false
 var _calib_points: Array[Vector2i] = []
+## Hôte du rail d'outils (reconstruit quand le mode de fond change).
+var _rail_host: VBoxContainer
+var _btn_calibrate_tool: Button
+
+## Outils masqués sur carte illustrée (fond importé) : la peinture de tuiles et
+## les décors pixel n'y ont pas de sens. Constante littérale (ids de
+## MapEditorTools : "paint", "bucket", "prop", "template").
+const ILLUSTRATED_HIDDEN_TOOLS := ["paint", "bucket", "prop", "template"]
 var _last_io_error: String = ""
 var _prop_asset: String = ""
 var _prop_size: float = 2.0
@@ -225,6 +233,7 @@ func load_map(map_data: Dictionary) -> void:
 	_rebuild_library()
 	_refresh_link_ui()
 	_refresh_panels()
+	sync_tool_availability()
 	_sync_view(true)
 	_update_hint()
 	_on_history_changed()
@@ -290,6 +299,7 @@ func import_background_from_path(path: String) -> String:
 	if _settings:
 		_settings.sync_from(doc.map_data)
 	_refresh_panels()
+	sync_tool_availability()
 	_sync_view(true)
 	var pixel_size := MapData.get_image_pixel_size(dest) if MapData.has_method("get_image_pixel_size") else Vector2i.ZERO
 	var image_note := ""
@@ -317,6 +327,7 @@ func remove_background() -> void:
 	if _settings:
 		_settings.sync_from(doc.map_data)
 	_refresh_panels()
+	sync_tool_availability()
 	_sync_view(true)
 	_set_status("Fond retiré — rendu par tuiles.")
 
@@ -757,13 +768,21 @@ func _bind_ui() -> void:
 	_set_tool(ToolsScript.PAINT)
 
 func _populate_tools(host: VBoxContainer) -> void:
+	_rail_host = host
 	for child in host.get_children():
 		child.queue_free()
 	_tool_buttons.clear()
 	_tool_group_labels.clear()
+	var illustrated: bool = not doc.map_data.is_empty() and MapData.is_illustrated_simple(doc.map_data)
 	var first_group := true
 	for group in ToolsScript.GROUP_ORDER:
 		var defs: Array = ToolsScript.simple_defs_in_group(group)
+		if illustrated:
+			var kept: Array = []
+			for def_variant in defs:
+				if not ILLUSTRATED_HIDDEN_TOOLS.has(str((def_variant as Dictionary).get("id", ""))):
+					kept.append(def_variant)
+			defs = kept
 		if defs.is_empty():
 			continue
 		if not first_group:
@@ -785,9 +804,30 @@ func _populate_tools(host: VBoxContainer) -> void:
 			btn.pressed.connect(func(): _set_tool(tool_id))
 			host.add_child(btn)
 			_tool_buttons[tool_id] = btn
+	# Outil Calibrer (commande, pas un mode) : réservé au fond illustré.
+	_btn_calibrate_tool = null
+	if illustrated:
+		UiStyle2D.divider(host)
+		var calibrate := UiStyle2D.rail_button("Calibrer l'échelle", "ruler")
+		calibrate.tooltip_text = "Deux clics sur l'image (bords d'une porte…) puis la distance en cases pour caler l'échelle."
+		calibrate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		calibrate.pressed.connect(start_calibration)
+		host.add_child(calibrate)
+		_btn_calibrate_tool = calibrate
 	# Reconstruit en mode compact : on réapplique l'état courant.
 	if _rail_compact:
 		set_rail_compact(true)
+
+## Reconstruit le rail selon le mode de fond (tuiles ↔ illustré) et replie
+## l'outil actif si il vient d'être masqué.
+func sync_tool_availability() -> void:
+	if _rail_host == null:
+		return
+	_populate_tools(_rail_host)
+	if ILLUSTRATED_HIDDEN_TOOLS.has(_tool):
+		_set_tool(ToolsScript.SELECT)
+	else:
+		_set_tool(_tool)
 
 func _populate_snap(opt: OptionButton) -> void:
 	opt.clear()
