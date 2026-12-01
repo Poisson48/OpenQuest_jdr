@@ -1,0 +1,3099 @@
+diff --git a/game/scenes/hub/panels/pooling_panel.tscn b/game/scenes/hub/panels/pooling_panel.tscn
+index b0fca1c..bf5a57e 100644
+--- a/game/scenes/hub/panels/pooling_panel.tscn
++++ b/game/scenes/hub/panels/pooling_panel.tscn
+@@ -51,7 +51,14 @@ size_flags_horizontal = 3
+ placeholder_text = "Votre pseudo"
+ text = "Joueur"
+ 
++[node name="AdvancedToggle" type="CheckButton" parent="VBox"]
++unique_name_in_owner = true
++layout_mode = 2
++theme_type_variation = &"GhostButton"
++text = "⚙ Paramètres avancés (serveur)"
++
+ [node name="PoolingUrlRow" type="HBoxContainer" parent="VBox"]
++visible = false
+ layout_mode = 2
+ theme_override_constants/separation = 8
+ 
+diff --git a/game/scenes/map_editor/panels/esc_menu.tscn b/game/scenes/map_editor/panels/esc_menu.tscn
+index 1aa3d97..4a5b232 100644
+--- a/game/scenes/map_editor/panels/esc_menu.tscn
++++ b/game/scenes/map_editor/panels/esc_menu.tscn
+@@ -71,6 +71,13 @@ size_flags_horizontal = 3
+ tooltip_text = "Graphismes, compteur FPS, touches et langue (F10)"
+ text = "⚙ Paramètres…"
+ 
++[node name="BtnTutorial" type="Button" parent="Scroll/MenuBox"]
++unique_name_in_owner = true
++layout_mode = 2
++size_flags_horizontal = 3
++tooltip_text = "Rejouer le tour d'horizon de l'éditeur (5 étapes)"
++text = "🎓 Tutoriel"
++
+ [node name="LblFile" type="Label" parent="Scroll/MenuBox"]
+ layout_mode = 2
+ theme_type_variation = &"SectionLabel"
+diff --git a/game/scenes/map_editor/panels/history.tscn b/game/scenes/map_editor/panels/history.tscn
+index 6b4f393..658ba95 100644
+--- a/game/scenes/map_editor/panels/history.tscn
++++ b/game/scenes/map_editor/panels/history.tscn
+@@ -40,7 +40,7 @@ text = "⌨ Raccourcis"
+ [node name="LblShortcutsHint" type="Label" parent="."]
+ layout_mode = 2
+ theme_type_variation = &"CaptionLabel"
+-theme_override_font_sizes/font_size = 10
++theme_override_font_sizes/font_size = 12
+ text = "Actifs quand la vue 3D a le focus (pas pendant la saisie dans un champ texte)."
+ autowrap_mode = 3
+ 
+diff --git a/game/scenes/map_editor/panels/settings.tscn b/game/scenes/map_editor/panels/settings.tscn
+index abb0519..9f1fb59 100644
+--- a/game/scenes/map_editor/panels/settings.tscn
++++ b/game/scenes/map_editor/panels/settings.tscn
+@@ -49,7 +49,7 @@ text = "✕"
+ [node name="LblBgHint" type="Label" parent="."]
+ layout_mode = 2
+ theme_type_variation = &"CaptionLabel"
+-theme_override_font_sizes/font_size = 10
++theme_override_font_sizes/font_size = 12
+ text = "Fond : image importée, puis lieux, décors et objets 3D se posent par-dessus."
+ autowrap_mode = 3
+ 
+@@ -117,7 +117,7 @@ text = "Afficher la grille"
+ [node name="LblGridHint" type="Label" parent="."]
+ layout_mode = 2
+ theme_type_variation = &"CaptionLabel"
+-theme_override_font_sizes/font_size = 10
++theme_override_font_sizes/font_size = 12
+ text = "La grille est surtout utile en VTT 3D ; en carte 2.5D, le fond illustré guide déjà l'œil."
+ autowrap_mode = 3
+ 
+@@ -388,7 +388,7 @@ text = "💡 Éclairage global"
+ [node name="LblLightPreset" type="Label" parent="."]
+ layout_mode = 2
+ theme_type_variation = &"CaptionLabel"
+-theme_override_font_sizes/font_size = 10
++theme_override_font_sizes/font_size = 12
+ text = "Ambiance lumineuse"
+ 
+ [node name="OptLightPreset" type="OptionButton" parent="."]
+diff --git a/game/scenes/scenario_editor.tscn b/game/scenes/scenario_editor.tscn
+index 36e0543..0cdc598 100644
+--- a/game/scenes/scenario_editor.tscn
++++ b/game/scenes/scenario_editor.tscn
+@@ -55,7 +55,7 @@ theme_override_constants/separation = 0
+ unique_name_in_owner = true
+ layout_mode = 2
+ theme_type_variation = &"MicroLabel"
+-theme_override_font_sizes/font_size = 11
++theme_override_font_sizes/font_size = 12
+ text = "Brouillon"
+ vertical_alignment = 1
+ 
+@@ -63,7 +63,7 @@ vertical_alignment = 1
+ unique_name_in_owner = true
+ layout_mode = 2
+ theme_type_variation = &"MicroLabel"
+-theme_override_font_sizes/font_size = 10
++theme_override_font_sizes/font_size = 12
+ text = ""
+ vertical_alignment = 1
+ 
+@@ -409,7 +409,7 @@ theme_override_constants/margin_bottom = 4
+ unique_name_in_owner = true
+ layout_mode = 2
+ theme_type_variation = &"MicroLabel"
+-theme_override_font_sizes/font_size = 11
++theme_override_font_sizes/font_size = 12
+ text = "Molette : zoom · Maj + glisser : déplacer la vue · clic droit : retirer un lien · Ctrl+Entrée : enregistrer · Ctrl K palette"
+ horizontal_alignment = 1
+ autowrap_mode = 3
+diff --git a/game/scenes/session/panels/map_toolbar.tscn b/game/scenes/session/panels/map_toolbar.tscn
+index ed32450..1450182 100644
+--- a/game/scenes/session/panels/map_toolbar.tscn
++++ b/game/scenes/session/panels/map_toolbar.tscn
+@@ -21,7 +21,7 @@ layout_mode = 2
+ size_flags_horizontal = 3
+ size_flags_vertical = 0
+ vertical_scroll_mode = 0
+-horizontal_scroll_mode = 3
++horizontal_scroll_mode = 1
+ clip_contents = true
+ 
+ [node name="ToolRow" type="HBoxContainer" parent="Col/Scroll"]
+diff --git a/game/scripts/autoload/theme_colors.gd b/game/scripts/autoload/theme_colors.gd
+index 875a008..cd902f4 100644
+--- a/game/scripts/autoload/theme_colors.gd
++++ b/game/scripts/autoload/theme_colors.gd
+@@ -74,6 +74,80 @@ const LOG_BOT: Color = BOT_ACCENT
+ const LOG_DICE: Color = ALERT_SOFT
+ const LOG_SYSTEM: Color = TEXT_MUTED
+ 
++# ---------------------------------------------------------------------------
++# Palette des overlays de carte (minimap, carte du monde, brouillard, dialogues)
++# ---------------------------------------------------------------------------
++# Historiquement codées en dur dans chaque overlay. Valeurs figées à l'identique
++# lors de la tokenisation : toute la charte des overlays se change ICI.
++
++## Panneaux et voiles
++const MAP_PANEL_BG: Color = Color(0.04, 0.035, 0.03, 0.92)        # fond carte du monde
++const MAP_PANEL_BG_SOFT: Color = Color(0.03, 0.03, 0.035, 0.62)   # panneau « Sorties »
++const MAP_PANEL_BG_DEEP: Color = Color(0.03, 0.03, 0.045, 0.82)   # fond minimap
++const MAP_HELP_BG: Color = Color(0.04, 0.04, 0.05, 0.94)          # pavé d'aide
++const MAP_SCRIM: Color = Color(0.02, 0.02, 0.02, 0.45)            # voile derrière un bandeau
++const MAP_FOOTER_BG: Color = Color(0.0, 0.0, 0.0, 0.45)           # bandeau pied de carte
++const MAP_FADE_CLEAR: Color = Color(0, 0, 0, 0)                   # fondu transparent
++
++## Bordures
++const MAP_GOLD_BORDER: Color = Color(0.85, 0.72, 0.42, 0.8)
++const MAP_GOLD_BORDER_SOFT: Color = Color(0.85, 0.72, 0.42, 0.7)
++const MAP_BORDER_BASE: Color = Color(0.08, 0.07, 0.06, 0.9)
++const MAP_BORDER_HOVER: Color = Color(0.85, 0.93, 1.0, 0.95)
++const MAP_BORDER_CURRENT: Color = Color(1.0, 0.88, 0.45, 1.0)
++
++## Textes
++const MAP_TEXT_TITLE: Color = Color(0.98, 0.9, 0.66)
++const MAP_TEXT_FOOT: Color = Color(1.0, 0.9, 0.62)
++const MAP_TEXT_WARM: Color = Color(1.0, 0.93, 0.75, 0.95)
++const MAP_TEXT_WARM_FLAT: Color = Color(1.0, 0.93, 0.75)
++const MAP_TEXT_ZONE_TITLE: Color = Color(1.0, 0.9, 0.65)
++const MAP_TEXT_ZONE_NEW: Color = Color(0.7, 0.88, 1.0)
++const MAP_TEXT_BODY: Color = Color(0.9, 0.86, 0.72, 0.9)
++const MAP_TEXT_BRIGHT: Color = Color(1.0, 0.95, 0.82)
++const MAP_TEXT_COOL: Color = Color(0.85, 0.9, 1.0, 0.9)
++const MAP_TEXT_HINT: Color = Color(0.9, 0.86, 0.74, 0.8)
++const MAP_TEXT_MUTED: Color = Color(0.85, 0.8, 0.7, 0.8)
++const MAP_TEXT_LEGEND: Color = Color(0.88, 0.85, 0.75)
++const MAP_TEXT_LEGEND_DIM: Color = Color(0.7, 0.68, 0.62)
++const MAP_TEXT_DIM: Color = Color(0.55, 0.52, 0.48)
++
++## Zones, sols et eau (légendes, minimap, carte du monde)
++const MAP_ZONE_UNKNOWN: Color = Color(0.12, 0.12, 0.14, 0.95)
++const MAP_ZONE_UNKNOWN_FLAT: Color = Color(0.12, 0.12, 0.14)
++const MAP_ZONE_KNOWN: Color = Color(0.28, 0.40, 0.24)
++const MAP_GROUND_GRASS: Color = Color(0.33, 0.45, 0.25)
++const MAP_GROUND_DIRT: Color = Color(0.46, 0.36, 0.25)
++const MAP_GROUND_STONE: Color = Color(0.55, 0.52, 0.46)
++const MAP_GROUND_SAND: Color = Color(0.86, 0.76, 0.56)
++const MAP_GROUND_SNOW: Color = Color(0.88, 0.91, 0.96)
++const MAP_WATER: Color = Color(0.20, 0.42, 0.60)
++
++## Repères, liens et tokens
++const MAP_PIN_GOLD: Color = Color(1.0, 0.9, 0.5)
++const MAP_PIN_DARK: Color = Color(0.15, 0.12, 0.08)
++const MAP_LINK: Color = Color(0.98, 0.82, 0.35, 0.8)
++const MAP_LINK_SOFT: Color = Color(0.98, 0.82, 0.35, 0.4)
++const MAP_MARKER_DARK: Color = Color(0.16, 0.12, 0.08, 0.95)
++const MAP_MARKER_SHADOW: Color = Color(0.14, 0.10, 0.07, 0.9)
++const MAP_TOKEN_GOLD: Color = Color(0.95, 0.82, 0.45)
++const MAP_TOKEN_ENEMY: Color = Color(0.9, 0.35, 0.28)
++const MAP_TOKEN_SHADOW: Color = Color(0.0, 0.0, 0.0, 0.7)
++const MAP_TOKEN_RING: Color = Color(1.0, 1.0, 1.0, 0.9)
++const MAP_WASH: Color = Color(1, 1, 1, 0.05)
++
++## Ombres portées
++const MAP_SHADOW: Color = Color(0, 0, 0, 0.45)
++const MAP_SHADOW_SOFT: Color = Color(0, 0, 0, 0.55)
++const MAP_SHADOW_STRONG: Color = Color(0, 0, 0, 0.85)
++const MAP_SHADOW_DENSE: Color = Color(0, 0, 0, 0.9)
++
++## Overlay de dialogue (portrait MJ/PNJ)
++const DIALOGUE_DIM: Color = Color(0.05, 0.03, 0.02, 0.28)
++const DIALOGUE_DIM_SOFT: Color = Color(0.05, 0.03, 0.02, 0.10)
++const DIALOGUE_BOX_BG: Color = Color(0.14, 0.10, 0.07, 0.94)
++const DIALOGUE_PLATE_BG: Color = Color(0.18, 0.13, 0.08, 1.0)
++
+ static func get_bbcode_color(c: Color) -> String:
+ 	return c.to_html(false)
+ 
+diff --git a/game/scripts/character_editor.gd b/game/scripts/character_editor.gd
+index 6101cb7..1e85d50 100644
+--- a/game/scripts/character_editor.gd
++++ b/game/scripts/character_editor.gd
+@@ -165,6 +165,12 @@ func _apply_entry_context() -> void:
+ 	if get_tree().has_meta("preselected_entity_type"):
+ 		_locked_entity_type = str(get_tree().get_meta("preselected_entity_type"))
+ 		get_tree().remove_meta("preselected_entity_type")
++	# Ouverture directe d'une fiche (carte héros du hub) : après le premier rendu.
++	if get_tree().has_meta("preselected_character_id"):
++		var open_id := str(get_tree().get_meta("preselected_character_id"))
++		get_tree().remove_meta("preselected_character_id")
++		if not open_id.is_empty():
++			_open_character_by_id.call_deferred(open_id)
+ 
+ 	if _locked_roster.is_empty():
+ 		# Sans contexte hub : rester en aventure (pas de mélange).
+@@ -353,6 +359,17 @@ func _populate_form_from_blank(tier: String) -> void:
+ 	var blank: Dictionary = GameData.create_blank_character(roster, tier, as_bot)
+ 	_load_form_from_dict(blank, as_bot, true)
+ 
++## Ouvre la fiche d'id donné (venue d'une carte héros du hub).
++func _open_character_by_id(entry_id: String) -> void:
++	var all: Array = GameData.get_characters("general")
++	all.append_array(GameData.get_characters("investigation"))
++	for entry in all:
++		if typeof(entry) != TYPE_DICTIONARY:
++			continue
++		if str(entry.get("id", "")) == entry_id:
++			_open_form_for_edit(entry, str(entry.get("_entityKind", "")) == "bot")
++			return
++
+ func _open_form_for_edit(c: Dictionary, is_bot: bool) -> void:
+ 	current_editing_id = c.get("id", "")
+ 	current_is_bot = is_bot
+diff --git a/game/scripts/core/persistence/game_storage.gd b/game/scripts/core/persistence/game_storage.gd
+index c2164ac..7120675 100644
+--- a/game/scripts/core/persistence/game_storage.gd
++++ b/game/scripts/core/persistence/game_storage.gd
+@@ -21,9 +21,21 @@ const SAVE_UPSERT := "upsert"
+ 
+ # --- Fichiers JSON ----------------------------------------------------------
+ 
++## Suffixes de l'écriture résistante (voir `save_json`).
++const TEMP_SUFFIX := ".tmp"
++const BACKUP_SUFFIX := ".bak"
++
+ ## Lit un fichier JSON ; `null` si absent, vide ou invalide (même contrat que
+-## l'ancien `GameData._load_json_file`).
++## l'ancien `GameData._load_json_file`). Si le fichier principal est absent ou
++## illisible, la copie de secours `.bak` écrite par `save_json` est essayée.
+ static func load_json(path: String) -> Variant:
++	var data: Variant = _read_json_file(path)
++	if data == null and FileAccess.file_exists(path + BACKUP_SUFFIX):
++		data = _read_json_file(path + BACKUP_SUFFIX)
++	return data
++
++
++static func _read_json_file(path: String) -> Variant:
+ 	if not FileAccess.file_exists(path):
+ 		return null
+ 	var file := FileAccess.open(path, FileAccess.READ)
+@@ -41,13 +53,39 @@ static func load_json(path: String) -> Variant:
+ 	return json.data
+ 
+ 
+-## Écrit un fichier JSON (indenté tabulation, comme avant).
++## Écrit un fichier JSON (indenté tabulation) de façon résistante aux
++## interruptions : le contenu complet est d'abord écrit en `.tmp`, l'ancienne
++## version est conservée en `.bak`, puis le `.tmp` devient le fichier final.
++## Un crash pendant l'écriture ne peut donc plus laisser de JSON tronqué ;
++## `load_json` relit `.bak` quand le fichier principal est absent ou illisible.
+ static func save_json(path: String, data: Variant) -> bool:
+-	var file := FileAccess.open(path, FileAccess.WRITE)
++	var tmp := path + TEMP_SUFFIX
++	var file := FileAccess.open(tmp, FileAccess.WRITE)
+ 	if not file:
+ 		push_error("Impossible d'écrire le fichier : %s" % path)
+ 		return false
+ 	file.store_string(JSON.stringify(data, "\t"))
++	file = null # ferme le flux avant le swap (verrou Windows)
++	var bak := path + BACKUP_SUFFIX
++	if FileAccess.file_exists(path):
++		if FileAccess.file_exists(bak):
++			DirAccess.remove_absolute(bak)
++		var moved := DirAccess.rename_absolute(path, bak)
++		if moved != OK:
++			push_warning("Copie de secours impossible (%s) : err %d" % [path, moved])
++	var swap := DirAccess.rename_absolute(tmp, path)
++	if swap != OK and FileAccess.file_exists(path):
++		# Windows : le déplacement en `.bak` a pu échouer (verrou transitoire) et
++		# la cible existe encore — on la retire puis on réessaie le swap. Le
++		# `.tmp` étant complet, aucun JSON tronqué n'est possible.
++		DirAccess.remove_absolute(path)
++		swap = DirAccess.rename_absolute(tmp, path)
++	if swap != OK:
++		# Repli : on remet l'ancienne version si le swap a échoué.
++		if FileAccess.file_exists(bak) and not FileAccess.file_exists(path):
++			DirAccess.rename_absolute(bak, path)
++		push_error("Impossible d'activer la sauvegarde : %s (err %d)" % [path, swap])
++		return false
+ 	return true
+ 
+ 
+diff --git a/game/scripts/hub.gd b/game/scripts/hub.gd
+index d62e0be..0027cd9 100644
+--- a/game/scripts/hub.gd
++++ b/game/scripts/hub.gd
+@@ -3,6 +3,10 @@ extends Control
+ const MapModeScript := preload("res://scripts/maps/map_mode.gd")
+ const MapCardScene := preload("res://scenes/hub/panels/map_card.tscn")
+ const BotCardScene := preload("res://scenes/hub/panels/bot_card.tscn")
++const CharacterCardScene := preload("res://scenes/hub/panels/character_card.tscn")
++const ScenarioCardScene := preload("res://scenes/hub/panels/scenario_card.tscn")
++## Nombre de vignettes par section des onglets Accueil (au-delà : « tout voir »).
++const HOME_SECTION_LIMIT := 6
+ 
+ @onready var tab_container: TabContainer = %TabContainer
+ @onready var tab_nav: HBoxContainer = %TabNav
+@@ -140,15 +144,115 @@ func _populate_hub_data() -> void:
+ 	var gen_chars := GameData.get_characters("general")
+ 	var gen_scns := GameData.get_scenarios("", "general")
+ 	adv_summary_lbl.text = "👥 %d héros créés · 📜 %d scénarios d'aventure disponibles" % [gen_chars.size(), gen_scns.size()]
+-	
++	_render_home_sections(adv_summary_lbl, "general")
++
+ 	# Stats enquêtes
+ 	var inv_chars := GameData.get_characters("investigation")
+ 	var inv_scns := GameData.get_scenarios("", "investigation")
+ 	inv_summary_lbl.text = "🔍 %d enquêteurs · 📁 %d dossiers d'enquête disponibles" % [inv_chars.size(), inv_scns.size()]
+-	
++	_render_home_sections(inv_summary_lbl, "investigation")
++
+ 	_render_bots()
+ 	_render_maps_tab()
+ 
++# ---------------------------------------------------------------------------
++# Onglets Accueil — vignettes cliquables (audit UI/UX P1 « hub riche »)
++# ---------------------------------------------------------------------------
++
++## Sections « héros » et « scénarios » sous les boutons d'action d'un onglet
++## Accueil. `anchor` = le label de synthèse de l'onglet ; sa remontée donne le
++## VBox d'accueil (`Label → HeroVBox → HeroCard → VBox`).
++func _render_home_sections(anchor: Label, roster: String) -> void:
++	var vbox: VBoxContainer = anchor.get_parent().get_parent().get_parent()
++	var old := vbox.get_node_or_null("HomeSections")
++	if old != null:
++		vbox.remove_child(old)
++		old.queue_free()
++	var root := VBoxContainer.new()
++	root.name = "HomeSections"
++	root.add_theme_constant_override("separation", 14)
++	vbox.add_child(root)
++
++	var chars: Array = GameData.get_characters(roster)
++	var scns: Array = GameData.get_scenarios("", roster)
++	_add_home_section(
++		root,
++		"🧙 Tes héros" if roster == "general" else "🔍 Tes enquêteurs",
++		chars,
++		_build_home_char_card.bind(roster),
++		"Ouvrir l'éditeur",
++		func(): GameData.go_to_character_editor(roster)
++	)
++	_add_home_section(
++		root,
++		"📜 Scénarios prêts à jouer",
++		scns,
++		_build_home_scenario_card,
++		"Voir la bibliothèque",
++		func(): GameData.go_to_scenario_list(roster)
++	)
++
++func _add_home_section(root: VBoxContainer, title: String, entries: Array,
++		card_builder: Callable, more_label: String, more_cb: Callable) -> void:
++	var section := VBoxContainer.new()
++	section.add_theme_constant_override("separation", 8)
++	section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++
++	var header_row := HBoxContainer.new()
++	var header := Label.new()
++	header.text = title
++	header.add_theme_color_override("font_color", ThemeColors.GOLD_LIGHT)
++	header.add_theme_font_size_override("font_size", 16)
++	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	header_row.add_child(header)
++	if not entries.is_empty():
++		var more := Button.new()
++		more.text = "%s (%d) →" % [more_label, entries.size()]
++		more.theme_type_variation = &"GhostButton"
++		more.pressed.connect(more_cb)
++		header_row.add_child(more)
++	section.add_child(header_row)
++
++	if entries.is_empty():
++		var empty := Label.new()
++		empty.text = "Rien pour l'instant — les éléments créés apparaîtront ici."
++		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++		empty.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
++		section.add_child(empty)
++	else:
++		var flow := HFlowContainer.new()
++		flow.add_theme_constant_override("h_separation", 12)
++		flow.add_theme_constant_override("v_separation", 12)
++		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++		var shown := 0
++		for entry in entries:
++			if shown >= HOME_SECTION_LIMIT:
++				break
++			if typeof(entry) == TYPE_DICTIONARY:
++				card_builder.call(flow, entry)
++				shown += 1
++		section.add_child(flow)
++	root.add_child(section)
++
++## Vignette héros compacte : un clic ouvre la fiche dans l'éditeur.
++func _build_home_char_card(flow: HFlowContainer, entry: Variant, roster: String) -> void:
++	var card := CharacterCardScene.instantiate()
++	card.setup(entry, true)
++	var entry_id := str(entry.get("id", ""))
++	var as_bot := str(entry.get("_entityKind", "")) == "bot"
++	card.edit_pressed.connect(func(_e, _b): GameData.go_to_character_editor(
++		roster, "bot" if as_bot else "player", entry_id))
++	flow.add_child(card)
++
++## Vignette scénario compacte : Lancer → setup pré-rempli, Modifier → éditeur.
++func _build_home_scenario_card(flow: HFlowContainer, entry: Variant) -> void:
++	var card := ScenarioCardScene.instantiate()
++	card.setup(entry, true)
++	var scn_id := str(entry.get("id", ""))
++	card.play_pressed.connect(func(_id): GameData.go_to_game_setup("", scn_id))
++	card.edit_pressed.connect(func(_id): GameData.go_to_scenario_editor(scn_id))
++	flow.add_child(card)
++
+ func _setup_maps_sort() -> void:
+ 	maps_sort.clear()
+ 	maps_sort.add_item("Titre (A → Z)", 0)
+@@ -373,6 +477,7 @@ func _preview_map(map_id: String) -> void:
+ func _edit_map(map_id: String) -> void:
+ 	MapData.preview_map_id = map_id
+ 	MapData.editor_mode = "edit"
++	get_tree().set_meta("editor_show_tutorial", true)
+ 	get_tree().change_scene_to_file("res://scenes/map_viewer.tscn")
+ 
+ func _create_map(roster: String, map_kind: String) -> void:
+@@ -382,6 +487,7 @@ func _create_map(roster: String, map_kind: String) -> void:
+ 	var map := MapData.create_blank_map("Nouvelle carte %s" % kind_label, roster, map_kind)
+ 	MapData.preview_map_id = map.get("id", "")
+ 	MapData.editor_mode = "edit"
++	get_tree().set_meta("editor_show_tutorial", true)
+ 	get_tree().change_scene_to_file("res://scenes/map_viewer.tscn")
+ 
+ func _create_complex_map(roster: String) -> void:
+@@ -391,6 +497,7 @@ func _create_complex_map(roster: String) -> void:
+ 	var map := MapData.create_complex_map(label, roster, "local", 24, 16)
+ 	MapData.preview_map_id = map.get("id", "")
+ 	MapData.editor_mode = "edit"
++	get_tree().set_meta("editor_show_tutorial", true)
+ 	get_tree().change_scene_to_file("res://scenes/map_viewer.tscn")
+ 
+ func _ask_delete_map(map_id: String, title: String) -> void:
+diff --git a/game/scripts/hub/panels/character_card.gd b/game/scripts/hub/panels/character_card.gd
+index 86a9726..9bc6ed7 100644
+--- a/game/scripts/hub/panels/character_card.gd
++++ b/game/scripts/hub/panels/character_card.gd
+@@ -16,7 +16,7 @@ func _on_locale_changed(_locale: String) -> void:
+ 	if not _entry.is_empty():
+ 		setup(_entry)
+ 
+-func setup(c: Dictionary) -> void:
++func setup(c: Dictionary, compact: bool = false) -> void:
+ 	if not is_node_ready():
+ 		await ready
+ 	_entry = c.duplicate(true)
+@@ -36,5 +36,8 @@ func setup(c: Dictionary) -> void:
+ 
+ 	var edit := add_action("Modifier")
+ 	edit.pressed.connect(func(): edit_pressed.emit(_entry, _is_bot))
++	if compact:
++		# Carte de lancement rapide (hub) : ouvrir la fiche, pas la gérer ici.
++		return
+ 	var del := add_action("Supprimer", "DangerButton")
+ 	del.pressed.connect(func(): delete_pressed.emit(str(_entry.get("id", "")), _is_bot))
+diff --git a/game/scripts/hub/panels/pooling_panel.gd b/game/scripts/hub/panels/pooling_panel.gd
+index ff8aa11..59c8c86 100644
+--- a/game/scripts/hub/panels/pooling_panel.gd
++++ b/game/scripts/hub/panels/pooling_panel.gd
+@@ -29,6 +29,7 @@ func _ready() -> void:
+ 	%BtnLeaveRoom.pressed.connect(_on_leave_room_pressed)
+ 	%BtnPoolingRegisterChar.pressed.connect(_on_pooling_register_char_pressed)
+ 	btn_launch_pooling.pressed.connect(_on_launch_pooling_pressed)
++	%AdvancedToggle.toggled.connect(func(on: bool): pooling_url_input.get_parent().visible = on)
+ 
+ 	MultiplayerManager.room_updated.connect(_on_pooling_room_updated)
+ 	MultiplayerManager.room_left.connect(_on_pooling_room_left)
+@@ -272,7 +273,8 @@ func _update_pooling_status() -> void:
+ 		pooling_status_lbl.text = tr("● Pooling connecté (%s%s%s)") % [MultiplayerManager.player_name, role_hint, room_hint]
+ 		pooling_status_lbl.add_theme_color_override("font_color", ThemeColors.SUCCESS)
+ 	else:
+-		pooling_status_lbl.text = tr("○ Non connecté — lancez npm run dev dans server/")
++		pooling_status_lbl.text = tr("○ Non connecté")
++		pooling_status_lbl.tooltip_text = tr("Serveur de salon local : lancez npm run dev dans server/")
+ 		pooling_status_lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
+ 	_update_pooling_role_ui()
+ 
+diff --git a/game/scripts/hub/panels/scenario_card.gd b/game/scripts/hub/panels/scenario_card.gd
+index e6a8f80..4e0462c 100644
+--- a/game/scripts/hub/panels/scenario_card.gd
++++ b/game/scripts/hub/panels/scenario_card.gd
+@@ -28,7 +28,7 @@ func _on_locale_changed(_locale: String) -> void:
+ 	if not _scn.is_empty():
+ 		setup(_scn)
+ 
+-func setup(scn: Dictionary) -> void:
++func setup(scn: Dictionary, compact: bool = false) -> void:
+ 	if not is_node_ready():
+ 		await ready
+ 	_scn = scn.duplicate(true)
+@@ -62,16 +62,19 @@ func setup(scn: Dictionary) -> void:
+ 	_btn_play.pressed.connect(func(): play_pressed.emit(scn_id))
+ 	var edit := add_action("✏️ Modifier", "", true)
+ 	edit.pressed.connect(func(): edit_pressed.emit(scn_id))
++
++	var is_draft := GameData.is_draft_scenario(scn)
++	var can_unpublish := GameData.is_catalog_scenario(scn) and not GameData.DEMO_SCENARIO_IDS.has(scn_id)
++	_btn_play.visible = not is_draft
++	if compact:
++		# Carte de lancement rapide (hub) : lancer / modifier, pas de gestion.
++		return
+ 	_menu = add_overflow([
+ 		"👁 Voir détails",
+ 		"📚 Publier dans le catalogue",
+ 		"📝 Remettre en brouillon",
+ 		"🗑 Supprimer",
+ 	])
+-
+-	var is_draft := GameData.is_draft_scenario(scn)
+-	var can_unpublish := GameData.is_catalog_scenario(scn) and not GameData.DEMO_SCENARIO_IDS.has(scn_id)
+-	_btn_play.visible = not is_draft
+ 	set_overflow_enabled(_menu, MENU_PUBLISH, is_draft)
+ 	set_overflow_enabled(_menu, MENU_UNPUBLISH, can_unpublish)
+ 
+diff --git a/game/scripts/maps/complex_map_engine_3d.gd b/game/scripts/maps/complex_map_engine_3d.gd
+index 7960daa..93e0785 100644
+--- a/game/scripts/maps/complex_map_engine_3d.gd
++++ b/game/scripts/maps/complex_map_engine_3d.gd
+@@ -2144,7 +2144,7 @@ func _update_camera_debug() -> void:
+ 		_camera_debug_lbl.position = Vector2(12, 74)
+ 		_camera_debug_lbl.z_index = 100
+ 		_camera_debug_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+-		_camera_debug_lbl.add_theme_font_size_override("font_size", 11)
++		_camera_debug_lbl.add_theme_font_size_override("font_size", 12)
+ 		_camera_debug_lbl.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
+ 		_camera_debug_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+ 		_camera_debug_lbl.add_theme_constant_override("outline_size", 4)
+@@ -3702,6 +3702,10 @@ func _gui_input(event: InputEvent) -> void:
+ 					accept_event()
+ 	elif event is InputEventMouseMotion:
+ 		var motion := event as InputEventMouseMotion
++		# Curseur contextuel de l'outil (P2.15) — écrit ici, dans le flux d'input
++		# natif du moteur (cf. `editor_tool_cursor`).
++		if not _pan_dragging and _token_drag == null and _dice == null:
++			mouse_default_cursor_shape = editor_tool_cursor
+ 		if _token_press_candidate != null and _token_drag == null:
+ 			if _drag_start.distance_to(motion.position) >= DRAG_THRESHOLD:
+ 				_token_drag = _token_press_candidate
+@@ -4427,6 +4431,12 @@ func _fog_brush_cells(cx: int, cy: int, radius: int) -> Array:
+ 				cells.append("%d,%d" % [x, y])
+ 	return cells
+ 
++## Curseur de l'outil éditeur courant (P2.15). Simple variable : c'est le
++## moteur qui l'applique à `mouse_default_cursor_shape` depuis son `_gui_input`
++## (les écritures externes de cette propriété pendant un flux d'input font
++## planter Godot 4.7 en natif — signal 11 constaté en headless).
++var editor_tool_cursor: int = Control.CURSOR_ARROW
++
+ func _update_area_hover(screen_pos: Vector2) -> void:
+ 	if editor_mode:
+ 		return
+diff --git a/game/scripts/maps/editor/map_editor_construction.gd b/game/scripts/maps/editor/map_editor_construction.gd
+index 6e96e23..37ae463 100644
+--- a/game/scripts/maps/editor/map_editor_construction.gd
++++ b/game/scripts/maps/editor/map_editor_construction.gd
+@@ -21,401 +21,150 @@ const OrganicScatterScript := preload("res://scripts/maps/construction/organic_s
+ const WaveFunctionCollapseScript := preload("res://scripts/maps/construction/wave_function_collapse.gd")
+ const ProceduralSceneGeneratorScript := preload("res://scripts/maps/construction/procedural_scene_generator.gd")
+ const ProceduralCityScript := preload("res://scripts/maps/construction/procedural_city.gd")
++const ConstructionDefs := preload("res://scripts/maps/editor/construction/construction_defs.gd")
+ 
+-const ROOF_STYLES := [
+-	{"label": "Tuiles (2 pans)", "path": "res://assets/objects3d/buildings/toit_2pentes.glb"},
+-	{"label": "Chaume", "path": "res://assets/objects3d/buildings/toit_chaume.glb"},
+-	{"label": "Croupe", "path": "res://assets/objects3d/buildings/toit_croupe.glb"},
+-	{"label": "Appentis", "path": "res://assets/objects3d/buildings/toit_appentis.glb"},
+-]
+-const FLOOR_MATERIALS := [
+-	{"label": "Pierre", "id": 2}, {"label": "Terre", "id": 1},
+-	{"label": "Herbe", "id": 0}, {"label": "Sable", "id": 4}, {"label": "Neige", "id": 3},
+-]
+-const FENCE_STYLES := [
+-	{"label": "Barrière", "path": "res://assets/objects3d/props/barriere.glb"},
+-	{"label": "Clôture basse", "path": "res://assets/objects3d/props/cloture_basse.glb"},
+-	{"label": "Palissade", "path": "res://assets/objects3d/props/palissade.glb"},
+-]
+ ## Styles du tracé organique (freehand) — modules orientés sur la tangente.
+-const ORGANIC_STYLES := [
+-	{"label": "Mur 3D", "path": "res://assets/objects3d/buildings/mur.glb"},
+-	{"label": "Clôture basse", "path": "res://assets/objects3d/props/cloture_basse.glb"},
+-	{"label": "Palissade", "path": "res://assets/objects3d/props/palissade.glb"},
+-	{"label": "Barrière", "path": "res://assets/objects3d/props/barriere.glb"},
+-]
+-const FURNITURE_PRESETS := [	{"id": "salle", "label": "Salle commune", "items": [
+-		["table_tabourets", 0.0, 0.0, 0.0], ["banc", 1.9, 0.7, 90.0],
+-		["tonneau", -1.7, 0.8, 0.0], ["tapis", 0.0, 1.5, 0.0],
+-	]},
+-	{"id": "chambre", "label": "Chambre", "items": [
+-		["lit", 0.0, 0.0, 0.0], ["caisse", 1.6, 0.6, 0.0], ["tapis", -1.2, 1.0, 0.0],
+-	]},
+-	{"id": "comptoir", "label": "Comptoir", "items": [
+-		["comptoir", 0.0, 0.0, 0.0], ["tonneau", -1.5, 0.8, 0.0],
+-		["tonneau_couche", 1.5, 0.8, 20.0], ["banniere", 0.0, -1.4, 0.0],
+-	]},
+-	{"id": "campement", "label": "Campement", "items": [
+-		["botte_foin", 0.0, 0.0, 0.0], ["tas_de_bois", 1.4, 0.6, 0.0],
+-		["banc", -1.3, 0.7, 90.0], ["tonneau", 0.2, 1.5, 0.0],
+-	]},
+-]
+ 
+ ## Murs 3D modulaires : le module « mur » fait ~2,36 cases, le coin L ~2,1 × 1,7.
+ ## Le pavage d'une rangée est exact (dernier module ajusté) pour que les
+ ## extrémités tombent pile sur les voisines, quel que soit le tracé.
+-const WALL_ASSET := "res://assets/objects3d/buildings/mur.glb"
+-const WALL_CORNER_ASSET := "res://assets/objects3d/buildings/mur_coin.glb"
+ ## Rayon d'accroche d'une extrémité de mur sur le réseau existant (cases).
+-const WALL_SNAP_RADIUS := 0.85
+ ## Tolérance pour considérer que deux murs partagent une extrémité (cases).
+-const WALL_JOIN_EPS := 0.4
+ ## Longueur minimale d'un module / d'une rangée de murs (cases).
+-const WALL_MIN_LENGTH := 0.5
+-const WALL_MIN_SEGMENT := 0.4
+-const STACK_EPSILON := 0.012
+ ## Longueur maximale d'un module étiré à la poignée (garde-fou, cases).
+-const WALL_MAX_SEGMENT := 120.0
++
++## Éditeur propriétaire (Control) — non typé pour éviter le cycle de preload.
++
++const ROOF_STYLES := ConstructionDefs.ROOF_STYLES
++const FLOOR_MATERIALS := ConstructionDefs.FLOOR_MATERIALS
++const FENCE_STYLES := ConstructionDefs.FENCE_STYLES
++const ORGANIC_STYLES := ConstructionDefs.ORGANIC_STYLES
++const FURNITURE_PRESETS := ConstructionDefs.FURNITURE_PRESETS
++const WALL_ASSET := ConstructionDefs.WALL_ASSET
++const WALL_CORNER_ASSET := ConstructionDefs.WALL_CORNER_ASSET
++const WALL_SNAP_RADIUS := ConstructionDefs.WALL_SNAP_RADIUS
++const WALL_JOIN_EPS := ConstructionDefs.WALL_JOIN_EPS
++const WALL_MIN_LENGTH := ConstructionDefs.WALL_MIN_LENGTH
++const WALL_MIN_SEGMENT := ConstructionDefs.WALL_MIN_SEGMENT
++const STACK_EPSILON := ConstructionDefs.STACK_EPSILON
++const WALL_MAX_SEGMENT := ConstructionDefs.WALL_MAX_SEGMENT
++
++const WallBuilderScript := preload("res://scripts/maps/editor/construction/wall_builder.gd")
++const WallResizeScript := preload("res://scripts/maps/editor/construction/wall_resize.gd")
++const PolylineUtilsScript := preload("res://scripts/maps/editor/construction/polyline_utils.gd")
+ 
+ ## Éditeur propriétaire (Control) — non typé pour éviter le cycle de preload.
+ var _ed
+ 
++var _wall_builder = WallBuilderScript.new()
++var _wall_resize = WallResizeScript.new()
++var _polyline_utils = PolylineUtilsScript.new()
++
+ func setup(editor) -> void:
+ 	_ed = editor
+-func _create_wall(from: Vector2, to: Vector2) -> void:
+-	var delta := to - from
+-	var length := delta.length()
+-	if length < 0.4:
+-		return
+-	var id: String = _ed.doc.add_element({
+-		"x": (from.x + to.x) * 0.5, "y": (from.y + to.y) * 0.5,
+-		"w": length, "h": 0.25,
+-		"height": 1.4,
+-		"color": "#4a423a",
+-		"blocksSight": true,
+-		"label": "Mur",
+-		"layer": 2,
+-		"display": {"rotation": rad_to_deg(delta.angle())},
+-	}, DocumentScript.KIND_WALL, "Mur")
+-	_ed.doc.select_only(id)
++	_wall_builder.setup(editor)
++	_wall_resize.setup(editor)
++	_polyline_utils.setup(editor)
++
++## Débranche le gestionnaire `changed` de l'éditeur le temps d'une pose en masse
++## et renvoie le Callable à rebrancher (vide s'il n'était pas connecté).
++func _begin_bulk_edit() -> Callable:
++	if _ed == null or _ed.doc == null:
++		return Callable()
++	if _ed.has_method("_begin_sync_batch"):
++		_ed.call("_begin_sync_batch")
++	var handler := Callable(_ed, "_on_doc_changed")
++	if _ed.doc.changed.is_connected(handler):
++		_ed.doc.changed.disconnect(handler)
++		return handler
++	return Callable()
+ 
+-# ===========================================================================
+-# Murs 3D continus (façon Tiny Glade / Sims)
+-# ===========================================================================
+-#
+-# Principe : un tracé de mur est toujours posé **sur** le réseau existant.
+-#   1. Chaque extrémité s'aimante à l'extrémité d'un mur (prolongement ou coin L)
+-#      ou sur son flanc (jonction T) ;
+-#   2. la rangée est pavée exactement entre les deux extrémités aimantées : le
+-#      module vaut `longueur / nombre`, donc pas de trou ni de débordement ;
+-#   3. un coin L (`mur_coin.glb`) est posé automatiquement aux jonctions qui
+-#      changent de direction, avec la même convention de rotation que la Pièce 3D ;
+-#   4. un module qui recouvrirait un mur déjà posé est ignoré (pas de doublon).
++
++func _end_bulk_edit(handler: Callable) -> void:
++	if _ed != null and _ed.has_method("_end_sync_batch"):
++		_ed.call("_end_sync_batch")
++	if handler.is_valid() and _ed != null and _ed.doc != null \
++			and not _ed.doc.changed.is_connected(handler):
++		_ed.doc.changed.connect(handler)
++
++
++static func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
++	var ab := b - a
++	var len_sq := ab.length_squared()
++	if len_sq < 0.000001:
++		return p.distance_to(a)
++	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
++	return p.distance_to(a + ab * t)
++
++
++func _create_wall(from: Vector2, to: Vector2) -> void:
++	_wall_builder._create_wall(from, to)
+ 
+ func _is_wall_mesh(elem: Dictionary) -> bool:
+-	if str(elem.get("kind", "")) != DocumentScript.KIND_MESH:
+-		return false
+-	return str(elem.get("asset", "")).ends_with("mur.glb")
++	return _wall_builder._is_wall_mesh(elem)
+ 
+ func _wall_length(elem: Dictionary) -> float:
+-	var length := float(elem.get("sizeX", 0.0))
+-	if length > 0.0:
+-		return length
+-	return maxf(0.5, _mesh_bounds_cells(str(elem.get("asset", WALL_ASSET)), 1.0).x)
++	return _wall_builder._wall_length(elem)
+ 
+ func _wall_rotation_rad(elem: Dictionary) -> float:
+-	var display: Dictionary = elem.get("display", {}) if elem.get("display") is Dictionary else {}
+-	return deg_to_rad(float(display.get("rotation", 0.0)))
++	return _wall_builder._wall_rotation_rad(elem)
+ 
+-## Extrémités monde `[a, b]` d'un module de mur.
+ func _wall_endpoints(elem: Dictionary) -> Array:
+-	var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
+-	var rad := _wall_rotation_rad(elem)
+-	var along := Vector2(cos(rad), sin(rad))
+-	var half := _wall_length(elem) * 0.5
+-	return [center - along * half, center + along * half]
++	return _wall_builder._wall_endpoints(elem)
+ 
+-## Aimantation d'un point sur le réseau de murs 3D.
+-## Renvoie `{point, kind: "free"|"endpoint"|"side", id, wall, host_dir}`.
+-## `host_dir` pointe depuis la jonction vers le centre du mur hôte.
+ func _snap_wall_point(point: Vector2, exclude_ids: Array = []) -> Dictionary:
+-	var best := {
+-		"point": point, "kind": "free", "id": "",
+-		"wall": {}, "host_dir": Vector2.ZERO,
+-	}
+-	var best_distance := WALL_SNAP_RADIUS
+-	for elem_variant in _ed.doc.elements_sorted():
+-		var elem: Dictionary = elem_variant
+-		if not _is_wall_mesh(elem):
+-			continue
+-		var elem_id := str(elem.get("id", ""))
+-		if exclude_ids.has(elem_id):
+-			continue
+-		var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
+-		var rad := _wall_rotation_rad(elem)
+-		var along := Vector2(cos(rad), sin(rad))
+-		# 1) Extrémité : prolongement (aligné) ou coin L (changement de direction).
+-		for endpoint_variant in _wall_endpoints(elem):
+-			var endpoint: Vector2 = endpoint_variant
+-			var distance := point.distance_to(endpoint)
+-			if distance < best_distance:
+-				best_distance = distance
+-				var host_dir := along if (center - endpoint).dot(along) >= 0.0 else -along
+-				best = {
+-					"point": endpoint, "kind": "endpoint", "id": elem_id,
+-					"wall": elem, "host_dir": host_dir,
+-				}
+-		# 2) Flanc : jonction en T (le point tombe sur la ligne médiane du mur).
+-		var half_length := _wall_length(elem) * 0.5
+-		var offset := point - center
+-		var along_offset := clampf(offset.dot(along), -half_length, half_length)
+-		var side_point := center + along * along_offset
+-		var side_distance := point.distance_to(side_point)
+-		if side_distance < best_distance:
+-			best_distance = side_distance
+-			best = {
+-				"point": side_point, "kind": "side", "id": elem_id,
+-				"wall": elem, "host_dir": along,
+-			}
+-	return best
++	return _wall_builder._snap_wall_point(point, exclude_ids)
+ 
+ func _snap_wall_endpoint(point: Vector2) -> Vector2:
+-	return _snap_wall_point(point).get("point", point)
++	return _wall_builder._snap_wall_endpoint(point)
+ 
+-## Plan d'une rangée : extrémités aimantées + pavage exact. Renvoie `valid=false`
+-## si le tracé est trop court. Utilisé aussi par l'aperçu et le statut.
+ func _wall_chain_plan(from: Vector2, to: Vector2) -> Dictionary:
+-	var snap_from := _snap_wall_point(from)
+-	var snap_to := _snap_wall_point(to)
+-	var a: Vector2 = snap_from.get("point", from)
+-	var b: Vector2 = snap_to.get("point", to)
+-	var delta := b - a
+-	var total := delta.length()
+-	var bounds := _mesh_bounds_cells(WALL_ASSET, 1.0)
+-	var nominal := maxf(1.0, bounds.x)
+-	var plan := {
+-		"valid": total >= WALL_MIN_LENGTH,
+-		"from": a, "to": b, "delta": delta, "total": total,
+-		"count": 1, "segment_len": total,
+-		"nominal_len": nominal, "depth": maxf(0.3, bounds.z),
+-		"rotation": rad_to_deg(atan2(delta.y, delta.x)),
+-		"start_snap": str(snap_from.get("kind", "free")),
+-		"end_snap": str(snap_to.get("kind", "free")),
+-		"start_wall": snap_from.get("wall", {}),
+-		"end_wall": snap_to.get("wall", {}),
+-		"start_host_dir": snap_from.get("host_dir", Vector2.ZERO),
+-		"end_host_dir": snap_to.get("host_dir", Vector2.ZERO),
+-	}
+-	if not bool(plan["valid"]):
+-		return plan
+-	var count := maxi(1, int(round(total / nominal)))
+-	plan["count"] = count
+-	plan["segment_len"] = total / float(count)
+-	return plan
+-
+-## Coins L à poser pour un plan : uniquement quand une extrémité s'aimante sur
+-## l'extrémité d'un mur hôte **non aligné** (un prolongement ne demande pas de coin).
++	return _wall_builder._wall_chain_plan(from, to)
++
+ func _wall_chain_corner_specs(plan: Dictionary) -> Array:
+-	var specs: Array = []
+-	if not bool(plan.get("valid", false)):
+-		return specs
+-	var delta: Vector2 = plan.get("delta", Vector2.ZERO)
+-	if delta.length() < 0.001:
+-		return specs
+-	var axis := delta.normalized()
+-	if str(plan.get("start_snap", "")) == "endpoint" and not (plan.get("start_wall", {}) as Dictionary).is_empty():
+-		var start_dir: Vector2 = plan.get("start_host_dir", Vector2.ZERO)
+-		if start_dir.length() > 0.1 and absf(axis.dot(start_dir)) < 0.5:
+-			specs.append({"point": plan["from"], "dir_a": axis, "dir_b": start_dir})
+-	if str(plan.get("end_snap", "")) == "endpoint" and not (plan.get("end_wall", {}) as Dictionary).is_empty():
+-		var end_dir: Vector2 = plan.get("end_host_dir", Vector2.ZERO)
+-		if end_dir.length() > 0.1 and absf(axis.dot(end_dir)) < 0.5:
+-			specs.append({"point": plan["to"], "dir_a": -axis, "dir_b": end_dir})
+-	return specs
+-
+-## Rotation du coin L (`mur_coin.glb`) pour couvrir deux directions sortantes.
+-## Au repos (rotation 0) ses deux bras regardent vers -X et -Y, comme la Pièce 3D.
++	return _wall_builder._wall_chain_corner_specs(plan)
++
+ func _wall_corner_rotation(dir_a: Vector2, dir_b: Vector2) -> float:
+-	var candidates: Array = [0.0, 90.0, 180.0, 270.0]
+-	if dir_a.length() > 0.01:
+-		candidates.append(rad_to_deg(atan2(-dir_a.y, -dir_a.x)))
+-	if dir_b.length() > 0.01:
+-		candidates.append(rad_to_deg(atan2(-dir_b.y, -dir_b.x)))
+-	var best_rotation := 0.0
+-	var best_score := -10.0
+-	for candidate_variant in candidates:
+-		var rotation := float(candidate_variant)
+-		var rad := deg_to_rad(rotation)
+-		var arm_x := Vector2(-1.0, 0.0).rotated(rad)
+-		var arm_y := Vector2(0.0, -1.0).rotated(rad)
+-		var score := maxf(arm_x.dot(dir_a) + arm_y.dot(dir_b),
+-			arm_x.dot(dir_b) + arm_y.dot(dir_a))
+-		if score > best_score:
+-			best_score = score
+-			best_rotation = rotation
+-	return best_rotation
+-
+-## Pose (ou réutilise) un coin de mur à une jonction. Renvoie son id.
++	return _wall_builder._wall_corner_rotation(dir_a, dir_b)
++
+ func _add_wall_junction_corner(point: Vector2, dir_a: Vector2, dir_b: Vector2,
+ 		elevation: float = 0.0) -> String:
+-	for elem_variant in _ed.doc.elements_sorted():
+-		var elem: Dictionary = elem_variant
+-		if str(elem.get("kind", "")) != DocumentScript.KIND_MESH:
+-			continue
+-		if not str(elem.get("asset", "")).ends_with("mur_coin.glb"):
+-			continue
+-		var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
+-		if center.distance_to(point) <= 0.2 \
+-				and absf(float(elem.get("elevation", 0.0)) - elevation) <= 0.05:
+-			return str(elem.get("id", ""))
+-	var bounds := _mesh_bounds_cells(WALL_CORNER_ASSET, 1.0)
+-	return _ed.doc.add_element({
+-		"x": point.x, "y": point.y,
+-		"w": bounds.x, "h": bounds.z,
+-		"sizeX": bounds.x, "sizeY": _ed._wall_height, "sizeZ": bounds.z,
+-		"asset": WALL_CORNER_ASSET,
+-		"elevation": elevation, "followTerrain": true, "tiltToTerrain": false,
+-		"label": "Coin de mur 3D", "layer": 1,
+-		"display": {"rotation": _wall_corner_rotation(dir_a, dir_b), "scale": 1.0},
+-	}, DocumentScript.KIND_MESH, "Coin de mur 3D")
+-
+-## Retour de construction pendant le tracé : nombre de modules, longueur,
+-## accroches actives et coin L prévu. Branché sur le statut et l'aperçu.
++	return _wall_builder._add_wall_junction_corner(point, dir_a, dir_b, elevation)
++
+ func _update_wall_draw_status(from: Vector2, to: Vector2) -> void:
+-	var plan := _wall_chain_plan(from, to)
+-	if not bool(plan.get("valid", false)):
+-		_ed._set_status("Mur 3D : tracé trop court (%.2f case)." % (to - from).length())
+-		return
+-	var snaps: Array = []
+-	if str(plan.get("start_snap", "free")) != "free":
+-		snaps.append("accroche départ")
+-	if str(plan.get("end_snap", "free")) != "free":
+-		snaps.append("accroche fin")
+-	var corners := _wall_chain_corner_specs(plan)
+-	var extra := ""
+-	if not snaps.is_empty():
+-		extra += " · " + ", ".join(snaps)
+-	if not corners.is_empty():
+-		extra += " · coin L"
+-	_ed._set_status("Mur 3D : %d segment(s) de %.2f · hauteur %.2f%s" % [
+-		int(plan["count"]), float(plan["segment_len"]), _ed._wall_height, extra])
+-
+-## Vrai si un module de mur déjà posé recouvre ce segment (évite les doublons).
+-## Un mur de hauteur différente n'est pas considéré comme un doublon : on peut
+-## volontairement superposer un module plus haut ou plus bas au même endroit.
++	_wall_builder._update_wall_draw_status(from, to)
++
+ func _wall_segment_overlaps(center: Vector2, rotation_deg: float, length: float,
+ 		height: float = -1.0) -> bool:
+-	var rad := deg_to_rad(rotation_deg)
+-	var axis := Vector2(cos(rad), sin(rad))
+-	for elem_variant in _ed.doc.elements_sorted():
+-		var elem: Dictionary = elem_variant
+-		if not _is_wall_mesh(elem):
+-			continue
+-		if height >= 0.0 and absf(float(elem.get("sizeY", 0.0)) - height) > 0.05:
+-			continue
+-		var other_axis := Vector2(cos(_wall_rotation_rad(elem)), sin(_wall_rotation_rad(elem)))
+-		if absf(other_axis.dot(axis)) < 0.98:
+-			continue
+-		var other_center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
+-		var offset := center - other_center
+-		var along := offset.dot(axis)
+-		var perpendicular := absf(offset.dot(Vector2(-axis.y, axis.x)))
+-		if perpendicular > 0.2:
+-			continue
+-		var other_length := _wall_length(elem)
+-		var overlap := minf(along + length * 0.5, other_length * 0.5) \
+-			- maxf(along - length * 0.5, -other_length * 0.5)
+-		if overlap > 0.2:
+-			return true
+-	return false
+-
+-## Mur continu lissé : un seul panneau étiré sur tout le tracé, sans les
+-## micro-segments qui donnaient un aspect « escalier » aux angles.
++	return _wall_builder._wall_segment_overlaps(center, rotation_deg, length, height)
++
+ func _create_mesh_wall_smooth(from: Vector2, to: Vector2, elevation: float = 0.0) -> void:
+-	var plan := _wall_chain_plan(from, to)
+-	if not bool(plan.get("valid", false)):
+-		_ed._set_status("Tracé de mur trop court.")
+-		return
+-	var total := float(plan["total"])
+-	var depth := float(plan["depth"])
+-	var rotation := float(plan["rotation"])
+-	var start: Vector2 = plan["from"]
+-	var end: Vector2 = plan["to"]
+-	var center := (start + end) * 0.5
+-	_ed.doc.begin_transaction()
+-	var id: String = _ed.doc.add_element({
+-		"x": center.x, "y": center.y,
+-		"w": total, "h": depth,
+-		"sizeX": total, "sizeY": _ed._wall_height, "sizeZ": depth,
+-		"asset": WALL_ASSET,
+-		"elevation": elevation, "followTerrain": true, "tiltToTerrain": false,
+-		"label": "Mur 3D", "layer": 1,
+-		"display": {"rotation": rotation, "scale": 1.0},
+-	}, DocumentScript.KIND_MESH, "Mur 3D")
+-	var ids: Array = [id]
+-	for corner_variant in _wall_chain_corner_specs(plan):
+-		var corner: Dictionary = corner_variant
+-		var corner_id := _add_wall_junction_corner(
+-			corner["point"], corner["dir_a"], corner["dir_b"], elevation)
+-		if not corner_id.is_empty() and not ids.has(corner_id):
+-			ids.append(corner_id)
+-	_ed.doc.set_selection(ids)
+-	_ed.doc.commit_transaction()
+-	_ed._set_status("Mur 3D lissé : %.2f case(s) · hauteur %.2f." % [total, _ed._wall_height])
++	_wall_builder._create_mesh_wall_smooth(from, to, elevation)
+ 
+-## Construction « Sims » : une rangée de murs 3D modulaires le long du tracé.
+-## Les extrémités s'aimantent au réseau existant, la rangée est pavée exactement
+-## et les coins L sont posés automatiquement.
+ func _create_mesh_wall_chain(from: Vector2, to: Vector2) -> void:
+-	var plan := _wall_chain_plan(from, to)
+-	if not bool(plan.get("valid", false)):
+-		_ed._set_status("Tracé de mur trop court.")
+-		return
+-	var segment_len := float(plan["segment_len"])
+-	var depth := float(plan["depth"])
+-	var rotation := float(plan["rotation"])
+-	var count := int(plan["count"])
+-	var start: Vector2 = plan["from"]
+-	var delta: Vector2 = plan["to"] - start
+-	var ids: Array = []
+-	var skipped := 0
+-	_ed.doc.begin_transaction()
+-	for index in range(count):
+-		var t := (float(index) + 0.5) / float(count)
+-		var pos := start + delta * t
+-		if _wall_segment_overlaps(pos, rotation, segment_len, _ed._wall_height):
+-			skipped += 1
+-			continue
+-		var id: String = _ed.doc.add_element({
+-			"x": pos.x, "y": pos.y,
+-			"w": segment_len, "h": depth,
+-			"sizeX": segment_len, "sizeY": _ed._wall_height, "sizeZ": depth,
+-			"asset": WALL_ASSET,
+-			"elevation": 0.0, "followTerrain": true, "tiltToTerrain": false,
+-			"label": "Mur 3D", "layer": 1,
+-			"display": {"rotation": rotation, "scale": 1.0},
+-		}, DocumentScript.KIND_MESH, "Mur 3D")
+-		ids.append(id)
+-	var corner_specs := _wall_chain_corner_specs(plan)
+-	for corner_variant in corner_specs:
+-		var corner: Dictionary = corner_variant
+-		var corner_id := _add_wall_junction_corner(
+-			corner["point"], corner["dir_a"], corner["dir_b"])
+-		if not corner_id.is_empty() and not ids.has(corner_id):
+-			ids.append(corner_id)
+-	_ed.doc.set_selection(ids)
+-	_ed.doc.commit_transaction()
+-	var parts: Array = ["%d segment(s)" % (count - skipped)]
+-	if not corner_specs.is_empty():
+-		parts.append("%d coin(s) L" % corner_specs.size())
+-	if skipped > 0:
+-		parts.append("%d déjà posé(s)" % skipped)
+-	_ed._set_status("Mur 3D : %s · hauteur %.2f." % [" · ".join(parts), _ed._wall_height])
+-
+-## Construit une pièce fermée : quatre rangées raccordées. Les coins L sont
+-## posés automatiquement par les jonctions (plus de coins manuels en double).
+-## Aplatit l'emprise d'un bâtiment avant d'y poser murs/toit. La hauteur cible
+-## est la moyenne des coins et du centre, pour ne pas enterrer le bâtiment.
++	_wall_builder._create_mesh_wall_chain(from, to)
++
++func _wall_attached_ids(elem: Dictionary) -> Array:
++	return _wall_resize._wall_attached_ids(elem)
++
++func _apply_wall_handle_resize(id: String, elem: Dictionary, grid: Vector2) -> void:
++	_wall_resize._apply_wall_handle_resize(id, elem, grid)
++
++func _move_attached_wall(wall_id: String, old_point: Vector2, new_point: Vector2, self_id: String) -> void:
++	_wall_resize._move_attached_wall(wall_id, old_point, new_point, self_id)
++
++func _slice_polyline(points: Array, start: float, end: float) -> Array:
++	return _polyline_utils._slice_polyline(points, start, end)
++
++func _point_on_polyline(points: Array, distance: float) -> Vector2:
++	return _polyline_utils._point_on_polyline(points, distance)
++
++# ===========================================================================
++# Section LEGACY (restaurée depuis HEAD le 2026-12-01) — à ré-extraire en
++# modules construction/ par la vague de split en cours. Ne pas dupliquer :
++# les murs/redimensionnement/polylignes sont déjà délégués ci-dessus.
++# ===========================================================================
++
+ func _flatten_build_footprint(from: Vector2, to: Vector2) -> void:
+ 	if not _ed._flatten_build_footprint:
+ 		return
+@@ -463,110 +212,7 @@ func _create_mesh_room(from: Vector2, to: Vector2, elevation: float = 0.0) -> vo
+ # ===========================================================================
+ 
+ ## Murs dont une extrémité touche une extrémité de `elem` (raccords partagés).
+-func _wall_attached_ids(elem: Dictionary) -> Array:
+-	var ids: Array = []
+-	var self_id := str(elem.get("id", ""))
+-	for endpoint_variant in _wall_endpoints(elem):
+-		var endpoint: Vector2 = endpoint_variant
+-		for other_variant in _ed.doc.elements_sorted():
+-			var other: Dictionary = other_variant
+-			if not _is_wall_mesh(other):
+-				continue
+-			var other_id := str(other.get("id", ""))
+-			if other_id == self_id or ids.has(other_id):
+-				continue
+-			for other_end_variant in _wall_endpoints(other):
+-				if (other_end_variant as Vector2).distance_to(endpoint) <= WALL_JOIN_EPS:
+-					ids.append(other_id)
+-					break
+-	return ids
+ 
+-## Étirement d'un mur à la poignée : l'extrémité opposée reste fixe (au lieu de
+-## dilater les deux), l'extrémité tirée s'aimante au réseau et les murs alignés
+-## qui partagent cette extrémité suivent (prolongement connecté). La hauteur et
+-## l'épaisseur du mur sont préservées : les raccords ne cassent pas.
+-func _apply_wall_handle_resize(id: String, elem: Dictionary, grid: Vector2) -> void:
+-	var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
+-	var rad := _wall_rotation_rad(elem)
+-	var axis := Vector2(cos(rad), sin(rad))
+-	var length := _wall_length(elem)
+-	var natural := _mesh_bounds_cells(str(elem.get("asset", WALL_ASSET)), 1.0)
+-	var height := float(elem.get("sizeY", 0.0))
+-	if height <= 0.0:
+-		height = natural.y
+-	var depth := float(elem.get("sizeZ", 0.0))
+-	if depth <= 0.0:
+-		depth = maxf(0.3, natural.z)
+-	var corner = clampi(int(_ed._handle_state.get("corner", 0)), 0, 3)
+-	var half_w := length * 0.5
+-	var half_h := maxf(0.1, float(elem.get("h", depth)) * 0.5)
+-	var corner_offsets := [
+-		Vector2(-half_w, -half_h), Vector2(half_w, -half_h),
+-		Vector2(half_w, half_h), Vector2(-half_w, half_h),
+-	]
+-	var local_corner: Vector2 = (corner_offsets[corner] as Vector2).rotated(rad)
+-	var side := 1.0 if local_corner.dot(axis) >= 0.0 else -1.0
+-	var pull_dir := axis * side
+-	var fixed_end := center - pull_dir * length * 0.5
+-	var old_end := center + pull_dir * length * 0.5
+-	var attached := _wall_attached_ids(elem)
+-	var skip_ids: Array = [id]
+-	skip_ids.append_array(attached)
+-	var new_length := clampf((grid - fixed_end).dot(pull_dir),
+-		WALL_MIN_SEGMENT, WALL_MAX_SEGMENT)
+-	var snap := _snap_wall_point(fixed_end + pull_dir * new_length, skip_ids)
+-	var snapped_type := str(snap.get("kind", "free"))
+-	if snapped_type != "free":
+-		new_length = clampf((snap.get("point", fixed_end) - fixed_end).dot(pull_dir),
+-			WALL_MIN_SEGMENT, WALL_MAX_SEGMENT)
+-	var new_end := fixed_end + pull_dir * new_length
+-	var new_center := fixed_end + pull_dir * new_length * 0.5
+-	_ed.doc.set_live_fields(id, {
+-		"x": new_center.x, "y": new_center.y,
+-		"w": new_length, "sizeX": new_length,
+-		"sizeY": height, "sizeZ": depth,
+-	})
+-	# Prolongement connecté : les murs alignés partagent l'extrémité déplacée.
+-	for attached_variant in attached:
+-		_move_attached_wall(str(attached_variant), old_end, new_end, id)
+-	var note := " · accroche" if snapped_type != "free" else ""
+-	if not attached.is_empty():
+-		note += " · %d mur(s) raccordé(s)" % attached.size()
+-	_ed._set_status("Mur : %.2f case(s), hauteur %.2f%s." % [new_length, height, note])
+-
+-## Déplace l'extrémité d'un mur voisin aligné (prolongement/raccourci connecté).
+-func _move_attached_wall(wall_id: String, old_point: Vector2, new_point: Vector2, self_id: String) -> void:
+-	var elem: Dictionary = _ed.doc.get_element(wall_id)
+-	if elem.is_empty() or not _is_wall_mesh(elem):
+-		return
+-	var self_elem: Dictionary = _ed.doc.get_element(self_id)
+-	var self_axis := Vector2(cos(_wall_rotation_rad(self_elem)), sin(_wall_rotation_rad(self_elem)))
+-	var endpoints := _wall_endpoints(elem)
+-	var near_index := -1
+-	for index in range(2):
+-		if (endpoints[index] as Vector2).distance_to(old_point) <= WALL_JOIN_EPS:
+-			near_index = index
+-			break
+-	if near_index < 0:
+-		return
+-	var axis := Vector2(cos(_wall_rotation_rad(elem)), sin(_wall_rotation_rad(elem)))
+-	# Seuls les murs quasi alignés suivent : un mur perpendiculaire garde son
+-	# orientation (le raccord en angle sera retravaillé par les coins).
+-	if absf(axis.dot(self_axis)) < 0.9:
+-		return
+-	var other_end: Vector2 = endpoints[1 - near_index]
+-	var near_end: Vector2 = endpoints[near_index]
+-	var toward_near := 1.0 if (near_end - other_end).dot(axis) >= 0.0 else -1.0
+-	var direction := axis * toward_near
+-	var new_length := clampf((new_point - other_end).dot(direction),
+-		WALL_MIN_SEGMENT, WALL_MAX_SEGMENT)
+-	var new_center := other_end + direction * new_length * 0.5
+-	_ed.doc.set_live_fields(wall_id, {
+-		"x": new_center.x, "y": new_center.y,
+-		"w": new_length, "sizeX": new_length,
+-	})
+-
+-## Maison rapide : enchaîne murs, dallage, toit et porte.
+ func _create_mesh_house(from: Vector2, to: Vector2) -> void:
+ 	var x0 := minf(from.x, to.x)
+ 	var x1 := maxf(from.x, to.x)
+@@ -620,6 +266,7 @@ func _create_mesh_house(from: Vector2, to: Vector2) -> void:
+ 	])
+ 
+ ## Chemin de terre : peint les cases le long du tracé, largeur réglable.
++
+ func _create_path(from: Vector2, to: Vector2) -> void:
+ 	var w = int(_ed.doc.map_data.get("width", 0))
+ 	var h = int(_ed.doc.map_data.get("height", 0))
+@@ -646,6 +293,7 @@ func _create_path(from: Vector2, to: Vector2) -> void:
+ 		_ed.doc.set_terrain_material(cell.x, cell.y, _ed._path_material, "Chemin")
+ 	_ed.doc.commit_transaction()
+ 	_ed._set_status("Chemin : %d case(s) peinte(s)." % touched.size())
++
+ func _create_mesh_fence(from: Vector2, to: Vector2) -> void:
+ 	var delta := to - from
+ 	var total := delta.length()
+@@ -698,6 +346,7 @@ func _organic_module_height(asset: String) -> float:
+ 	return natural.y if natural.y > 0.1 else _ed._wall_height
+ 
+ ## Accroche début/fin du tracé au réseau de murs existant (mur 3D uniquement).
++
+ func _snap_organic_endpoints(points: Array, asset: String) -> Array:
+ 	var out: Array = points.duplicate()
+ 	if not asset.ends_with("mur.glb") or out.size() < 2:
+@@ -708,6 +357,7 @@ func _snap_organic_endpoints(points: Array, asset: String) -> Array:
+ 
+ ## Construit une courbe organique en modules orientés tangente.
+ ## Renvoie les ids des modules (transaction unique, sélection finale).
++
+ func _build_organic_chain(points: Array) -> Array:
+ 	var ids: Array = []
+ 	if points.size() < 2:
+@@ -747,6 +397,7 @@ func _build_organic_chain(points: Array) -> Array:
+ 
+ ## Mur procédural : une seule entrée de mesh dont le tracé devient un vrai
+ ## ruban maillé (mitres), au lieu d'une suite de modules GLB.
++
+ func _build_procedural_wall(raw_points: Array) -> String:
+ 	var curve := OrganicPathScript.path_points(raw_points, {
+ 		"smoothing": _ed._organic_smoothing,
+@@ -820,6 +471,7 @@ func _build_procedural_fence(raw_points: Array) -> String:
+ 
+ ## Chemin peint dans le terrain : creusé, matière peinte avec bords irréguliers.
+ ## C'est le mode principal : pas de ruban flottant, le chemin épouse le relief.
++
+ func _paint_path_terrain(raw_points: Array) -> void:
+ 	var curve := OrganicPathScript.path_points(raw_points, {
+ 		"smoothing": _ed._organic_smoothing,
+@@ -838,7 +490,7 @@ func _paint_path_terrain(raw_points: Array) -> void:
+ 	_ed.doc.begin_transaction()
+ 	var restore: Dictionary = _ed.doc.carve_path(curve, width, _ed._proc_path_depth, "Chemin")
+ 	# Empilement des rubans : un chemin peint par-dessus un autre doit passer
+-	# AU-DESSUS (sinon les deux rubans sont coplanaires → z-fighting et le
++	# AU-DESSUS (sinon les deux rubans sont coplanaires ? z-fighting et le
+ 	# nouveau finit sous l'ancien). On compte les chemins déjà posés.
+ 	var path_stack := 0
+ 	for elem in _ed.doc.elements():
+@@ -954,7 +606,7 @@ func _finish_organic_stroke() -> void:
+ 		if not proc_id.is_empty():
+ 			_ed._set_status("Mur procédural : %.2f case(s), mesh continu." % length)
+ 			# Les nœuds du mesh sont déjà créés par la synchro ciblée « add » ;
+-			# le rafraîchissement terrain repose sans rebuild complet (≈1,5 s avant).
++			# le rafraîchissement terrain repose sans rebuild complet (˜1,5 s avant).
+ 			_ed._refresh_terrain_live()
+ 		_ed._refresh_panels()
+ 		_ed._refresh_overlay()
+@@ -1029,6 +681,7 @@ func _scatter_cell_available(cell: Vector2i) -> bool:
+ 	return true
+ 
+ ## Prépare un trait : graine déterministe, cases déjà occupées (_ed.doc + eau).
++
+ func _scatter_prepare_stroke() -> void:
+ 	_ed._scatter_active = true
+ 	_ed._scatter_ids = []
+@@ -1081,6 +734,7 @@ func _scatter_stamp(point: Vector2) -> void:
+ 		_scatter_try_place(point + Vector2(cos(angle), sin(angle)) * radius, point)
+ 
+ ## Mode « dans la zone » : remplit un disque de cases autour du pinceau.
++
+ func _scatter_stamp_zone(point: Vector2) -> void:
+ 	var center := Vector2i(int(round(point.x)), int(round(point.y)))
+ 	var radius = maxf(1.0, _ed._scatter_radius)
+@@ -1151,6 +805,7 @@ func _finish_scatter_stroke() -> void:
+ 	_ed._refresh_overlay()
+ 
+ ## Trait complet sur une polyligne (démo + tests) : une seule transaction.
++
+ func _scatter_stroke_points(points: Array) -> Array:
+ 	var ids: Array = []
+ 	if points.is_empty():
+@@ -1166,6 +821,7 @@ func _scatter_stroke_points(points: Array) -> Array:
+ 	return ids
+ 
+ ## Pose un escalier extérieur, adossé au mur 3D le plus proche si possible.
++
+ func _insert_stairs(grid: Vector2) -> void:
+ 	var wall: Dictionary = {}
+ 	var best := 2.5
+@@ -1213,6 +869,7 @@ func _insert_stairs(grid: Vector2) -> void:
+ 
+ ## Crée le lieu d'entrée d'une porte 3D, sa carte intérieure indépendante
+ ## (12 × 9, pièce de départ) et ouvre cette carte.
++
+ func _create_interior_at(grid: Vector2) -> void:
+ 	var door: Dictionary = {}
+ 	var best := 3.0
+@@ -1228,7 +885,7 @@ func _create_interior_at(grid: Vector2) -> void:
+ 			best = distance
+ 			door = elem
+ 	if door.is_empty():
+-		_ed._set_status("Intérieur : cliquez sur une porte 3D (🚪 Porte 3D).")
++		_ed._set_status("Intérieur : cliquez sur une porte 3D (?? Porte 3D).")
+ 		return
+ 	var parent_id = str(_ed.doc.map_data.get("id", ""))
+ 	if parent_id.is_empty():
+@@ -1253,7 +910,7 @@ func _create_interior_at(grid: Vector2) -> void:
+ 		"w": 2.4, "h": 2.4,
+ 		"shape": "rect",
+ 		"category": "building",
+-		"icon": "🚪",
++		"icon": "??",
+ 		"label": label,
+ 		"targetMapId": "",
+ 		"showCallout": true,
+@@ -1287,6 +944,7 @@ func _open_interior_map(map_id: String) -> void:
+ 	_ed._set_tool(ToolsScript.SELECT)
+ 
+ ## Construit une petite pièce de départ dans la carte intérieure.
++
+ func _build_starter_interior(child: Dictionary, parent_id: String) -> void:
+ 	var w := int(child.get("width", 12))
+ 	var h := int(child.get("height", 9))
+@@ -1335,7 +993,7 @@ func _build_starter_interior(child: Dictionary, parent_id: String) -> void:
+ 		"id": MapData.generate_id("area"),
+ 		"x": (x0 + x1) * 0.5, "y": float(h) - 1.0,
+ 		"w": 2.4, "h": 1.2, "shape": "rect", "category": "exit",
+-		"icon": "⬅", "label": "Sortie", "targetMapId": parent_id,
++		"icon": "?", "label": "Sortie", "targetMapId": parent_id,
+ 		"showCallout": true, "labelOffset": {"x": 0.0, "y": 1.2}, "layer": 5,
+ 	}]
+ 	MapData.update_map(child)
+@@ -1403,6 +1061,7 @@ func _insert_furniture(grid: Vector2) -> void:
+ 	_ed.doc.set_selection(ids)
+ 	_ed.doc.commit_transaction()
+ 	_ed._set_status("Meublé : %s (%d objets)." % [str(preset["label"]), ids.size()])
++
+ func _insert_window(grid: Vector2, target_elevation: float = -9999.0) -> void:
+ 	var wall: Dictionary = {}
+ 	var best := 2.5
+@@ -1507,6 +1166,7 @@ func _insert_window(grid: Vector2, target_elevation: float = -9999.0) -> void:
+ 	_ed._set_status("Fenêtre 3D posée%s." % (" avec ouverture réelle" if can_cut else " sur la façade (mur trop bas pour une ouverture)"))
+ 
+ ## Fenêtre dans un mur procédural : montants + appui + linteau procéduraux.
++
+ func _insert_window_procedural(wall: Dictionary, grid: Vector2) -> void:
+ 	var points := _procedural_world_points(wall)
+ 	if points.size() < 2:
+@@ -1653,6 +1313,7 @@ func _insert_door(grid: Vector2) -> void:
+ 	_ed.doc.commit_transaction()
+ 	_ed._set_status("Porte 3D insérée : ouverture %.2f, deux montants." % gap)
+ ## --- Ouverture de porte dans un mur procédural ---------------------------
++
+ func _nearest_procedural_wall(grid: Vector2) -> Dictionary:
+ 	var best: Dictionary = {}
+ 	var best_distance := 2.5
+@@ -1770,41 +1431,6 @@ func _add_procedural_wall_run(points: Array, template: Dictionary) -> void:
+ 		"display": {"rotation": 0.0, "scale": 1.0},
+ 	}, DocumentScript.KIND_MESH, "Mur procédural")
+ 
+-func _slice_polyline(points: Array, start: float, end: float) -> Array:
+-	if end <= start:
+-		return []
+-	var out: Array = []
+-	var walked := 0.0
+-	for i in range(points.size() - 1):
+-		var a: Vector2 = points[i]
+-		var b: Vector2 = points[i + 1]
+-		var seg_len := a.distance_to(b)
+-		if seg_len < 0.0001:
+-			continue
+-		var s0 := walked
+-		var s1 := walked + seg_len
+-		var from := maxf(start, s0)
+-		var to := minf(end, s1)
+-		if to > from:
+-			var p0 := a.lerp(b, (from - s0) / seg_len)
+-			var p1 := a.lerp(b, (to - s0) / seg_len)
+-			if out.is_empty() or (out[out.size() - 1] as Vector2).distance_to(p0) > 0.001:
+-				out.append(p0)
+-			out.append(p1)
+-		walked = s1
+-	return out
+-
+-func _point_on_polyline(points: Array, distance: float) -> Vector2:
+-	var walked := 0.0
+-	for i in range(points.size() - 1):
+-		var a: Vector2 = points[i]
+-		var b: Vector2 = points[i + 1]
+-		var seg_len := a.distance_to(b)
+-		if distance <= walked + seg_len:
+-			return a.lerp(b, clampf((distance - walked) / maxf(0.0001, seg_len), 0.0, 1.0))
+-		walked += seg_len
+-	return points[points.size() - 1]
+-
+ func _create_mesh_roof(from: Vector2, to: Vector2, elevation_offset: float = 0.0) -> void:
+ 	var x0 := minf(from.x, to.x)
+ 	var x1 := maxf(from.x, to.x)
+@@ -1843,6 +1469,7 @@ func _create_mesh_roof(from: Vector2, to: Vector2, elevation_offset: float = 0.0
+ 	_ed._set_status("Toit 3D : %d tuile(s), hauteur %.2f." % [ids.size(), _ed._roof_height])
+ 
+ ## Toit procédural : un seul mesh généré depuis l'emprise, avec débord.
++
+ func _create_procedural_roof(from: Vector2, to: Vector2, elevation_offset: float = 0.0) -> void:
+ 	var x0 := minf(from.x, to.x)
+ 	var x1 := maxf(from.x, to.x)
+@@ -1876,6 +1503,7 @@ func _create_procedural_roof(from: Vector2, to: Vector2, elevation_offset: float
+ 		width, depth, _ed._proc_roof_height])
+ 
+ ## Dallage : peint le sol intérieur en pierre et le nivelle (option).
++
+ func _create_floor(from: Vector2, to: Vector2) -> void:
+ 	var w = int(_ed.doc.map_data.get("width", 0))
+ 	var h = int(_ed.doc.map_data.get("height", 0))
+@@ -1905,6 +1533,7 @@ func _floor_material_label() -> String:
+ 
+ ## Pose un décor à l'échelle de son asset : une maison garde ses proportions,
+ ## on ne se retrouve pas avec une charrette carrée.
++
+ func _create_prop(grid: Vector2) -> void:
+ 	if _ed._prop_asset.is_empty():
+ 		_ed._set_status("Choisissez d'abord un décor dans la bibliothèque (onglet Biblio).")
+@@ -1937,6 +1566,7 @@ func _create_prop(grid: Vector2) -> void:
+ ## le décor posé comme objets 3D.
+ ## Peint des plaques de sol organiques (herbe / terre / pierre) avec WFC.
+ ## Donne immédiatement une carte moins « damier » avant la génération de scène.
++
+ func apply_wfc_ground(style_id: String) -> int:
+ 	var width := int(_ed.doc.map_data.get("width", 0))
+ 	var height := int(_ed.doc.map_data.get("height", 0))
+@@ -1972,6 +1602,7 @@ func apply_wfc_ground(style_id: String) -> int:
+ 	return changed
+ 
+ ## Ajoute des rochers Marching Cubes autour de la scène (décor organique).
++
+ func add_procedural_rocks(count: int = 4) -> int:
+ 	var width := int(_ed.doc.map_data.get("width", 0))
+ 	var height := int(_ed.doc.map_data.get("height", 0))
+@@ -2020,6 +1651,7 @@ func _generate_scene(_grid: Vector2) -> void:
+ ## soit ~200 rebuilds pour une cité. On la rejoue une seule fois à la fin, avec
+ ## l'union des couches sales accumulées pendant le bulk (étape a : trace seule,
+ ## le moteur reconfigure encore tout).
++
+ func _apply_scene_plan(plan: Dictionary) -> Dictionary:
+ 	var sync_handler := _begin_bulk_edit()
+ 	var width := int(_ed.doc.map_data.get("width", 0))
+@@ -2058,6 +1690,7 @@ func _apply_scene_plan(plan: Dictionary) -> Dictionary:
+ 	return counts
+ 
+ ## Vrai si le plan vient du style de scène « cite » (bâtiments GLB).
++
+ func _is_city_plan(plan: Dictionary) -> bool:
+ 	if str(plan.get("style", "")) == "cite":
+ 		return true
+@@ -2066,6 +1699,7 @@ func _is_city_plan(plan: Dictionary) -> bool:
+ ## Applique un plan de cité via le convertisseur **pur** : les mêmes éléments que
+ ## la carte démo générée au démarrage par `MapData` (aucune divergence éditeur /
+ ## Hub). Tout est ajouté dans la transaction ouverte par `_apply_scene_plan`.
++
+ func _apply_city_plan(plan: Dictionary, width: int, height: int) -> Dictionary:
+ 	var built: Dictionary = ProceduralCityScript.build_city_elements(plan, width, height)
+ 	var terrain: Dictionary = built.get("terrain", {})
+@@ -2076,6 +1710,7 @@ func _apply_city_plan(plan: Dictionary, width: int, height: int) -> Dictionary:
+ 	return (built.get("counts", {}) as Dictionary).duplicate()
+ 
+ ## Ajoute au document une liste d'éléments bruts `{elem, kind, note}`.
++
+ func _append_scene_elements(entries: Array) -> int:
+ 	var count := 0
+ 	for entry_variant in entries:
+@@ -2090,26 +1725,7 @@ func _append_scene_elements(entries: Array) -> int:
+ 
+ ## Débranche le gestionnaire `changed` de l'éditeur le temps d'une pose en masse
+ ## et renvoie le Callable à rebrancher (vide s'il n'était pas connecté).
+-func _begin_bulk_edit() -> Callable:
+-	if _ed == null or _ed.doc == null:
+-		return Callable()
+-	if _ed.has_method("_begin_sync_batch"):
+-		_ed.call("_begin_sync_batch")
+-	var handler := Callable(_ed, "_on_doc_changed")
+-	if _ed.doc.changed.is_connected(handler):
+-		_ed.doc.changed.disconnect(handler)
+-		return handler
+-	return Callable()
+-
+-func _end_bulk_edit(handler: Callable) -> void:
+-	if _ed != null and _ed.has_method("_end_sync_batch"):
+-		_ed.call("_end_sync_batch")
+-	if handler.is_valid() and _ed != null and _ed.doc != null \
+-			and not _ed.doc.changed.is_connected(handler):
+-		_ed.doc.changed.connect(handler)
+ 
+-## Pose les bâtiments GLB du plan et leurs modules empilés (toits/façades) via le
+-## convertisseur pur — comportement identique, code partagé avec la carte démo.
+ func _apply_scene_buildings(plan: Dictionary) -> Dictionary:
+ 	var width := int(_ed.doc.map_data.get("width", 0))
+ 	var height := int(_ed.doc.map_data.get("height", 0))
+@@ -2119,6 +1735,7 @@ func _apply_scene_buildings(plan: Dictionary) -> Dictionary:
+ 
+ ## Peint le sol du plan (rues rectangulaires, place, chemins) via le
+ ## convertisseur pur : une matière par case.
++
+ func _apply_scene_paths(plan: Dictionary) -> int:
+ 	var width := int(_ed.doc.map_data.get("width", 0))
+ 	var height := int(_ed.doc.map_data.get("height", 0))
+@@ -2178,6 +1795,7 @@ func _decorate_context(grid: Vector2) -> void:
+ 	_decorate_wall_context(wall)
+ 
+ ## Sème le décor d'un mur identifié et renvoie le nombre d'éléments créés.
++
+ func _decorate_wall_context(wall: Dictionary) -> int:
+ 	var endpoints := _wall_endpoints(wall)
+ 	if endpoints.size() < 2:
+@@ -2236,6 +1854,7 @@ func _decorate_wall_context(wall: Dictionary) -> int:
+ 	return ids.size()
+ 
+ ## Recalcule le décor associé à des murs déplacés/redimensionnés.
++
+ func _refresh_context_decor_for_walls(wall_ids: Array) -> void:
+ 	var wanted: Dictionary = {}
+ 	for id_variant in wall_ids:
+@@ -2262,6 +1881,7 @@ func _refresh_context_decor_for_walls(wall_ids: Array) -> void:
+ 
+ ## Décor de chemin : cherche une bordure de terre/chemin et sème herbes hautes
+ ## (buissons, rochers, haies) côté prairie.
++
+ func _decorate_path_context(grid: Vector2) -> bool:
+ 	var width := int(_ed.doc.map_data.get("width", 0))
+ 	var height := int(_ed.doc.map_data.get("height", 0))
+@@ -2328,6 +1948,7 @@ func _decorate_path_context(grid: Vector2) -> bool:
+ 	return true
+ 
+ ## Décor de berge : si le clic est près d'une rive, sème roseaux et nénuphars.
++
+ func _decorate_water_context(grid: Vector2) -> bool:
+ 	var water_level := float(_ed.doc.map_data.get("waterLevel", -1.0))
+ 	if water_level < 0.0:
+@@ -2418,17 +2039,9 @@ func _nearest_wall_element(grid: Vector2, radius: float) -> Dictionary:
+ 			best = elem
+ 	return best
+ 
+-static func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+-	var ab := b - a
+-	var len_sq := ab.length_squared()
+-	if len_sq < 0.000001:
+-		return p.distance_to(a)
+-	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+-	return p.distance_to(a + ab * t)
+-
+ func _create_mesh(grid: Vector2) -> void:
+ 	if _ed._mesh_asset.is_empty():
+-		_ed._set_status("Choisissez d'abord un objet 3D dans la bibliothèque (onglet Biblio → Objets 3D).")
++		_ed._set_status("Choisissez d'abord un objet 3D dans la bibliothèque (onglet Biblio ? Objets 3D).")
+ 		return
+ 	var asset = AssetLibraryScript.get_object3d_asset(_ed._mesh_asset)
+ 	var bounds = _mesh_bounds_cells(_ed._mesh_asset)
+@@ -2468,6 +2081,7 @@ func _create_mesh(grid: Vector2) -> void:
+ 
+ ## Vrai si cet asset peut être empilé automatiquement. Les modules de
+ ## construction (murs, toits, portes, fenêtres) ont leurs propres ancrages.
++
+ func _auto_stack_asset(asset: String) -> bool:
+ 	var lower := asset.to_lower()
+ 	if lower.begins_with("procedural://"):
+@@ -2480,6 +2094,7 @@ func _auto_stack_asset(asset: String) -> bool:
+ ## Dessus de l'objet posé qui recouvre le plus l'emprise donnée (en cases).
+ ## Sert à l'empilement automatique : une lanterne se pose sur une table, une
+ ## caisse sur une autre sans réglage manuel de l'élévation.
++
+ func _stack_top_at(pos: Vector2, footprint: Vector2) -> float:
+ 	var rect := Rect2(pos - footprint * 0.5, footprint)
+ 	var best := 0.0
+@@ -2511,6 +2126,7 @@ func _stack_top_at(pos: Vector2, footprint: Vector2) -> float:
+ 
+ ## Positionne automatiquement un module de toit/façade sur le bâtiment le plus
+ ## proche (manifeste Blender : anchor `roof` / `wall`, dimensions, hauteur).
++
+ func _snap_module_placement(asset_path: String, grid: Vector2) -> Dictionary:
+ 	var meta: Dictionary = AssetLibraryScript.get_object3d_meta(asset_path)
+ 	if meta.is_empty():
+@@ -2602,6 +2218,7 @@ func _snap_module_placement(asset_path: String, grid: Vector2) -> Dictionary:
+ 
+ ## Dimensions réelles d'un mesh (cases) : sizeX/Y/Z s'ils existent, sinon les
+ ## dimensions naturelles du GLB multipliées par display.scale.
++
+ func _mesh_actual_dimensions(elem: Dictionary) -> Vector3:
+ 	var asset_path := str(elem.get("asset", ""))
+ 	var display: Dictionary = elem.get("display", {}) if elem.get("display") is Dictionary else {}
+@@ -2620,6 +2237,7 @@ func _mesh_actual_dimensions(elem: Dictionary) -> Vector3:
+ 	return out
+ 
+ ## Dimensions (en cases) de la boîte englobante du GLB, échelle de pose incluse.
++
+ func _mesh_aabb_cells(asset_path: String, scale_factor: float = -1.0) -> AABB:
+ 	if asset_path.is_empty():
+ 		return AABB()
+@@ -2645,6 +2263,7 @@ func _mesh_aabb_cells(asset_path: String, scale_factor: float = -1.0) -> AABB:
+ 	return out
+ 
+ ## Dimensions (en cases) de la boîte englobante du GLB, échelle de pose incluse.
++
+ func _mesh_bounds_cells(asset_path: String, scale_factor: float = -1.0) -> Vector3:
+ 	if asset_path.is_empty():
+ 		return Vector3.ZERO
+@@ -2671,6 +2290,7 @@ func _mesh_bounds_cells(asset_path: String, scale_factor: float = -1.0) -> Vecto
+ 
+ ## Empreinte au sol (en cases) déduite de la boîte englobante du GLB : le MJ
+ ## n'a aucune dimension à saisir et la sélection colle au modèle.
++
+ func _mesh_footprint_cells(asset_path: String, scale_factor: float = -1.0) -> Vector2:
+ 	var bounds := _mesh_bounds_cells(asset_path, scale_factor)
+ 	if bounds == Vector3.ZERO:
+@@ -2685,3 +2305,4 @@ func _collect_mesh_aabbs(node: Node, xform: Transform3D, out: Array) -> void:
+ 		out.append(next_xform * (node as MeshInstance3D).get_aabb())
+ 	for child in node.get_children():
+ 		_collect_mesh_aabbs(child, next_xform, out)
++
+diff --git a/game/scripts/maps/editor/map_editor_environ_palette.gd b/game/scripts/maps/editor/map_editor_environ_palette.gd
+index a487c1a..cabf24d 100644
+--- a/game/scripts/maps/editor/map_editor_environ_palette.gd
++++ b/game/scripts/maps/editor/map_editor_environ_palette.gd
+@@ -82,7 +82,7 @@ func _row(caption: String, control: Control) -> HBoxContainer:
+ 	var lbl := Label.new()
+ 	lbl.text = caption
+ 	lbl.custom_minimum_size = Vector2(120, 0)
+-	lbl.add_theme_font_size_override("font_size", 10)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	row.add_child(lbl)
+ 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 	row.add_child(control)
+diff --git a/game/scripts/maps/editor/map_editor_esc_menu.gd b/game/scripts/maps/editor/map_editor_esc_menu.gd
+index b490978..f61e28e 100644
+--- a/game/scripts/maps/editor/map_editor_esc_menu.gd
++++ b/game/scripts/maps/editor/map_editor_esc_menu.gd
+@@ -11,6 +11,7 @@ signal redo_pressed
+ signal fit_view_pressed
+ signal clear_selection_pressed
+ signal settings_pressed
++signal tutorial_pressed
+ signal import_json_pressed
+ signal export_json_pressed
+ signal save_policy_selected(policy: String, label: String)
+@@ -40,6 +41,10 @@ func _ready() -> void:
+ 		hide()
+ 		settings_pressed.emit()
+ 	)
++	%BtnTutorial.pressed.connect(func():
++		hide()
++		tutorial_pressed.emit()
++	)
+ 	%BtnImportJson.pressed.connect(func():
+ 		hide()
+ 		import_json_pressed.emit()
+diff --git a/game/scripts/maps/editor/map_editor_history_panel.gd b/game/scripts/maps/editor/map_editor_history_panel.gd
+index b10b273..c8c4074 100644
+--- a/game/scripts/maps/editor/map_editor_history_panel.gd
++++ b/game/scripts/maps/editor/map_editor_history_panel.gd
+@@ -26,7 +26,7 @@ func _fill_shortcuts(host: VBoxContainer) -> void:
+ 		keys.text = str(entry["keys"])
+ 		keys.custom_minimum_size = Vector2(120, 0)
+ 		keys.theme_type_variation = &"HeadingLabel"
+-		keys.add_theme_font_size_override("font_size", 11)
++		keys.add_theme_font_size_override("font_size", 12)
+ 		line.add_child(keys)
+ 		var action := Label.new()
+ 		action.text = str(entry["action"])
+diff --git a/game/scripts/maps/editor/map_editor_inspector.gd b/game/scripts/maps/editor/map_editor_inspector.gd
+index 0c540a4..7671fae 100644
+--- a/game/scripts/maps/editor/map_editor_inspector.gd
++++ b/game/scripts/maps/editor/map_editor_inspector.gd
+@@ -146,7 +146,7 @@ func _build_multi(selected: Array) -> void:
+ 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+ 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 		btn.focus_mode = Control.FOCUS_NONE
+-		btn.add_theme_font_size_override("font_size", 11)
++		btn.add_theme_font_size_override("font_size", 12)
+ 		btn.tooltip_text = "Recadrer la vue sur cet élément (%.1f, %.1f)" % [
+ 			float(elem.get("x", 0.0)), float(elem.get("y", 0.0)),
+ 		]
+@@ -351,7 +351,7 @@ func _build_links(elem: Dictionary) -> void:
+ 		var lbl := Label.new()
+ 		lbl.text = "→ %s" % doc.get_element(target_id).get("label", target_id)
+ 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+-		lbl.add_theme_font_size_override("font_size", 11)
++		lbl.add_theme_font_size_override("font_size", 12)
+ 		lbl.clip_text = true
+ 		row.add_child(lbl)
+ 		var btn := Button.new()
+@@ -363,7 +363,7 @@ func _build_links(elem: Dictionary) -> void:
+ 		var source_id := str(source_variant)
+ 		var lbl := Label.new()
+ 		lbl.text = "← %s" % doc.get_element(source_id).get("label", source_id)
+-		lbl.add_theme_font_size_override("font_size", 11)
++		lbl.add_theme_font_size_override("font_size", 12)
+ 		lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 		add_child(lbl)
+ 
+@@ -375,7 +375,7 @@ func _layer_selector(current: int) -> void:
+ 	var row := _row()
+ 	var lbl := Label.new()
+ 	lbl.text = "Calque"
+-	lbl.add_theme_font_size_override("font_size", 11)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	row.add_child(lbl)
+ 	var option := OptionButton.new()
+@@ -448,7 +448,7 @@ func _prop_asset_preview(asset_path: String) -> void:
+ 	var pixels: Vector2i = MapAssetLibraryScript.image_size(asset_path)
+ 	var size_lbl := Label.new()
+ 	size_lbl.text = "%d × %d px" % [pixels.x, pixels.y] if pixels != Vector2i.ZERO else "image introuvable"
+-	size_lbl.add_theme_font_size_override("font_size", 10)
++	size_lbl.add_theme_font_size_override("font_size", 12)
+ 	size_lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	info.add_child(size_lbl)
+ 
+@@ -754,7 +754,7 @@ func _action_button(parent: Control, text: String, tooltip: String, action: Call
+ 	btn.focus_mode = Control.FOCUS_NONE
+ 	btn.custom_minimum_size = Vector2(0, 26)
+ 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+-	btn.add_theme_font_size_override("font_size", 11)
++	btn.add_theme_font_size_override("font_size", 12)
+ 	if not variation.is_empty():
+ 		btn.theme_type_variation = StringName(variation)
+ 	btn.pressed.connect(action)
+@@ -830,7 +830,7 @@ func _add_note(text: String) -> void:
+ 	var lbl := Label.new()
+ 	lbl.text = text
+ 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+-	lbl.add_theme_font_size_override("font_size", 11)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	add_child(lbl)
+ 
+@@ -838,7 +838,7 @@ func _text_button(parent: Control, text: String, action: Callable) -> Button:
+ 	var btn := Button.new()
+ 	btn.text = text
+ 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+-	btn.add_theme_font_size_override("font_size", 11)
++	btn.add_theme_font_size_override("font_size", 12)
+ 	btn.pressed.connect(action)
+ 	parent.add_child(btn)
+ 	return btn
+@@ -860,7 +860,7 @@ func _spin(parent: HBoxContainer, label_text: String, min_v: float, max_v: float
+ 	parent.add_child(col)
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+-	lbl.add_theme_font_size_override("font_size", 10)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	col.add_child(lbl)
+ 	var spin := SpinBox.new()
+@@ -878,7 +878,7 @@ func _check(parent: HBoxContainer, label_text: String, value: bool, on_change: C
+ 	var check := CheckBox.new()
+ 	check.text = label_text
+ 	check.set_pressed_no_signal(value)
+-	check.add_theme_font_size_override("font_size", 11)
++	check.add_theme_font_size_override("font_size", 12)
+ 	check.toggled.connect(func(on): on_change.call(on))
+ 	parent.add_child(check)
+ 	return check
+@@ -888,7 +888,7 @@ func _line_edit(label_text: String, value: String, on_change: Callable) -> LineE
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+ 	lbl.custom_minimum_size = Vector2(76, 0)
+-	lbl.add_theme_font_size_override("font_size", 11)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	row.add_child(lbl)
+ 	var edit := LineEdit.new()
+@@ -903,7 +903,7 @@ func _line_edit(label_text: String, value: String, on_change: Callable) -> LineE
+ func _multiline(label_text: String, value: String, on_change: Callable) -> TextEdit:
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+-	lbl.add_theme_font_size_override("font_size", 11)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	add_child(lbl)
+ 	var edit := TextEdit.new()
+@@ -982,7 +982,7 @@ func _color_field(label_text: String, value: String, on_change: Callable) -> voi
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+ 	lbl.custom_minimum_size = Vector2(76, 0)
+-	lbl.add_theme_font_size_override("font_size", 11)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	row.add_child(lbl)
+ 	var picker := ColorPickerButton.new()
+diff --git a/game/scripts/maps/editor/map_editor_parametres.gd b/game/scripts/maps/editor/map_editor_parametres.gd
+index ed6c2fd..3992054 100644
+--- a/game/scripts/maps/editor/map_editor_parametres.gd
++++ b/game/scripts/maps/editor/map_editor_parametres.gd
+@@ -1622,7 +1622,7 @@ func _build_key_row(action: Dictionary) -> Control:
+ 	keycap.add_theme_stylebox_override("hover", _sb(Color("#473923"), COL_ACCENT, 5, 6))
+ 	keycap.add_theme_stylebox_override("pressed", _sb(COL_SELECTION, COL_ACCENT, 5, 6))
+ 	keycap.add_theme_color_override("font_color", COL_ACCENT if changed else COL_TEXT)
+-	keycap.add_theme_font_size_override("font_size", 11)
++	keycap.add_theme_font_size_override("font_size", 12)
+ 	keycap.tooltip_text = "Cliquer puis appuyer sur une nouvelle touche (Échap : annuler)."
+ 	keycap.pressed.connect(_start_key_capture.bind(str(action["id"]), keycap))
+ 	row.add_child(keycap)
+diff --git a/game/scripts/maps/editor/map_editor_path_ui.gd b/game/scripts/maps/editor/map_editor_path_ui.gd
+index 29023d9..c50de81 100644
+--- a/game/scripts/maps/editor/map_editor_path_ui.gd
++++ b/game/scripts/maps/editor/map_editor_path_ui.gd
+@@ -405,7 +405,7 @@ func _build_ui() -> void:
+ 	var tool_chip := Label.new()
+ 	tool_chip.text = "outil focalisé"
+ 	tool_chip.theme_type_variation = &"BadgeLabel"
+-	tool_chip.add_theme_font_size_override("font_size", 10)
++	tool_chip.add_theme_font_size_override("font_size", 12)
+ 	title_row.add_child(tool_chip)
+ 
+ 	var subtitle := _caption("Tracé libre ou pinceau — largeur, creux et matière réglés d'un coup.")
+@@ -473,7 +473,7 @@ func _build_ui() -> void:
+ 	var mat_lbl := Label.new()
+ 	mat_lbl.text = "Matière"
+ 	mat_lbl.custom_minimum_size = Vector2(86, 0)
+-	mat_lbl.add_theme_font_size_override("font_size", 11)
++	mat_lbl.add_theme_font_size_override("font_size", 12)
+ 	mat_lbl.add_theme_color_override("font_color", Color(0.60, 0.53, 0.44))
+ 	mat_row.add_child(mat_lbl)
+ 	_material_opt = OptionButton.new()
+@@ -510,7 +510,7 @@ func _build_ui() -> void:
+ 	_focus_check = CheckButton.new()
+ 	_focus_check.text = "Mode chemins (palette réduite)"
+ 	_focus_check.tooltip_text = "Ne garde que Sélection, Navigation, Tracé libre et Pinceau dans la palette de gauche."
+-	_focus_check.add_theme_font_size_override("font_size", 11)
++	_focus_check.add_theme_font_size_override("font_size", 12)
+ 	_focus_check.set_pressed_no_signal(_focus_mode)
+ 	_focus_check.toggled.connect(func(on: bool):
+ 		_focus_mode = on
+@@ -560,7 +560,7 @@ func _slider_row(label_text: String, min_v: float, max_v: float, step: float,
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+ 	lbl.custom_minimum_size = Vector2(86, 0)
+-	lbl.add_theme_font_size_override("font_size", 11)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", Color(0.60, 0.53, 0.44))
+ 	row.add_child(lbl)
+ 	var slider := HSlider.new()
+@@ -576,7 +576,7 @@ func _slider_row(label_text: String, min_v: float, max_v: float, step: float,
+ 	var val := Label.new()
+ 	val.custom_minimum_size = Vector2(58, 0)
+ 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+-	val.add_theme_font_size_override("font_size", 10)
++	val.add_theme_font_size_override("font_size", 12)
+ 	val.add_theme_color_override("font_color", Color(0.75, 0.68, 0.57))
+ 	if integer:
+ 		val.text = str(int(value))
+@@ -597,7 +597,7 @@ func _caption(text: String) -> Label:
+ 	var lbl := Label.new()
+ 	lbl.text = text
+ 	lbl.theme_type_variation = &"CaptionLabel"
+-	lbl.add_theme_font_size_override("font_size", 10)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ 	return lbl
+ 
+diff --git a/game/scripts/maps/editor/map_editor_settings_panel.gd b/game/scripts/maps/editor/map_editor_settings_panel.gd
+index 22e479c..5a448b2 100644
+--- a/game/scripts/maps/editor/map_editor_settings_panel.gd
++++ b/game/scripts/maps/editor/map_editor_settings_panel.gd
+@@ -368,6 +368,6 @@ func _caption(text: String) -> Label:
+ 	var lbl := Label.new()
+ 	lbl.text = text
+ 	lbl.theme_type_variation = &"CaptionLabel"
+-	lbl.add_theme_font_size_override("font_size", 10)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ 	return lbl
+diff --git a/game/scripts/maps/editor/map_editor_world_panel.gd b/game/scripts/maps/editor/map_editor_world_panel.gd
+index 3df8067..50f9686 100644
+--- a/game/scripts/maps/editor/map_editor_world_panel.gd
++++ b/game/scripts/maps/editor/map_editor_world_panel.gd
+@@ -98,7 +98,7 @@ func _build_ui() -> void:
+ 
+ 	_world_opt = OptionButton.new()
+ 	_world_opt.custom_minimum_size = Vector2(150, 0)
+-	_world_opt.add_theme_font_size_override("font_size", 10)
++	_world_opt.add_theme_font_size_override("font_size", 12)
+ 	_world_opt.tooltip_text = "Monde affiché (plusieurs mondes possibles)."
+ 	_world_opt.item_selected.connect(_on_world_selected)
+ 	bar.add_child(_world_opt)
+@@ -127,7 +127,7 @@ func _build_ui() -> void:
+ 	_status_lbl.offset_left = 8
+ 	_status_lbl.offset_right = -8
+ 	_status_lbl.offset_top = _bar_h + 6
+-	_status_lbl.add_theme_font_size_override("font_size", 11)
++	_status_lbl.add_theme_font_size_override("font_size", 12)
+ 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ 	add_child(_status_lbl)
+ 
+@@ -137,7 +137,7 @@ func _build_ui() -> void:
+ 	_error_lbl.offset_right = -8
+ 	_error_lbl.offset_top = -96
+ 	_error_lbl.offset_bottom = -8
+-	_error_lbl.add_theme_font_size_override("font_size", 11)
++	_error_lbl.add_theme_font_size_override("font_size", 12)
+ 	_error_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.55))
+ 	_error_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ 	_error_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+@@ -146,7 +146,7 @@ func _build_ui() -> void:
+ func _button(parent: Control, text: String, action: Callable) -> Button:
+ 	var btn := Button.new()
+ 	btn.text = text
+-	btn.add_theme_font_size_override("font_size", 11)
++	btn.add_theme_font_size_override("font_size", 12)
+ 	btn.pressed.connect(action)
+ 	parent.add_child(btn)
+ 	return btn
+@@ -618,7 +618,7 @@ func _ensure_dialogs() -> void:
+ 	_zone_theme_hint = Label.new()
+ 	_zone_theme_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ 	_zone_theme_hint.custom_minimum_size = Vector2(360, 34)
+-	_zone_theme_hint.add_theme_font_size_override("font_size", 10)
++	_zone_theme_hint.add_theme_font_size_override("font_size", 12)
+ 	_zone_theme_hint.text = MapThemePresets.description_for("empty")
+ 	zone_box.add_child(_zone_theme_hint)
+ 	_zone_theme_opt.item_selected.connect(_update_zone_theme_hint)
+diff --git a/game/scripts/maps/editor/tool_options/nature_options.gd b/game/scripts/maps/editor/tool_options/nature_options.gd
+index d949c0b..be36290 100644
+--- a/game/scripts/maps/editor/tool_options/nature_options.gd
++++ b/game/scripts/maps/editor/tool_options/nature_options.gd
+@@ -71,7 +71,7 @@ func build(tool: String) -> bool:
+ 		_opts._spin_field(_ed._tool_options, "Densité", 0.1, 2.0, _ed._context_decor_density, 0.1, func(v): _ed._context_decor_density = v)
+ 		var reseed_btn := Button.new()
+ 		reseed_btn.text = "Nouvelle graine"
+-		reseed_btn.add_theme_font_size_override("font_size", 10)
++		reseed_btn.add_theme_font_size_override("font_size", 12)
+ 		reseed_btn.pressed.connect(func():
+ 			_ed._context_decor_seed += 1
+ 			_ed._set_status("Décor contextuel : nouvelle graine.")
+@@ -99,7 +99,7 @@ func build(tool: String) -> bool:
+ 		_opts._spin_field(_ed._tool_options, "Densité", 0.3, 2.0, _ed._scene_density, 0.1, func(v): _ed._scene_density = v)
+ 		var regen_btn := Button.new()
+ 		regen_btn.text = "Nouvelle graine"
+-		regen_btn.add_theme_font_size_override("font_size", 10)
++		regen_btn.add_theme_font_size_override("font_size", 12)
+ 		regen_btn.pressed.connect(func():
+ 			_ed._scene_seed += 1
+ 			_ed._set_status("Scène : nouvelle graine %d." % _ed._scene_seed)
+diff --git a/game/scripts/maps/editor/tool_options/terrain_options.gd b/game/scripts/maps/editor/tool_options/terrain_options.gd
+index 02c3104..35fdda9 100644
+--- a/game/scripts/maps/editor/tool_options/terrain_options.gd
++++ b/game/scripts/maps/editor/tool_options/terrain_options.gd
+@@ -138,7 +138,7 @@ func build(tool: String) -> bool:
+ 			var clear_btn := Button.new()
+ 			clear_btn.text = "Effacer la sculpture 3D"
+ 			clear_btn.tooltip_text = "Remet à zéro la sculpture ET les creusements (grottes/tunnels) — annulable."
+-			clear_btn.add_theme_font_size_override("font_size", 10)
++			clear_btn.add_theme_font_size_override("font_size", 12)
+ 			clear_btn.pressed.connect(func():
+ 				_ed.doc.clear_sculpt()
+ 				_ed.doc.clear_carves()
+@@ -206,7 +206,7 @@ func build(tool: String) -> bool:
+ 			var flatten_btn := Button.new()
+ 			flatten_btn.text = "Niveler tout"
+ 			flatten_btn.tooltip_text = "Remet toutes les hauteurs à zéro (annulable)."
+-			flatten_btn.add_theme_font_size_override("font_size", 10)
++			flatten_btn.add_theme_font_size_override("font_size", 12)
+ 			flatten_btn.pressed.connect(func():
+ 				_ed.doc.clear_all_terrain()
+ 				_ed._refresh_terrain_live()
+@@ -258,7 +258,7 @@ func build(tool: String) -> bool:
+ 		var fill_mat_btn := Button.new()
+ 		fill_mat_btn.text = "Remplir tout"
+ 		fill_mat_btn.tooltip_text = "Applique la matière choisie à toute la carte (annulable)."
+-		fill_mat_btn.add_theme_font_size_override("font_size", 10)
++		fill_mat_btn.add_theme_font_size_override("font_size", 12)
+ 		fill_mat_btn.pressed.connect(func():
+ 			_ed.doc.fill_all_material(_ed._material_id)
+ 			_ed._sync_engine(false, DirtyLayersScript.of("ground"))
+diff --git a/game/scripts/maps/editor/tool_options/water_options.gd b/game/scripts/maps/editor/tool_options/water_options.gd
+index ce12736..88d2a3e 100644
+--- a/game/scripts/maps/editor/tool_options/water_options.gd
++++ b/game/scripts/maps/editor/tool_options/water_options.gd
+@@ -48,7 +48,7 @@ func build(tool: String) -> bool:
+ 			var clear_water := Button.new()
+ 			clear_water.text = "Supprimer tous les bassins"
+ 			clear_water.tooltip_text = "Retire lacs, mares et rivières créés (annulable). Le niveau d'eau historique n'est pas touché."
+-			clear_water.add_theme_font_size_override("font_size", 10)
++			clear_water.add_theme_font_size_override("font_size", 12)
+ 			clear_water.pressed.connect(func():
+ 				var ids: Array = []
+ 				for b in _ed.doc.water_bodies():
+diff --git a/game/scripts/maps/editor/v2/tool_flyout.gd b/game/scripts/maps/editor/v2/tool_flyout.gd
+index a92435b..b771db1 100644
+--- a/game/scripts/maps/editor/v2/tool_flyout.gd
++++ b/game/scripts/maps/editor/v2/tool_flyout.gd
+@@ -318,7 +318,7 @@ func _add_section(category_name: String, entries: Array) -> void:
+ 	var title := Label.new()
+ 	title.name = "CategoryTitle%d" % index
+ 	title.text = category_name.to_upper()
+-	title.add_theme_font_size_override("font_size", 10)
++	title.add_theme_font_size_override("font_size", 12)
+ 	title.add_theme_color_override("font_color", _pal("text"))
+ 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ 	_sections_box.add_child(title)
+diff --git a/game/scripts/maps/map_complex_editor.gd b/game/scripts/maps/map_complex_editor.gd
+index c6f1dab..d6bed78 100644
+--- a/game/scripts/maps/map_complex_editor.gd
++++ b/game/scripts/maps/map_complex_editor.gd
+@@ -30,6 +30,8 @@ const DocumentScript := preload("res://scripts/maps/editor/map_edit_document.gd"
+ ## Couches 3D sales (module pur) : accumulation bulk + statistiques de synchro.
+ const DirtyLayersScript := preload("res://scripts/core/maps/dirty_layers.gd")
+ const ToolsScript := preload("res://scripts/maps/editor/map_editor_tools.gd")
++const ToastScript := preload("res://scripts/maps/editor/v2/toast.gd")
++const TutorialScript := preload("res://scripts/maps/editor/v2/tutorial.gd")
+ const OverlayScript := preload("res://scripts/maps/editor/map_editor_overlay.gd")
+ const MinimapScript := preload("res://scripts/maps/editor/map_editor_minimap.gd")
+ const InspectorScript := preload("res://scripts/maps/editor/map_editor_inspector.gd")
+@@ -635,7 +637,7 @@ func _float_right_palette() -> void:
+ 		(action_scroll as Control).custom_minimum_size = Vector2(0, 48)
+ 	_fps_lbl = Label.new()
+ 	_fps_lbl.text = "FPS —"
+-	_fps_lbl.add_theme_font_size_override("font_size", 11)
++	_fps_lbl.add_theme_font_size_override("font_size", 12)
+ 	_fps_lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	if _status_lbl != null and _status_lbl.get_parent() is Container:
+ 		_status_lbl.get_parent().add_child(_fps_lbl)
+@@ -709,6 +711,12 @@ func _float_right_palette() -> void:
+ 	_apply_palette_visibility()
+ 	call_deferred("_apply_responsive_layout")
+ 	call_deferred("_refresh_status_badges")
++	# Tutoriel (P1.13) : 1ʳᵉ visite déclenchée depuis le Hub uniquement — jamais
++	# dans les boots ni les tests (opt-in via la méta `editor_show_tutorial`).
++	if get_tree().has_meta("editor_show_tutorial"):
++		get_tree().remove_meta("editor_show_tutorial")
++		if not TutorialScript.is_editor_done():
++			_start_tutorial.call_deferred()
+ 
+ # --- Colonne gauche : outils --------------------------------------------------
+ 
+@@ -717,7 +725,7 @@ func _populate_tools(host: VBoxContainer) -> void:
+ 	if _path_focus:
+ 		var focus_title := Label.new()
+ 		focus_title.text = "MODE CHEMINS"
+-		focus_title.add_theme_font_size_override("font_size", 11)
++		focus_title.add_theme_font_size_override("font_size", 12)
+ 		focus_title.add_theme_color_override("font_color", CartographerThemeScript.color("accent_light"))
+ 		focus_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ 		host.add_child(focus_title)
+@@ -745,6 +753,21 @@ func _populate_tools(host: VBoxContainer) -> void:
+ 			if _path_focus:
+ 				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 				btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
++			# Touche du raccourci affichée SUR le bouton (découverte sans survol,
++			# façon outilspace Blender) — P1 « raccourcis visibles » du bilan.
++			var shortcut := str(def.get("shortcut", "")).strip_edges()
++			if not shortcut.is_empty() and not _path_focus:
++				var keycap := Label.new()
++				keycap.text = shortcut
++				keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
++				keycap.add_theme_font_size_override("font_size", 12)
++				keycap.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
++				keycap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
++				keycap.offset_left = -15.0
++				keycap.offset_top = -16.0
++				keycap.offset_right = -2.0
++				keycap.offset_bottom = -1.0
++				btn.add_child(keycap)
+ 			btn.pressed.connect(func(): _set_tool(tool_id))
+ 			_tool_buttons[tool_id] = btn
+ 			grid.add_child(btn)
+@@ -844,7 +867,7 @@ func _build_action_bar() -> void:
+ 	var quick_btn := Button.new()
+ 	quick_btn.text = "✨ Démarrage"
+ 	quick_btn.tooltip_text = "Créer une carte agréable en un clic : village, forêt, camp ou maison, avec lumière et décor prêts."
+-	quick_btn.add_theme_font_size_override("font_size", 11)
++	quick_btn.add_theme_font_size_override("font_size", 12)
+ 	quick_btn.pressed.connect(func():
+ 		_quick_menu.position = Vector2i(quick_btn.global_position + Vector2(0, quick_btn.size.y))
+ 		_quick_menu.popup()
+@@ -880,7 +903,7 @@ func _build_action_bar() -> void:
+ 	_path_focus_btn.text = "🛤 Chemins"
+ 	_path_focus_btn.toggle_mode = true
+ 	_path_focus_btn.tooltip_text = "Mode focalisé chemins : masque tous les autres outils. Cliquez à nouveau pour tout réafficher."
+-	_path_focus_btn.add_theme_font_size_override("font_size", 11)
++	_path_focus_btn.add_theme_font_size_override("font_size", 12)
+ 	_path_focus_btn.toggled.connect(_set_path_focus)
+ 	bar.add_child(_path_focus_btn)
+ 	_path_focus_btn.set_pressed_no_signal(_path_focus)
+@@ -908,7 +931,7 @@ func _build_action_bar() -> void:
+ 	bar.add_child(_status_badges)
+ 
+ 	_dirty_lbl = Label.new()
+-	_dirty_lbl.add_theme_font_size_override("font_size", 11)
++	_dirty_lbl.add_theme_font_size_override("font_size", 12)
+ 	_status_badges.add_child(_dirty_lbl)
+ 
+ 	_policy_chip = _make_status_chip("Manuelle")
+@@ -954,14 +977,14 @@ func _build_action_bar() -> void:
+ 	var test_btn := Button.new()
+ 	test_btn.text = "▶ Tester"
+ 	test_btn.tooltip_text = "Enregistre puis lance une session de jeu sur cette carte (et son monde si elle en a un)."
+-	test_btn.add_theme_font_size_override("font_size", 11)
++	test_btn.add_theme_font_size_override("font_size", 12)
+ 	test_btn.pressed.connect(_test_current_map)
+ 	bar.add_child(test_btn)
+ 	_player_view_btn = Button.new()
+ 	_player_view_btn.toggle_mode = true
+ 	_player_view_btn.text = "👁 Vue joueur"
+ 	_player_view_btn.tooltip_text = "Aperçu de ce que voit le groupe (nuit, lumières, brouillard). Non enregistré."
+-	_player_view_btn.add_theme_font_size_override("font_size", 11)
++	_player_view_btn.add_theme_font_size_override("font_size", 12)
+ 	_player_view_btn.toggled.connect(_on_player_view_toggled)
+ 	bar.add_child(_player_view_btn)
+ 	_icon_button(bar, "☰", "Menu éditeur (Échap)", func(): _open_esc_menu())
+@@ -1703,6 +1726,7 @@ func _build_dialogs() -> void:
+ 	)
+ 	_esc_menu.clear_selection_pressed.connect(func(): doc.clear_selection())
+ 	_esc_menu.settings_pressed.connect(_open_parametres)
++	_esc_menu.tutorial_pressed.connect(_start_tutorial)
+ 	_esc_menu.import_json_pressed.connect(func(): _import_dialog.popup_centered(Vector2i(760, 500)))
+ 	_esc_menu.export_json_pressed.connect(func(): _export_dialog.popup_centered(Vector2i(760, 500)))
+ 	_esc_menu.save_policy_selected.connect(func(policy, label):
+@@ -2039,8 +2063,25 @@ func _set_tool(tool_id: String) -> void:
+ 	if changed:
+ 		_fade_options_bar()
+ 	_update_hint()
++	_update_tool_cursor()
+ 	_refresh_overlay()
+ 
++## Curseur contextuel par outil (P2.15) : croix pour poser/peindre, main pour
++## naviguer ou lier — la fonction de l'outil se lit sans texte.
++func _update_tool_cursor() -> void:
++	if _engine == null:
++		return
++	var shape := Control.CURSOR_ARROW
++	if _tool == ToolsScript.PAN:
++		shape = Control.CURSOR_MOVE
++	elif _tool == ToolsScript.LINK:
++		shape = Control.CURSOR_POINTING_HAND
++	elif _tool != ToolsScript.SELECT:
++		# Toute pose / peinture / sculpture / gomme : croix de précision.
++		shape = Control.CURSOR_CROSS
++	# Le moteur applique la forme depuis son `_gui_input` (voir `editor_tool_cursor`).
++	_engine.editor_tool_cursor = shape
++
+ ## Identifiant de l'outil « réel » (Rivière/Lac sont des variantes de l'eau).
+ func _active_water_tool_id() -> String:
+ 	if _tool != ToolsScript.WATER_PAINT:
+@@ -3103,7 +3144,7 @@ func _refresh_asset_library() -> void:
+ 	mesh_btn.text = "🧊 Objets 3D"
+ 	mesh_btn.toggle_mode = true
+ 	mesh_btn.button_pressed = _prop_category == "objects3d"
+-	mesh_btn.add_theme_font_size_override("font_size", 11)
++	mesh_btn.add_theme_font_size_override("font_size", 12)
+ 	mesh_btn.tooltip_text = "Meshes 3D posables (bâtiments, tours, ponts, rochers…)\nExport Blender : voir docs/BLENDER_PIPELINE.md"
+ 	mesh_btn.pressed.connect(func():
+ 		_prop_category = "objects3d"
+@@ -3118,7 +3159,7 @@ func _refresh_asset_library() -> void:
+ 		btn.text = "%s %s" % [category["icon"], category["label"]]
+ 		btn.toggle_mode = true
+ 		btn.button_pressed = category_id == _prop_category
+-		btn.add_theme_font_size_override("font_size", 11)
++		btn.add_theme_font_size_override("font_size", 12)
+ 		btn.pressed.connect(func():
+ 			_prop_category = category_id
+ 			_refresh_asset_library()
+@@ -3150,7 +3191,7 @@ func _refresh_asset_library() -> void:
+ 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+ 		btn.text = str(asset.get("name", "")).substr(0, 12)
+-		btn.add_theme_font_size_override("font_size", 10)
++		btn.add_theme_font_size_override("font_size", 12)
+ 		btn.pressed.connect(func(): _select_prop_asset(asset))
+ 		_asset_grid.add_child(btn)
+ 
+@@ -3187,7 +3228,7 @@ func _build_object3d_filters() -> void:
+ 		btn.text = str(entry[1])
+ 		btn.toggle_mode = true
+ 		btn.button_pressed = _object3d_filter == filter_id
+-		btn.add_theme_font_size_override("font_size", 10)
++		btn.add_theme_font_size_override("font_size", 12)
+ 		btn.pressed.connect(func():
+ 			_object3d_filter = filter_id
+ 			_refresh_asset_library()
+@@ -3259,7 +3300,7 @@ func _refresh_object3d_library() -> void:
+ 	import_btn.text = "＋ Importer un GLB…"
+ 	import_btn.custom_minimum_size = Vector2(84, 40)
+ 	import_btn.tooltip_text = "Ajoute un modèle .glb/.gltf à VOTRE bibliothèque (user://map_assets/objects3d/). Une vignette est générée automatiquement."
+-	import_btn.add_theme_font_size_override("font_size", 10)
++	import_btn.add_theme_font_size_override("font_size", 12)
+ 	import_btn.pressed.connect(func(): _mesh_import_dialog.popup_centered(Vector2i(900, 620)))
+ 	_asset_grid.add_child(import_btn)
+ 
+@@ -3279,7 +3320,7 @@ func _refresh_object3d_library() -> void:
+ 			btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+ 		else:
+ 			btn.text = "🧊"
+-		btn.add_theme_font_size_override("font_size", 10)
++		btn.add_theme_font_size_override("font_size", 12)
+ 		btn.pressed.connect(func(): _select_mesh_asset(asset))
+ 		_asset_grid.add_child(btn)
+ 
+@@ -3417,7 +3458,7 @@ func _refresh_templates() -> void:
+ 		var empty := Label.new()
+ 		empty.text = "Aucun template. Sélectionnez des éléments puis « ＋ Depuis la sélection »."
+ 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+-		empty.add_theme_font_size_override("font_size", 11)
++		empty.add_theme_font_size_override("font_size", 12)
+ 		empty.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 		_template_list.add_child(empty)
+ 		return
+@@ -4461,7 +4502,7 @@ func _refresh_ghost() -> void:
+ 			"kind": _tool,
+ 		}
+ 		if _tool == ToolsScript.MESH:
+-			var mesh_footprint := _construction._mesh_footprint_cells(_mesh_asset)
++			var mesh_footprint: Vector2 = _construction._mesh_footprint_cells(_mesh_asset)
+ 			ghost["w"] = mesh_footprint.x
+ 			ghost["h"] = mesh_footprint.y
+ 			ghost["icon"] = "🧊"
+@@ -4470,7 +4511,7 @@ func _refresh_ghost() -> void:
+ 			ghost["standing"] = true
+ 			# Aperçu de l'aimantation : montre où le module sera réellement posé.
+ 			if _mesh_snap_modules and not _mesh_asset.is_empty():
+-				var snap_preview := _construction._snap_module_placement(_mesh_asset, _overlay.hover_grid)
++				var snap_preview: Dictionary = _construction._snap_module_placement(_mesh_asset, _overlay.hover_grid)
+ 				if not snap_preview.is_empty():
+ 					ghost["x"] = float(snap_preview.get("x", ghost["x"]))
+ 					ghost["y"] = float(snap_preview.get("y", ghost["y"]))
+@@ -4478,7 +4519,7 @@ func _refresh_ghost() -> void:
+ 					ghost["snapped"] = true
+ 			# Aperçu de l'empilement : hauteur du dessus de l'objet survolé.
+ 			if _auto_stack and not _mesh_asset.is_empty():
+-				var stack_top := _construction._stack_top_at(
++				var stack_top: float = _construction._stack_top_at(
+ 					Vector2(float(ghost["x"]), float(ghost["y"])),
+ 					mesh_footprint
+ 				)
+@@ -4647,14 +4688,14 @@ func _refresh_history() -> void:
+ 	if labels.is_empty():
+ 		var empty := Label.new()
+ 		empty.text = "Aucune action enregistrée."
+-		empty.add_theme_font_size_override("font_size", 11)
++		empty.add_theme_font_size_override("font_size", 12)
+ 		empty.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 		_history_list.add_child(empty)
+ 		return
+ 	for i in range(labels.size() - 1, -1, -1):
+ 		var lbl := Label.new()
+ 		lbl.text = "%d. %s" % [i + 1, labels[i]]
+-		lbl.add_theme_font_size_override("font_size", 11)
++		lbl.add_theme_font_size_override("font_size", 12)
+ 		lbl.add_theme_color_override("font_color", CartographerThemeScript.color("text") if i == labels.size() - 1 else CartographerThemeScript.color("muted"))
+ 		_history_list.add_child(lbl)
+ 
+@@ -5275,7 +5316,7 @@ func _refresh_effect_list() -> void:
+ 	if effects.is_empty():
+ 		var empty := Label.new()
+ 		empty.text = "Aucun effet sur la carte."
+-		empty.add_theme_font_size_override("font_size", 11)
++		empty.add_theme_font_size_override("font_size", 12)
+ 		empty.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 		_effect_list.add_child(empty)
+ 		return
+@@ -5290,7 +5331,7 @@ func _refresh_effect_list() -> void:
+ 		var active := "●" if bool(elem.get("triggered", false)) else "○"
+ 		lbl.text = "%s %s %s" % [active, preset.get("emoji", "✨"), elem.get("label", preset.get("label", "Effet"))]
+ 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+-		lbl.add_theme_font_size_override("font_size", 11)
++		lbl.add_theme_font_size_override("font_size", 12)
+ 		lbl.clip_text = true
+ 		row.add_child(lbl)
+ 		var trig := Button.new()
+@@ -5312,7 +5353,7 @@ func _refresh_effect_list() -> void:
+ func _make_status_chip(text: String) -> Label:
+ 	var lbl := Label.new()
+ 	lbl.text = text
+-	lbl.add_theme_font_size_override("font_size", 10)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	return lbl
+ 
+@@ -5414,10 +5455,64 @@ func _rebuild_tool_options() -> void:
+ func _set_status(text: String) -> void:
+ 	if _status_lbl:
+ 		_status_lbl.text = text
++	# Feedback visuel des actions (P1 « toasts animés ») : les coordonnées de
++	# souris passent par `_update_status_position` et ne toaste donc pas.
++	_ensure_toast()
++	if _toast != null:
++		_toast.show_text(text)
++
++var _toast = null
++
++## Toast flottant créé à la demande (haut-centre de l'éditeur).
++func _ensure_toast() -> void:
++	if _toast != null:
++		return
++	_toast = ToastScript.new()
++	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
++	_toast.offset_left = -240.0
++	_toast.offset_right = 240.0
++	_toast.offset_top = 14.0
++	_toast.offset_bottom = 64.0
++	_toast.z_index = 200
++	add_child(_toast)
++
++var _tutorial = null
++
++## Parcours guidé « première carte » (P1.13) — rejouable via le menu Échap.
++func _start_tutorial() -> void:
++	if _tutorial != null and is_instance_valid(_tutorial):
++		return
++	_tutorial = TutorialScript.new()
++	add_child(_tutorial)
++	_tutorial.step_changed.connect(func(idx: int, _total: int):
++		_tutorial.set_target(_tutorial_target(str(TutorialScript.STEPS[idx].get("target", "")))))
++	_tutorial.finished.connect(func(_skipped: bool): _tutorial = null)
++	_tutorial.set_target(_tutorial_target(str(TutorialScript.STEPS[0].get("target", ""))))
++
++## Contrôle surligné par l'étape du tutoriel ("" ou inconnu = pas de surlignage).
++func _tutorial_target(key: String) -> Control:
++	match key:
++		"tools":
++			var sel: Variant = _tool_buttons.get(ToolsScript.SELECT)
++			if sel is Button:
++				return (sel as Button).get_parent() as Control
++	return null
+ 
+ func _update_status_position(grid: Vector2) -> void:
+ 	if _status_lbl == null:
+ 		return
++	# Mesure EN DIRECT (P2.15) : pendant le glissement de l'outil Mesure, la
++	# distance remplace les coordonnées dans la barre de statut (rétroaction
++	# chiffrée pendant le geste, pas seulement à la relâche).
++	if _tool == ToolsScript.MEASURE and _overlay != null \
++			and _overlay.drag_preview.has("from") and _overlay.drag_preview.has("to"):
++		var from: Vector2 = _overlay.drag_preview["from"]
++		var to: Vector2 = _overlay.drag_preview["to"]
++		var cells := from.distance_to(to)
++		var measure: Dictionary = doc.map_data.get("measure", {}) if doc.map_data.get("measure") is Dictionary else {}
++		_status_lbl.text = "📏 %.2f cases · %.2f %s" % [
++			cells, cells * float(measure.get("perCell", 1.5)), measure.get("unit", "m")]
++		return
+ 	_status_lbl.text = "Case (%.1f, %.1f) · %d sélectionné(s) · %s" % [
+ 		grid.x, grid.y, doc.selection_size(), ToolsScript.label(_tool)
+ 	]
+@@ -5506,7 +5601,7 @@ func _spin(parent: Control, label_text: String, min_v: float, max_v: float, valu
+ 	parent.add_child(col)
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+-	lbl.add_theme_font_size_override("font_size", 10)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	col.add_child(lbl)
+ 	var spin := SpinBox.new()
+@@ -5523,7 +5618,7 @@ func _checkbox(parent: Control, text: String, value: bool, on_change: Callable)
+ 	var check := CheckBox.new()
+ 	check.text = text
+ 	check.set_pressed_no_signal(value)
+-	check.add_theme_font_size_override("font_size", 11)
++	check.add_theme_font_size_override("font_size", 12)
+ 	check.toggled.connect(func(on): on_change.call(on))
+ 	parent.add_child(check)
+ 	return check
+@@ -5535,7 +5630,7 @@ func _line_row(parent: Control, label_text: String, value: String, on_change: Ca
+ 	parent.add_child(col)
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+-	lbl.add_theme_font_size_override("font_size", 10)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	col.add_child(lbl)
+ 	var edit := LineEdit.new()
+@@ -5551,7 +5646,7 @@ func _color_row(parent: Control, label_text: String, value: String, on_change: C
+ 	var lbl := Label.new()
+ 	lbl.text = label_text
+ 	lbl.custom_minimum_size = Vector2(70, 0)
+-	lbl.add_theme_font_size_override("font_size", 11)
++	lbl.add_theme_font_size_override("font_size", 12)
+ 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+ 	row.add_child(lbl)
+ 	var picker := ColorPickerButton.new()
+diff --git a/game/scripts/maps/map_layers/map_props_3d.gd b/game/scripts/maps/map_layers/map_props_3d.gd
+index e5bcaf0..e7d1dea 100644
+--- a/game/scripts/maps/map_layers/map_props_3d.gd
++++ b/game/scripts/maps/map_layers/map_props_3d.gd
+@@ -126,14 +126,16 @@ func _refresh_terrain_field(shared_field = null) -> void:
+ 
+ 
+ func _reseat_nodes(dirty_rect: Rect2 = Rect2()) -> void:
++	# Contrat `map_token_3d.gd` : `dirty_rect` vide = TOUT reposer ; sinon on
++	# restreint le reposage aux objets proches de l'édition de terrain.
++	var restrict := dirty_rect.size.x > 0.0 and dirty_rect.size.y > 0.0
+ 	var region := dirty_rect.grow(2.5)
+ 	for id in _nodes:
+ 		var node: Node3D = _nodes[id]
+ 		var prop: Dictionary = _prop_entries.get(id, {})
+ 		if node == null or not is_instance_valid(node) or prop.is_empty():
+ 			continue
+-		if region.size.x > 0.0 and region.size.y > 0.0 \
+-				and not region.has_point(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))):
++		if restrict and not region.has_point(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))):
+ 			continue
+ 		node.position.y = (
+ 			float(prop.get("elevation", 0.0)) * _cell_size
+diff --git a/game/scripts/multiplayer/multiplayer_manager.gd b/game/scripts/multiplayer/multiplayer_manager.gd
+index 171b041..47c913f 100644
+--- a/game/scripts/multiplayer/multiplayer_manager.gd
++++ b/game/scripts/multiplayer/multiplayer_manager.gd
+@@ -528,7 +528,8 @@ func broadcast_state() -> void:
+ 	var state := GameData.active_game.duplicate(true)
+ 	sync_game_state.rpc(state)
+ 
+-func _process(_delta: float) -> void:
++func _process(delta: float) -> void:
++	_flush_pending_save(delta)
+ 	_socket.poll()
+ 	if _webrtc != null:
+ 		_webrtc.poll()
+@@ -543,6 +544,36 @@ func _process(_delta: float) -> void:
+ 			if _is_pooling_connected:
+ 				_is_pooling_connected = false
+ 
++# ---------------------------------------------------------------------------
++# Sauvegarde étagée (P0.2) — `saved_games.json` est un snapshot complet :
++# l'écrire à CHAQUE op de carte ou entrée de journal est un I/O inutile et un
++# risque de corruption. Les mutations fréquentes sont ratissées au plus une fois
++# par seconde ; `_exit_tree` vide la file pour ne rien perdre à la fermeture.
++# Les moments structurants (création de partie, fin de partie) restent immédiats.
++# ---------------------------------------------------------------------------
++const SAVE_THROTTLE_SEC := 1.0
++
++var _save_pending := false
++var _save_elapsed := 0.0
++
++func _queue_save() -> void:
++	_save_pending = true
++
++func _flush_pending_save(delta: float) -> void:
++	if not _save_pending:
++		return
++	_save_elapsed += delta
++	if _save_elapsed < SAVE_THROTTLE_SEC:
++		return
++	_save_pending = false
++	_save_elapsed = 0.0
++	GameData.save_active_game()
++
++func _exit_tree() -> void:
++	if _save_pending:
++		_save_pending = false
++		GameData.save_active_game()
++
+ func _send(data: Dictionary) -> void:
+ 	if not _is_pooling_connected:
+ 		return
+@@ -937,7 +968,7 @@ func sync_log_entry(entry: Dictionary) -> void:
+ 	if GameData.active_game.is_empty():
+ 		return
+ 	GameData.active_game["log"].append(entry)
+-	GameData.save_active_game()
++	_queue_save()
+ 	log_entry_received.emit(entry)
+ 
+ @rpc("authority", "call_local", "reliable")
+@@ -975,7 +1006,7 @@ func request_map_op(map_id: String, op: Dictionary, sender_player_id: String) ->
+ 		return
+ 	if not GameData.apply_map_op(map_id, op):
+ 		return
+-	GameData.save_active_game()
++	_queue_save()
+ 	sync_map_op.rpc(map_id, op)
+ 
+ @rpc("authority", "call_local", "reliable")
+@@ -983,7 +1014,7 @@ func sync_map_op(map_id: String, op: Dictionary) -> void:
+ 	# L'hôte a déjà appliqué l'opération avant de la diffuser.
+ 	if not is_p2p_host():
+ 		GameData.apply_map_op(map_id, op)
+-		GameData.save_active_game()
++		_queue_save()
+ 	map_op_received.emit(map_id, op)
+ 
+ func notify_room_created(room: Dictionary) -> void:
+diff --git a/game/scripts/scenario_editor/scenario_editor_style.gd b/game/scripts/scenario_editor/scenario_editor_style.gd
+index 6360e13..454efca 100644
+--- a/game/scripts/scenario_editor/scenario_editor_style.gd
++++ b/game/scripts/scenario_editor/scenario_editor_style.gd
+@@ -203,7 +203,7 @@ static func style_inspector_density(ed) -> void:
+ 			micro_labels.append(node)
+ 	for label_variant in micro_labels:
+ 		var label := label_variant as Label
+-		label.add_theme_font_size_override("font_size", 11)
++		label.add_theme_font_size_override("font_size", 12)
+ 	for edit in [ed.scene_title, ed.scene_tags]:
+ 		(edit as LineEdit).add_theme_font_size_override("font_size", 15)
+ 		(edit as LineEdit).custom_minimum_size = Vector2(0, 34)
+@@ -211,7 +211,7 @@ static func style_inspector_density(ed) -> void:
+ 		(text_edit as TextEdit).add_theme_font_size_override("font_size", 14)
+ 	ed.scene_content.custom_minimum_size = Vector2(0, 104)
+ 	ed.scene_title_big.add_theme_font_size_override("font_size", 23)
+-	ed.scene_kicker_lbl.add_theme_font_size_override("font_size", 11)
++	ed.scene_kicker_lbl.add_theme_font_size_override("font_size", 12)
+ 	ed.branches_count_lbl.add_theme_font_size_override("font_size", 17)
+ 	# OptButtons / ItemList de l'inspecteur.
+ 	for opt in [ed.meta_format, ed.meta_roster, ed.meta_start_scene]:
+@@ -412,7 +412,7 @@ static func style_transition_row(row: PanelContainer, transition: Dictionary) ->
+ 	if top != null:
+ 		var badge := Label.new()
+ 		badge.theme_type_variation = &"MicroLabel"
+-		badge.add_theme_font_size_override("font_size", 10)
++		badge.add_theme_font_size_override("font_size", 12)
+ 		badge.add_theme_color_override("font_color", accent)
+ 		badge.text = "DÉFAUT" if is_default else ("MJ" if is_gm else "BRANCHE")
+ 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+@@ -424,7 +424,7 @@ static func style_transition_row(row: PanelContainer, transition: Dictionary) ->
+ 		var box := check as CheckBox
+ 		if box == null:
+ 			continue
+-		box.add_theme_font_size_override("font_size", 11)
++		box.add_theme_font_size_override("font_size", 12)
+ 		box.set_meta("skip_button_sizing", true)
+ 		box.custom_minimum_size = Vector2(0, 22)
+ 	if btn_delete != null:
+diff --git a/game/scripts/session/panels/dice_tray.gd b/game/scripts/session/panels/dice_tray.gd
+index 8a8f305..2f8d055 100644
+--- a/game/scripts/session/panels/dice_tray.gd
++++ b/game/scripts/session/panels/dice_tray.gd
+@@ -25,6 +25,13 @@ func _ready() -> void:
+ 		if child is Button:
+ 			var btn: Button = child
+ 			_quick_buttons.append(btn)
++			# Cible tactile minimale (accessibilité) : les puces de dés ne
++			# descendent pas sous la hauteur standard.
++			var min_target := Vector2(44, ThemeColors.BTN_HEIGHT_STANDARD)
++			if btn.custom_minimum_size.x < min_target.x:
++				btn.custom_minimum_size.x = min_target.x
++			if btn.custom_minimum_size.y < min_target.y:
++				btn.custom_minimum_size.y = min_target.y
+ 			var formula := _formula_for(btn.text)
+ 			btn.tooltip_text = "Lancer %s" % formula
+ 			btn.pressed.connect(func(): _emit(formula))
+diff --git a/game/scripts/session/panels/gm_console.gd b/game/scripts/session/panels/gm_console.gd
+index ed9dedc..26f664a 100644
+--- a/game/scripts/session/panels/gm_console.gd
++++ b/game/scripts/session/panels/gm_console.gd
+@@ -81,6 +81,7 @@ func set_navigation(nav: Dictionary) -> void:
+ 		_scene_picker.set_item_tooltip(idx, full)
+ 		if bool(scene.get("current", false)):
+ 			_scene_picker.select(idx)
++			_scene_picker.tooltip_text = full
+ 
+ 	for child in _transitions.get_children():
+ 		_transitions.remove_child(child)
+diff --git a/game/scripts/session/panels/map_workspace.gd b/game/scripts/session/panels/map_workspace.gd
+index 6dc8fb5..64a1273 100644
+--- a/game/scripts/session/panels/map_workspace.gd
++++ b/game/scripts/session/panels/map_workspace.gd
+@@ -87,7 +87,7 @@ func _ready() -> void:
+ 	var exits_panel := PanelContainer.new()
+ 	exits_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ 	var exits_style := StyleBoxFlat.new()
+-	exits_style.bg_color = Color(0.03, 0.03, 0.035, 0.62)
++	exits_style.bg_color = ThemeColors.MAP_PANEL_BG_SOFT
+ 	exits_style.corner_radius_top_left = 7
+ 	exits_style.corner_radius_top_right = 7
+ 	exits_style.corner_radius_bottom_left = 7
+@@ -107,8 +107,8 @@ func _ready() -> void:
+ 	_exits_lbl = Label.new()
+ 	_exits_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ 	_exits_lbl.add_theme_font_size_override("font_size", 12)
+-	_exits_lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.75, 0.95))
+-	_exits_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
++	_exits_lbl.add_theme_color_override("font_color", ThemeColors.MAP_TEXT_WARM)
++	_exits_lbl.add_theme_color_override("font_shadow_color", ThemeColors.MAP_SHADOW_STRONG)
+ 	_exits_lbl.add_theme_constant_override("shadow_offset_x", 1)
+ 	_exits_lbl.add_theme_constant_override("shadow_offset_y", 1)
+ 	exits_box.add_child(_exits_lbl)
+@@ -125,8 +125,8 @@ func _ready() -> void:
+ 	_help_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+ 	_help_overlay.custom_minimum_size = Vector2(560, 560)
+ 	var help_style := StyleBoxFlat.new()
+-	help_style.bg_color = Color(0.04, 0.04, 0.05, 0.94)
+-	help_style.border_color = Color(0.85, 0.72, 0.42, 0.8)
++	help_style.bg_color = ThemeColors.MAP_HELP_BG
++	help_style.border_color = ThemeColors.MAP_GOLD_BORDER
+ 	help_style.set_border_width_all(1)
+ 	help_style.set_corner_radius_all(10)
+ 	help_style.set_content_margin_all(16)
+@@ -182,8 +182,8 @@ func _ready() -> void:
+ 	stage.add_child(mini_layer)
+ 	_minimap_panel = PanelContainer.new()
+ 	var mini_style := StyleBoxFlat.new()
+-	mini_style.bg_color = Color(0.03, 0.03, 0.045, 0.82)
+-	mini_style.border_color = Color(0.85, 0.72, 0.42, 0.7)
++	mini_style.bg_color = ThemeColors.MAP_PANEL_BG_DEEP
++	mini_style.border_color = ThemeColors.MAP_GOLD_BORDER_SOFT
+ 	mini_style.set_border_width_all(1)
+ 	mini_style.set_corner_radius_all(8)
+ 	mini_style.set_content_margin_all(2)
+@@ -210,7 +210,7 @@ func _ready() -> void:
+ 	_world_map.zone_selected.connect(_on_world_zone_selected)
+ 	# Fondu noir de transition entre zones (façon Dofus).
+ 	_fade = ColorRect.new()
+-	_fade.color = Color(0, 0, 0, 0)
++	_fade.color = ThemeColors.MAP_FADE_CLEAR
+ 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ 	_fade.visible = false
+ 	get_tree().root.add_child(_fade)
+@@ -221,8 +221,8 @@ func _ready() -> void:
+ 	_zone_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ 	_zone_title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ 	_zone_title_lbl.add_theme_font_size_override("font_size", 46)
+-	_zone_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.65))
+-	_zone_title_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
++	_zone_title_lbl.add_theme_color_override("font_color", ThemeColors.MAP_TEXT_ZONE_TITLE)
++	_zone_title_lbl.add_theme_color_override("font_shadow_color", ThemeColors.MAP_SHADOW_DENSE)
+ 	_zone_title_lbl.add_theme_constant_override("shadow_offset_x", 2)
+ 	_zone_title_lbl.add_theme_constant_override("shadow_offset_y", 2)
+ 	_zone_title_lbl.modulate.a = 0.0
+@@ -235,8 +235,8 @@ func _ready() -> void:
+ 	_zone_new_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ 	_zone_new_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ 	_zone_new_lbl.add_theme_font_size_override("font_size", 20)
+-	_zone_new_lbl.add_theme_color_override("font_color", Color(0.7, 0.88, 1.0))
+-	_zone_new_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
++	_zone_new_lbl.add_theme_color_override("font_color", ThemeColors.MAP_TEXT_ZONE_NEW)
++	_zone_new_lbl.add_theme_color_override("font_shadow_color", ThemeColors.MAP_SHADOW_DENSE)
+ 	_zone_new_lbl.add_theme_constant_override("shadow_offset_x", 2)
+ 	_zone_new_lbl.add_theme_constant_override("shadow_offset_y", 2)
+ 	_zone_new_lbl.modulate.a = 0.0
+@@ -566,7 +566,7 @@ func _update_exits_hint(display_map: Dictionary, map_id: String) -> void:
+ 			var btn := Button.new()
+ 			btn.text = "%s %s" % [arrows[side], title]
+ 			btn.tooltip_text = "Aller à %s" % title
+-			btn.add_theme_font_size_override("font_size", 10)
++			btn.add_theme_font_size_override("font_size", 12)
+ 			btn.pressed.connect(func(): _travel_to_zone(target_id))
+ 			_exits_btn_box.add_child(btn)
+ 	if parts.is_empty():
+diff --git a/game/scripts/session/panels/session_minimap.gd b/game/scripts/session/panels/session_minimap.gd
+index 74f4b4b..1423b3d 100644
+--- a/game/scripts/session/panels/session_minimap.gd
++++ b/game/scripts/session/panels/session_minimap.gd
+@@ -21,14 +21,14 @@ func configure(p_map: Dictionary, p_tokens: Array, p_selected: String = "") -> v
+ 	queue_redraw()
+ 
+ func _draw() -> void:
+-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.03, 0.045, 0.82), true)
+-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 0.72, 0.42, 0.7), false, 1.0)
++	draw_rect(Rect2(Vector2.ZERO, size), ThemeColors.MAP_PANEL_BG_DEEP, true)
++	draw_rect(Rect2(Vector2.ZERO, size), ThemeColors.MAP_GOLD_BORDER_SOFT, false, 1.0)
+ 	var font := get_theme_default_font()
+ 	var title := "Zone"
+ 	if not map_data.is_empty():
+ 		title = str(map_data.get("title", "Zone"))
+ 	draw_string(font, Vector2(PAD, 14), title, HORIZONTAL_ALIGNMENT_LEFT,
+-		size.x - PAD * 2.0, 11, Color(1.0, 0.93, 0.75))
++		size.x - PAD * 2.0, 11, ThemeColors.MAP_TEXT_WARM_FLAT)
+ 	if map_data.is_empty():
+ 		return
+ 	var w := int(map_data.get("width", 0))
+@@ -49,12 +49,12 @@ func _draw() -> void:
+ 			var material := 0
+ 			if materials is Array and idx < (materials as Array).size():
+ 				material = int((materials as Array)[idx])
+-			var color: Color = Color(0.33, 0.45, 0.25)
++			var color: Color = ThemeColors.MAP_GROUND_GRASS
+ 			if md != null and md.has_method("terrain_material_color"):
+ 				color = md.terrain_material_color(material)
+ 			if heights is Array and idx < (heights as Array).size() and water > -1.0:
+ 				if float((heights as Array)[idx]) < water - 0.01:
+-					color = Color(0.20, 0.42, 0.60)
++					color = ThemeColors.MAP_WATER
+ 			draw_rect(Rect2(_map_rect.position + Vector2(cx, cy) * px, Vector2(px, px) + Vector2(0.5, 0.5)), color, true)
+ 	var meshes = map_data.get("meshes", [])
+ 	if meshes is Array:
+@@ -63,22 +63,22 @@ func _draw() -> void:
+ 				continue
+ 			var mesh: Dictionary = mesh_variant
+ 			var mpos := _map_rect.position + Vector2(float(mesh.get("x", 0.0)) + 0.5, float(mesh.get("y", 0.0)) + 0.5) * px
+-			draw_circle(mpos, clampf(px * 0.55, 1.0, 2.5), Color(0.14, 0.10, 0.07, 0.9))
++			draw_circle(mpos, clampf(px * 0.55, 1.0, 2.5), ThemeColors.MAP_MARKER_SHADOW)
+ 	for token_variant in tokens:
+ 		if not token_variant is Dictionary:
+ 			continue
+ 		var token: Dictionary = token_variant
+ 		var tpos := _map_rect.position + Vector2(float(token.get("x", 0.0)) + 0.5, float(token.get("y", 0.0)) + 0.5) * px
+-		var token_color := Color(0.95, 0.82, 0.45)
++		var token_color := ThemeColors.MAP_TOKEN_GOLD
+ 		var raw_color := str(token.get("color", ""))
+ 		if not raw_color.is_empty() and Color.html_is_valid(raw_color):
+ 			token_color = Color.html(raw_color)
+ 		elif str(token.get("kind", "")) != "member":
+-			token_color = Color(0.9, 0.35, 0.28)
+-		draw_circle(tpos, clampf(px * 0.8, 2.0, 5.0), Color(0.0, 0.0, 0.0, 0.7))
++			token_color = ThemeColors.MAP_TOKEN_ENEMY
++		draw_circle(tpos, clampf(px * 0.8, 2.0, 5.0), ThemeColors.MAP_TOKEN_SHADOW)
+ 		draw_circle(tpos, clampf(px * 0.65, 1.5, 4.0), token_color)
+ 		if str(token.get("id", "")) == selected_token_id:
+-			draw_arc(tpos, clampf(px * 1.1, 3.5, 7.0), 0.0, TAU, 20, Color(1.0, 1.0, 1.0, 0.9), 1.5, true)
++			draw_arc(tpos, clampf(px * 1.1, 3.5, 7.0), 0.0, TAU, 20, ThemeColors.MAP_TOKEN_RING, 1.5, true)
+ 
+ func _gui_input(event: InputEvent) -> void:
+ 	if not event is InputEventMouseButton:
+diff --git a/game/scripts/session/panels/speaker_dialogue_overlay.gd b/game/scripts/session/panels/speaker_dialogue_overlay.gd
+index 2c55c15..1e3d3ad 100644
+--- a/game/scripts/session/panels/speaker_dialogue_overlay.gd
++++ b/game/scripts/session/panels/speaker_dialogue_overlay.gd
+@@ -28,7 +28,7 @@ func _ready() -> void:
+ 	z_index = 70
+ 	# Le dim ne vole plus la souris à la carte / console — clic uniquement sur la boîte.
+ 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+-	_dim.color = Color(0.05, 0.03, 0.02, 0.28)
++	_dim.color = ThemeColors.DIALOGUE_DIM
+ 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
+ 	_box.gui_input.connect(_on_box_input)
+ 	_line.bbcode_enabled = true
+@@ -131,7 +131,7 @@ func _layout_for_kind(kind: String) -> void:
+ 		_art.anchor_bottom = 0.64
+ 		_box.anchor_top = 0.44
+ 		_box.anchor_bottom = 0.64
+-		_dim.color = Color(0.05, 0.03, 0.02, 0.10)
++		_dim.color = ThemeColors.DIALOGUE_DIM_SOFT
+ 		if gm_side:
+ 			_art.visible = false
+ 			_box.anchor_left = 0.18
+@@ -152,7 +152,7 @@ func _layout_for_kind(kind: String) -> void:
+ 		_art.anchor_bottom = 0.98
+ 		_box.anchor_top = 0.68
+ 		_box.anchor_bottom = 0.94
+-		_dim.color = Color(0.05, 0.03, 0.02, 0.28)
++		_dim.color = ThemeColors.DIALOGUE_DIM
+ 		if gm_side:
+ 			_art.visible = false
+ 			_box.anchor_left = 0.12
+@@ -212,7 +212,7 @@ func _style_for_kind(kind: String) -> void:
+ 			accent = ThemeColors.LOG_NPC
+ 	_name.add_theme_color_override("font_color", accent)
+ 	var box := StyleBoxFlat.new()
+-	box.bg_color = Color(0.14, 0.10, 0.07, 0.94)
++	box.bg_color = ThemeColors.DIALOGUE_BOX_BG
+ 	box.border_color = ThemeColors.GOLD
+ 	box.set_border_width_all(2)
+ 	box.set_corner_radius_all(10)
+@@ -220,12 +220,12 @@ func _style_for_kind(kind: String) -> void:
+ 	box.content_margin_right = 18
+ 	box.content_margin_top = 14
+ 	box.content_margin_bottom = 14
+-	box.shadow_color = Color(0, 0, 0, 0.55)
++	box.shadow_color = ThemeColors.MAP_SHADOW_SOFT
+ 	box.shadow_size = 10
+ 	box.shadow_offset = Vector2(0, 4)
+ 	_box.add_theme_stylebox_override("panel", box)
+ 	var plate := StyleBoxFlat.new()
+-	plate.bg_color = Color(0.18, 0.13, 0.08, 1.0)
++	plate.bg_color = ThemeColors.DIALOGUE_PLATE_BG
+ 	plate.border_color = accent
+ 	plate.set_border_width_all(1)
+ 	plate.set_corner_radius_all(8)
+diff --git a/game/scripts/session/panels/speech_bubble_overlay.gd b/game/scripts/session/panels/speech_bubble_overlay.gd
+index 3ff2a3a..ad7fada 100644
+--- a/game/scripts/session/panels/speech_bubble_overlay.gd
++++ b/game/scripts/session/panels/speech_bubble_overlay.gd
+@@ -95,7 +95,7 @@ func _make_bubble() -> PanelContainer:
+ 	box.content_margin_right = 8
+ 	box.content_margin_top = 6
+ 	box.content_margin_bottom = 6
+-	box.shadow_color = Color(0, 0, 0, 0.45)
++	box.shadow_color = ThemeColors.MAP_SHADOW
+ 	box.shadow_size = 4
+ 	box.shadow_offset = Vector2(0, 2)
+ 	panel.add_theme_stylebox_override("panel", box)
+diff --git a/game/scripts/session/session_view_model.gd b/game/scripts/session/session_view_model.gd
+index 7dccac0..7b57837 100644
+--- a/game/scripts/session/session_view_model.gd
++++ b/game/scripts/session/session_view_model.gd
+@@ -156,7 +156,7 @@ func _build_turn(state: Dictionary) -> Dictionary:
+ 			}
+ 		if GameData.get_playable_members().size() <= 1:
+ 			return {
+-				"headline": "Table MJ — %s" % actor_name,
++				"headline": "Table MJ" if actor.is_empty() else "Table MJ — %s" % actor_name,
+ 				"hint": "Vous pilotez l'aventure ; les joueurs agissent depuis leurs clients.",
+ 				"tone": "idle",
+ 			}
+diff --git a/game/scripts/session/world_map_overlay.gd b/game/scripts/session/world_map_overlay.gd
+index 3c77d87..e3dfbb0 100644
+--- a/game/scripts/session/world_map_overlay.gd
++++ b/game/scripts/session/world_map_overlay.gd
+@@ -131,7 +131,7 @@ func fit_view() -> void:
+ # ===========================================================================
+ 
+ func _draw() -> void:
+-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.035, 0.03, 0.92), true)
++	draw_rect(Rect2(Vector2.ZERO, size), ThemeColors.MAP_PANEL_BG, true)
+ 	var font := get_theme_default_font()
+ 	var heading := "CARTE DU MONDE"
+ 	var md_title = get_node_or_null("/root/MapData")
+@@ -141,13 +141,13 @@ func _draw() -> void:
+ 		if not world_title.is_empty():
+ 			heading = "CARTE DU MONDE — %s" % world_title
+ 	draw_string(font, Vector2(24, 36), heading,
+-		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.98, 0.9, 0.66))
++		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ThemeColors.MAP_TEXT_TITLE)
+ 	draw_string(font, Vector2(24, 58), "M / Échap : fermer · clic sur une zone découverte : y aller",
+-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.8, 0.7, 0.8))
++		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_MUTED)
+ 	if not zones.is_empty():
+ 		draw_string(font, Vector2(size.x - 250.0, 36.0),
+ 			"Découvertes : %d / %d" % [discovered.size(), zones.size()],
+-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.86, 0.72, 0.9))
++			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ThemeColors.MAP_TEXT_BODY)
+ 
+ 	var bounds := _world_bounds()
+ 	if bounds.size.x > 0 and _px_per_cell() >= 7.0:
+@@ -159,37 +159,37 @@ func _draw() -> void:
+ 		var zone_id := str(zone.get("id", ""))
+ 		var is_known := discovered.has(zone_id)
+ 		var is_current := zone_id == current_id
+-		var color: Color = ZONE_COLORS[i % ZONE_COLORS.size()] if is_known else Color(0.12, 0.12, 0.14, 0.95)
++		var color: Color = ZONE_COLORS[i % ZONE_COLORS.size()] if is_known else ThemeColors.MAP_ZONE_UNKNOWN
+ 		if is_current:
+ 			color = color.lightened(0.16)
+ 		draw_rect(rect, color, true)
+ 		# Aperçu du contenu des zones découvertes (sols + bâtiments).
+ 		_draw_zone_content(zone, rect, is_known)
+ 		var is_hover := zone_id == hover_zone_id and not is_current
+-		var border := Color(0.85, 0.93, 1.0, 0.95) if is_hover \
+-			else (Color(1.0, 0.88, 0.45, 1.0) if is_current else Color(0.08, 0.07, 0.06, 0.9))
++		var border := ThemeColors.MAP_BORDER_HOVER if is_hover \
++			else (ThemeColors.MAP_BORDER_CURRENT if is_current else ThemeColors.MAP_BORDER_BASE)
+ 		draw_rect(rect, border, false, 3.0 if is_current else (2.0 if is_hover else 1.0))
+ 		if rect.size.x > 70.0 and rect.size.y > 34.0:
+ 			if is_known:
+-				draw_rect(Rect2(rect.position, Vector2(rect.size.x, 34.0)), Color(0.02, 0.02, 0.02, 0.45), true)
++				draw_rect(Rect2(rect.position, Vector2(rect.size.x, 34.0)), ThemeColors.MAP_SCRIM, true)
+ 			var title := str(zone.get("title", "Carte")) if is_known else "?"
+ 			var dims := "%d×%d" % [int(zone.get("w", 0)), int(zone.get("h", 0))]
+-			var text_col := Color(1.0, 0.95, 0.82) if is_known else Color(0.55, 0.52, 0.48)
++			var text_col := ThemeColors.MAP_TEXT_BRIGHT if is_known else ThemeColors.MAP_TEXT_DIM
+ 			draw_string(font, rect.position + Vector2(8, 20), title,
+ 				HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16.0, 14, text_col)
+ 			if is_known:
+ 				draw_string(font, rect.position + Vector2(8, 36), dims,
+-					HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16.0, 11, Color(0.9, 0.86, 0.74, 0.8))
++					HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16.0, 11, ThemeColors.MAP_TEXT_HINT)
+ 		if is_current:
+-			draw_circle(rect.get_center(), 7.0, Color(1.0, 0.9, 0.5))
+-			draw_circle(rect.get_center(), 3.0, Color(0.15, 0.12, 0.08))
++			draw_circle(rect.get_center(), 7.0, ThemeColors.MAP_PIN_GOLD)
++			draw_circle(rect.get_center(), 3.0, ThemeColors.MAP_PIN_DARK)
+ 
+ 	# Liens entre zones (ligne + flèche), comme dans l'éditeur.
+ 	_draw_world_connections()
+ 
+ 	# Pied de page : zone courante + légende.
+ 	var footer_top := size.y - 52.0
+-	draw_rect(Rect2(0, footer_top, size.x, 52.0), Color(0.0, 0.0, 0.0, 0.45), true)
++	draw_rect(Rect2(0, footer_top, size.x, 52.0), ThemeColors.MAP_FOOTER_BG, true)
+ 	var md_footer = get_node_or_null("/root/MapData")
+ 	var current_title := ""
+ 	if md_footer != null:
+@@ -197,7 +197,7 @@ func _draw() -> void:
+ 	if not current_title.is_empty():
+ 		draw_string(font, Vector2(24, footer_top + 30.0),
+ 			"Vous êtes ici : %s" % current_title,
+-			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.9, 0.62))
++			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ThemeColors.MAP_TEXT_FOOT)
+ 	# Survol : détail de la zone sous le curseur.
+ 	var hover_zone := {}
+ 	for zone_variant in zones:
+@@ -211,20 +211,20 @@ func _draw() -> void:
+ 		if not discovered.has(str(hover_zone.get("id", ""))):
+ 			hover_text = "Survol : zone inconnue"
+ 		draw_string(font, Vector2(24, footer_top + 14.0), hover_text,
+-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.9, 1.0, 0.9))
++			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_COOL)
+ 	var legend_x := size.x - 300.0
+-	draw_rect(Rect2(legend_x, footer_top + 16.0, 14, 14), Color(0.28, 0.40, 0.24), true)
++	draw_rect(Rect2(legend_x, footer_top + 16.0, 14, 14), ThemeColors.MAP_ZONE_KNOWN, true)
+ 	draw_string(font, Vector2(legend_x + 20, footer_top + 28.0), "Découverte",
+-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.85, 0.75))
+-	draw_rect(Rect2(legend_x + 110, footer_top + 16.0, 14, 14), Color(0.12, 0.12, 0.14), true)
++		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_LEGEND)
++	draw_rect(Rect2(legend_x + 110, footer_top + 16.0, 14, 14), ThemeColors.MAP_ZONE_UNKNOWN_FLAT, true)
+ 	draw_string(font, Vector2(legend_x + 130, footer_top + 28.0), "Inconnue",
+-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.7, 0.68, 0.62))
++		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_LEGEND_DIM)
+ 
+ ## Trace les liens de bords entre zones (ligne dorée + flèche).
+ func _draw_world_connections() -> void:
+ 	var seen: Dictionary = {}
+-	var line_color := Color(0.98, 0.82, 0.35, 0.4)
+-	var arrow_color := Color(0.98, 0.82, 0.35, 0.8)
++	var line_color := ThemeColors.MAP_LINK_SOFT
++	var arrow_color := ThemeColors.MAP_LINK
+ 	for zone_variant in zones:
+ 		var zone: Dictionary = zone_variant
+ 		var edges: Dictionary = zone.get("edges", {}) if zone.get("edges") is Dictionary else {}
+@@ -311,7 +311,7 @@ func _draw_zone_content(zone: Dictionary, rect: Rect2, is_known: bool) -> void:
+ 			if heights is Array and idx < (heights as Array).size():
+ 				var hgt := float((heights as Array)[idx])
+ 				if water_level > -1.0 and hgt < water_level - 0.001:
+-					cell_color = cell_color.lerp(Color(0.20, 0.42, 0.60), 0.78)
++					cell_color = cell_color.lerp(ThemeColors.MAP_WATER, 0.78)
+ 				elif hgt > 0.0:
+ 					cell_color = cell_color.lightened(clampf(hgt * 0.09, 0.0, 0.35))
+ 			var block := Vector2(mini(step, w - cx), mini(step, h - cy))
+@@ -326,25 +326,25 @@ func _draw_zone_content(zone: Dictionary, rect: Rect2, is_known: bool) -> void:
+ 				continue
+ 			var mesh: Dictionary = mesh_variant
+ 			var mpos := rect.position + Vector2(float(mesh.get("x", 0.0)) + 0.5, float(mesh.get("y", 0.0)) + 0.5) * px
+-			draw_circle(mpos, clampf(px * 0.55, 1.0, 3.5), Color(0.16, 0.12, 0.08, 0.95))
++			draw_circle(mpos, clampf(px * 0.55, 1.0, 3.5), ThemeColors.MAP_MARKER_DARK)
+ 
+ func _material_color(material: int) -> Color:
+ 	match material:
+ 		1:
+-			return Color(0.46, 0.36, 0.25)
++			return ThemeColors.MAP_GROUND_DIRT
+ 		2:
+-			return Color(0.55, 0.52, 0.46)
++			return ThemeColors.MAP_GROUND_STONE
+ 		3:
+-			return Color(0.88, 0.91, 0.96)
++			return ThemeColors.MAP_GROUND_SNOW
+ 		4:
+-			return Color(0.86, 0.76, 0.56)
++			return ThemeColors.MAP_GROUND_SAND
+ 		_:
+-			return Color(0.33, 0.45, 0.25)
++			return ThemeColors.MAP_GROUND_GRASS
+ 
+ func _draw_grid(bounds: Rect2i) -> void:
+ 	var top_left := _world_to_screen(Vector2(bounds.position))
+ 	var bottom_right := _world_to_screen(Vector2(bounds.position) + Vector2(bounds.size))
+-	var color := Color(1, 1, 1, 0.05)
++	var color := ThemeColors.MAP_WASH
+ 	var step := _px_per_cell() * 5.0
+ 	var x := top_left.x
+ 	while x <= bottom_right.x:
+diff --git a/game/theme/openquest_theme.tres b/game/theme/openquest_theme.tres
+index 042bbbc..a4478c7 100644
+--- a/game/theme/openquest_theme.tres
++++ b/game/theme/openquest_theme.tres
+@@ -1,4 +1,4 @@
+-[gd_resource type="Theme" load_steps=31 format=3 uid="uid://openquest_theme_001"]
++[gd_resource type="Theme" load_steps=35 format=3 uid="uid://openquest_theme_001"]
+ 
+ [ext_resource type="FontVariation" path="res://assets/fonts/ui_font.tres" id="1_ui_font"]
+ [ext_resource type="Texture2D" path="res://assets/ui/split_grabber.svg" id="2_grabber"]
+@@ -367,6 +367,70 @@ corner_radius_top_right = 6
+ corner_radius_bottom_right = 6
+ corner_radius_bottom_left = 6
+ 
++[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_focus"]
++content_margin_left = 12.0
++content_margin_top = 8.0
++content_margin_right = 12.0
++content_margin_bottom = 8.0
++bg_color = Color(0.133333, 0.113725, 0.184314, 1)
++border_width_left = 2
++border_width_top = 2
++border_width_right = 2
++border_width_bottom = 2
++border_color = Color(0.949020, 0.850980, 0.541176, 1)
++corner_radius_top_left = 6
++corner_radius_top_right = 6
++corner_radius_bottom_right = 6
++corner_radius_bottom_left = 6
++
++[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tool_focus"]
++content_margin_left = 7.0
++content_margin_top = 8.0
++content_margin_right = 7.0
++content_margin_bottom = 8.0
++bg_color = Color(0.133333, 0.113725, 0.184314, 1)
++border_width_left = 2
++border_width_top = 2
++border_width_right = 2
++border_width_bottom = 2
++border_color = Color(0.949020, 0.850980, 0.541176, 1)
++corner_radius_top_left = 5
++corner_radius_top_right = 5
++corner_radius_bottom_right = 5
++corner_radius_bottom_left = 5
++
++[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ghost_focus"]
++content_margin_left = 10.0
++content_margin_top = 8.0
++content_margin_right = 10.0
++content_margin_bottom = 8.0
++bg_color = Color(0, 0, 0, 0)
++border_width_left = 2
++border_width_top = 2
++border_width_right = 2
++border_width_bottom = 2
++border_color = Color(0.949020, 0.850980, 0.541176, 1)
++corner_radius_top_left = 5
++corner_radius_top_right = 5
++corner_radius_bottom_right = 5
++corner_radius_bottom_left = 5
++
++[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_accent_focus"]
++content_margin_left = 12.0
++content_margin_top = 8.0
++content_margin_right = 12.0
++content_margin_bottom = 8.0
++bg_color = Color(0.227451, 0.172549, 0.090196, 1)
++border_width_left = 2
++border_width_top = 2
++border_width_right = 2
++border_width_bottom = 2
++border_color = Color(1, 0.933333, 0.721569, 1)
++corner_radius_top_left = 6
++corner_radius_top_right = 6
++corner_radius_bottom_right = 6
++corner_radius_bottom_left = 6
++
+ [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
+ content_margin_left = 20.0
+ content_margin_top = 16.0
+@@ -469,7 +533,7 @@ Button/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
+ Button/colors/font_pressed_color = Color(0.788235, 0.643137, 0.298039, 1)
+ Button/font_sizes/font_size = 17
+ Button/styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+-Button/styles/focus = SubResource("StyleBoxFlat_btn_hover")
++Button/styles/focus = SubResource("StyleBoxFlat_btn_focus")
+ Button/styles/hover = SubResource("StyleBoxFlat_btn_hover")
+ Button/styles/normal = SubResource("StyleBoxFlat_btn_normal")
+ Button/styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+@@ -479,7 +543,7 @@ CheckBox/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
+ CheckBox/colors/font_pressed_color = Color(0.788235, 0.643137, 0.298039, 1)
+ CheckBox/font_sizes/font_size = 17
+ CheckBox/styles/disabled = SubResource("StyleBoxEmpty_none")
+-CheckBox/styles/focus = SubResource("StyleBoxFlat_ghost_hover")
++CheckBox/styles/focus = SubResource("StyleBoxFlat_ghost_focus")
+ CheckBox/styles/hover = SubResource("StyleBoxFlat_ghost_hover")
+ CheckBox/styles/normal = SubResource("StyleBoxFlat_ghost_normal")
+ CheckBox/styles/pressed = SubResource("StyleBoxFlat_ghost_hover")
+@@ -513,7 +577,7 @@ OptionButton/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
+ OptionButton/colors/font_pressed_color = Color(0.788235, 0.643137, 0.298039, 1)
+ OptionButton/font_sizes/font_size = 18
+ OptionButton/styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+-OptionButton/styles/focus = SubResource("StyleBoxFlat_btn_hover")
++OptionButton/styles/focus = SubResource("StyleBoxFlat_btn_focus")
+ OptionButton/styles/hover = SubResource("StyleBoxFlat_btn_hover")
+ OptionButton/styles/normal = SubResource("StyleBoxFlat_btn_normal")
+ OptionButton/styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+@@ -560,7 +624,7 @@ VSplitContainer/constants/separation = 8
+ AccentButton/base_type = &"Button"
+ AccentButton/colors/font_color = Color(0.949020, 0.850980, 0.541176, 1)
+ AccentButton/colors/font_hover_color = Color(1.000000, 0.933333, 0.721569, 1)
+-AccentButton/styles/focus = SubResource("StyleBoxFlat_accent_hover")
++AccentButton/styles/focus = SubResource("StyleBoxFlat_accent_focus")
+ AccentButton/styles/hover = SubResource("StyleBoxFlat_accent_hover")
+ AccentButton/styles/normal = SubResource("StyleBoxFlat_accent_normal")
+ AccentButton/styles/pressed = SubResource("StyleBoxFlat_accent_hover")
+@@ -574,15 +638,15 @@ CaptionLabel/base_type = &"Label"
+ CaptionLabel/colors/font_color = Color(0.764706, 0.705882, 0.631373, 1)
+ CaptionLabel/font_sizes/font_size = 16
+ DangerButton/base_type = &"Button"
+-DangerButton/colors/font_color = Color(0.698039, 0.227451, 0.282353, 1)
+-DangerButton/colors/font_hover_color = Color(0.878431, 0.376471, 0.439216, 1)
++DangerButton/colors/font_color = Color(0.878431, 0.419608, 0.470588, 1)
++DangerButton/colors/font_hover_color = Color(0.960784, 0.549020, 0.600000, 1)
+ DockPanel/base_type = &"PanelContainer"
+ DockPanel/styles/panel = SubResource("StyleBoxFlat_dock_panel")
+ GhostButton/base_type = &"Button"
+ GhostButton/colors/font_color = Color(0.796078, 0.737255, 0.650980, 1)
+ GhostButton/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
+ GhostButton/styles/disabled = SubResource("StyleBoxEmpty_none")
+-GhostButton/styles/focus = SubResource("StyleBoxFlat_ghost_hover")
++GhostButton/styles/focus = SubResource("StyleBoxFlat_ghost_focus")
+ GhostButton/styles/hover = SubResource("StyleBoxFlat_ghost_hover")
+ GhostButton/styles/normal = SubResource("StyleBoxFlat_ghost_normal")
+ GhostButton/styles/pressed = SubResource("StyleBoxFlat_ghost_hover")
+@@ -603,7 +667,7 @@ ToolButton/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
+ ToolButton/colors/font_pressed_color = Color(1.000000, 0.933333, 0.721569, 1)
+ ToolButton/font_sizes/font_size = 17
+ ToolButton/styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+-ToolButton/styles/focus = SubResource("StyleBoxFlat_tool_hover")
++ToolButton/styles/focus = SubResource("StyleBoxFlat_tool_focus")
+ ToolButton/styles/hover = SubResource("StyleBoxFlat_tool_hover")
+ ToolButton/styles/normal = SubResource("StyleBoxFlat_tool_normal")
+ ToolButton/styles/pressed = SubResource("StyleBoxFlat_tool_pressed")

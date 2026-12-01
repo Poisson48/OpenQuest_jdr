@@ -13,26 +13,38 @@ script = ExtResource("1_script")
 
 [node name="Col" type="VBoxContainer" parent="."]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
-[node name="Scroll" type="ScrollContainer" parent="Col"]
-custom_minimum_size = Vector2(0, 58)
+[node name="ToolRow" type="HFlowContainer" parent="Col"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 0
-vertical_scroll_mode = 0
-horizontal_scroll_mode = 3
-clip_contents = true
+theme_override_constants/h_separation = 3
+theme_override_constants/v_separation = 4
 
-[node name="ToolRow" type="HBoxContainer" parent="Col/Scroll"]
+[node name="HintPill" type="PanelContainer" parent="Col"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PillPanel"
+
+[node name="HintRow" type="HBoxContainer" parent="Col/HintPill"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="IconHint" type="TextureRect" parent="Col/HintPill/HintRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(0.560784, 0.478431, 0.247059, 1)
+
+[node name="LblHint" type="Label" parent="Col/HintPill/HintRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="LblHint" type="Label" parent="Col"]
-unique_name_in_owner = true
-layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"CaptionLabel"
 text = ""
 clip_text = true
-autowrap_mode = 3

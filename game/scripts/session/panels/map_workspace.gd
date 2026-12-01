@@ -9,19 +9,20 @@ class_name MapWorkspacePanel
 
 signal speaker_focus_requested(npc_name: String)
 signal notice_requested(text: String)
-
-const WorldNavigationScript := preload("res://scripts/session/world_navigation.gd")
-const WorldMapOverlayScript := preload("res://scripts/session/world_map_overlay.gd")
-
-## Fondu de zone : durées et courbe (feedback doux façon Dofus).
-const FADE_IN_SECONDS := 0.22
-const FADE_OUT_SECONDS := 0.30
-const ARRIVAL_PULSE_STRENGTH := 1.0
+## Interaction de lieu qui réclame un dé : la coquille le fait rouler avec
+## l'autorité existante du modèle (hôte en P2P).
+signal interaction_dice_requested(formula: String)
+## Interaction de lieu qui révèle un objet : la coquille ouvre `MapObjectCard`.
+signal object_card_requested(card: Dictionary)
 
 @onready var navigator: MapNavigatorPanel = %MapNavigator
 @onready var stage: MapStagePanel = %MapStage
 @onready var toolbar: MapToolbarPanel = %MapToolbar
 @onready var _empty_state: PanelContainer = %EmptyState
+@onready var _header: HBoxContainer = %MapHeader
+@onready var _header_title: Label = %LblMapTitle
+@onready var _header_eyebrow: Label = %LblMapEyebrow
+@onready var _badges: HBoxContainer = %BadgeRow
 
 var _active_map_id: String = ""
 var _tool: Dictionary = {}
@@ -35,16 +36,10 @@ var _gm_view: bool = true
 var _immersive: bool = false
 var _pending_nav: Dictionary = {}
 var _inspect_hint: String = ""
-var _world_map: Control
-var _exits_lbl: Label
-var _fade: ColorRect
-var _transitioning: bool = false
-var _zone_title_lbl: Label
-var _zone_new_lbl: Label
-var _help_overlay: PanelContainer
-var _minimap_panel: PanelContainer
-var _minimap: SessionMinimap
-var _exits_btn_box: HBoxContainer
+## Dernière interaction de lieu jouée (surface de test) : { areaId, type, effect }.
+var _last_interaction: Dictionary = {}
+## Une carte objet est-elle ouverte ? La coquille prévient quand elle se ferme.
+var _object_card_open: bool = false
 
 func _ready() -> void:
 	navigator.map_selected.connect(_on_map_selected)
@@ -53,8 +48,6 @@ func _ready() -> void:
 	navigator.zoom_in_requested.connect(func(): stage.zoom_in())
 	navigator.zoom_out_requested.connect(func(): stage.zoom_out())
 	navigator.fit_requested.connect(func(): stage.fit())
-	navigator.focus_party_requested.connect(func(): _focus_party())
-	navigator.world_map_requested.connect(func(): _toggle_world_map())
 
 	stage.cell_clicked.connect(_on_cell_clicked)
 	stage.grid_clicked.connect(_on_grid_clicked)
@@ -63,6 +56,8 @@ func _ready() -> void:
 		stage.prop_moved.connect(_on_prop_moved)
 	stage.fog_revealed.connect(_on_fog_revealed)
 	stage.fog_hidden.connect(_on_fog_hidden)
+	if stage.has_signal("door_toggle_requested"):
+		stage.door_toggle_requested.connect(_on_door_toggle_requested)
 	stage.token_selected.connect(_on_token_selected)
 	stage.effect_trigger_requested.connect(_on_effect_triggered)
 	stage.area_clicked.connect(_on_area_clicked)
@@ -70,6 +65,10 @@ func _ready() -> void:
 	stage.inspect_requested.connect(_on_inspect_requested)
 	if stage.has_signal("area_activate_requested"):
 		stage.area_activate_requested.connect(_on_area_activate_requested)
+	# Carte simple illustrée : un clic simple sur un lieu interactif joue son
+	# interaction. Le double-clic / bouton Entrer gardent la navigation.
+	if stage.has_signal("simple_area_activated"):
+		stage.simple_area_activated.connect(_on_simple_area_activated)
 	stage.navigation_requested.connect(_on_navigation_requested)
 	stage.view_changed.connect(_sync_scale)
 
@@ -82,353 +81,6 @@ func _ready() -> void:
 
 	%BtnEmptyHub.pressed.connect(_on_empty_hub_pressed)
 	%BtnEmptyMaps.pressed.connect(_on_empty_maps_pressed)
-
-	# Boussole de sorties (zones voisines) + rappel carte du monde.
-	var exits_panel := PanelContainer.new()
-	exits_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var exits_style := StyleBoxFlat.new()
-	exits_style.bg_color = Color(0.03, 0.03, 0.035, 0.62)
-	exits_style.corner_radius_top_left = 7
-	exits_style.corner_radius_top_right = 7
-	exits_style.corner_radius_bottom_left = 7
-	exits_style.corner_radius_bottom_right = 7
-	exits_style.content_margin_left = 9
-	exits_style.content_margin_right = 9
-	exits_style.content_margin_top = 4
-	exits_style.content_margin_bottom = 4
-	exits_panel.add_theme_stylebox_override("panel", exits_style)
-	exits_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	exits_panel.offset_left = 12
-	exits_panel.offset_top = 8
-	stage.add_child(exits_panel)
-	var exits_box := VBoxContainer.new()
-	exits_box.add_theme_constant_override("separation", 2)
-	exits_panel.add_child(exits_box)
-	_exits_lbl = Label.new()
-	_exits_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_exits_lbl.add_theme_font_size_override("font_size", 12)
-	_exits_lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.75, 0.95))
-	_exits_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
-	_exits_lbl.add_theme_constant_override("shadow_offset_x", 1)
-	_exits_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	exits_box.add_child(_exits_lbl)
-	_exits_btn_box = HBoxContainer.new()
-	_exits_btn_box.add_theme_constant_override("separation", 4)
-	exits_box.add_child(_exits_btn_box)
-
-	# Aide des raccourcis de session (touche H), centrée et compacte.
-	var help_center := CenterContainer.new()
-	help_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	help_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stage.add_child(help_center)
-	_help_overlay = PanelContainer.new()
-	_help_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_help_overlay.custom_minimum_size = Vector2(560, 560)
-	var help_style := StyleBoxFlat.new()
-	help_style.bg_color = Color(0.04, 0.04, 0.05, 0.94)
-	help_style.border_color = Color(0.85, 0.72, 0.42, 0.8)
-	help_style.set_border_width_all(1)
-	help_style.set_corner_radius_all(10)
-	help_style.set_content_margin_all(16)
-	_help_overlay.add_theme_stylebox_override("panel", help_style)
-	help_center.add_child(_help_overlay)
-	var help_col := VBoxContainer.new()
-	help_col.add_theme_constant_override("separation", 6)
-	_help_overlay.add_child(help_col)
-	var help_text := RichTextLabel.new()
-	help_text.bbcode_enabled = true
-	help_text.scroll_active = true
-	help_text.fit_content = false
-	help_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help_text.add_theme_font_size_override("normal_font_size", 13)
-	help_text.add_theme_font_size_override("bold_font_size", 14)
-	help_text.custom_minimum_size = Vector2(520, 470)
-	help_text.text = """[center][b]Aide de session[/b][/center]
-
-[b]Déplacements[/b]
-• Outil [b]Pas[/b] (D) : clic sur une case = déplacer le personnage sélectionné.
-• [b]Flèches[/b] : déplacer le personnage sélectionné d'une case.
-• Glisser un pion vers un bord de carte change de zone.
-• Sorties cliquables en haut à gauche (fondu vers la zone voisine).
-• Boutons [b]Groupe[/b] (G) et [b]Monde[/b] (M) dans la barre.
-
-[b]Carte du monde[/b]
-• [b]M[/b] ouvre/ferme la carte du monde.
-• Clic sur une zone découverte : voyage rapide.
-• Survol : nom et taille de la zone.
-
-[b]Caméra[/b]
-• Molette ou [b]+ / −[/b] : zoom.
-• [b]G[/b] : recentrer sur le groupe · [b]F[/b] : cadrer la carte.
-• [b]1-9[/b] : changer de carte/zone.
-
-[b]Divers[/b]
-• [b]C[/b] : mini-carte (clic = recentrer la caméra).
-• [b]N[/b] : afficher/masquer les noms des figurines.
-• [b]H[/b] ou [b]Échap[/b] : fermer cette aide."""
-	help_col.add_child(help_text)
-	var help_close := Button.new()
-	help_close.text = "Fermer (H)"
-	help_close.custom_minimum_size = Vector2(0, 30)
-	help_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	help_close.pressed.connect(func(): _help_overlay.visible = false)
-	help_col.add_child(help_close)
-	_help_overlay.visible = false
-
-	# Mini-carte de la zone courante (coin bas-droit, touche C).
-	var mini_layer := Control.new()
-	mini_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mini_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stage.add_child(mini_layer)
-	_minimap_panel = PanelContainer.new()
-	var mini_style := StyleBoxFlat.new()
-	mini_style.bg_color = Color(0.03, 0.03, 0.045, 0.82)
-	mini_style.border_color = Color(0.85, 0.72, 0.42, 0.7)
-	mini_style.set_border_width_all(1)
-	mini_style.set_corner_radius_all(8)
-	mini_style.set_content_margin_all(2)
-	_minimap_panel.add_theme_stylebox_override("panel", mini_style)
-	_minimap_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_minimap_panel.offset_left = -230
-	_minimap_panel.offset_top = -196
-	_minimap_panel.offset_right = -10
-	_minimap_panel.offset_bottom = -10
-	mini_layer.add_child(_minimap_panel)
-	_minimap = SessionMinimap.new()
-	_minimap.custom_minimum_size = Vector2(216, 182)
-	_minimap.mouse_filter = Control.MOUSE_FILTER_STOP
-	_minimap.jump_requested.connect(func(grid: Vector2):
-		stage.focus_grid_rect(Rect2(grid - Vector2(4.0, 3.0), Vector2(8.0, 6.0)), 1.5)
-	)
-	_minimap_panel.add_child(_minimap)
-
-	# Carte du monde de session (touche M) : superposée à toute la fenêtre.
-	_world_map = WorldMapOverlayScript.new()
-	get_tree().root.add_child(_world_map)
-	_world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_world_map.visible = false
-	_world_map.zone_selected.connect(_on_world_zone_selected)
-	# Fondu noir de transition entre zones (façon Dofus).
-	_fade = ColorRect.new()
-	_fade.color = Color(0, 0, 0, 0)
-	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fade.visible = false
-	get_tree().root.add_child(_fade)
-	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Titre de zone affiché pendant le fondu (façon Dofus).
-	_zone_title_lbl = Label.new()
-	_zone_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_zone_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_zone_title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_zone_title_lbl.add_theme_font_size_override("font_size", 46)
-	_zone_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.65))
-	_zone_title_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	_zone_title_lbl.add_theme_constant_override("shadow_offset_x", 2)
-	_zone_title_lbl.add_theme_constant_override("shadow_offset_y", 2)
-	_zone_title_lbl.modulate.a = 0.0
-	_zone_title_lbl.visible = false
-	get_tree().root.add_child(_zone_title_lbl)
-	_zone_title_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Sous-titre « nouvelle zone découverte » sous le nom (première visite).
-	_zone_new_lbl = Label.new()
-	_zone_new_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_zone_new_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_zone_new_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_zone_new_lbl.add_theme_font_size_override("font_size", 20)
-	_zone_new_lbl.add_theme_color_override("font_color", Color(0.7, 0.88, 1.0))
-	_zone_new_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	_zone_new_lbl.add_theme_constant_override("shadow_offset_x", 2)
-	_zone_new_lbl.add_theme_constant_override("shadow_offset_y", 2)
-	_zone_new_lbl.modulate.a = 0.0
-	_zone_new_lbl.visible = false
-	get_tree().root.add_child(_zone_new_lbl)
-	_zone_new_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_zone_new_lbl.offset_top = 58
-	tree_exiting.connect(func():
-		if _world_map != null and is_instance_valid(_world_map):
-			_world_map.queue_free()
-		if _fade != null and is_instance_valid(_fade):
-			_fade.queue_free()
-		if _zone_title_lbl != null and is_instance_valid(_zone_title_lbl):
-			_zone_title_lbl.queue_free()
-		if _zone_new_lbl != null and is_instance_valid(_zone_new_lbl):
-			_zone_new_lbl.queue_free()
-	)
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not event is InputEventKey:
-		return
-	var key := event as InputEventKey
-	if not key.pressed or key.echo:
-		return
-	if key.keycode == KEY_M:
-		_toggle_world_map()
-		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_G:
-		_focus_party()
-		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_F:
-		stage.fit()
-		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_C:
-		if _minimap_panel != null:
-			_minimap_panel.visible = not _minimap_panel.visible
-		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_D:
-		_tool = SessionToolRegistry.make(SessionToolRegistry.MOVE)
-		refresh()
-		get_viewport().set_input_as_handled()
-	elif key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
-		if _help_overlay == null or not _help_overlay.visible:
-			var dir := Vector2i.ZERO
-			if key.keycode == KEY_LEFT:
-				dir = Vector2i(-1, 0)
-			elif key.keycode == KEY_RIGHT:
-				dir = Vector2i(1, 0)
-			elif key.keycode == KEY_UP:
-				dir = Vector2i(0, -1)
-			else:
-				dir = Vector2i(0, 1)
-			_tool = SessionToolRegistry.make(SessionToolRegistry.MOVE)
-			_move_selected_step(dir)
-			get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_H:
-		if _help_overlay != null:
-			_help_overlay.visible = not _help_overlay.visible
-		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_ESCAPE and _help_overlay != null and _help_overlay.visible:
-		_help_overlay.visible = false
-		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_N:
-		# Afficher/masquer les noms flottants des figurines.
-		MapToken3D.labels_enabled = not MapToken3D.labels_enabled
-		notice_requested.emit("Noms des figurines : %s" % ("affichés" if MapToken3D.labels_enabled else "masqués"))
-		get_viewport().set_input_as_handled()
-	elif key.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD]:
-		stage.zoom_in()
-		get_viewport().set_input_as_handled()
-	elif key.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
-		stage.zoom_out()
-		get_viewport().set_input_as_handled()
-	elif key.keycode >= KEY_1 and key.keycode <= KEY_9:
-		# 1-9 : bascule rapide entre les cartes/onglets de zone.
-		if navigator != null and navigator.select_map_index(int(key.keycode - KEY_1)):
-			get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_ESCAPE and _world_map != null and _world_map.visible:
-		_world_map.visible = false
-		get_viewport().set_input_as_handled()
-
-## Recentre la caméra sur le groupe (touche G), ou sur la carte si vide.
-func _focus_party() -> void:
-	if stage == null:
-		return
-	var map_id := _current_map_id()
-	var party_ids: Array = []
-	for member_variant in GameData.active_game.get("party", []):
-		if member_variant is Dictionary:
-			party_ids.append(str((member_variant as Dictionary).get("id", "")))
-	var points: Array = []
-	for token_variant in GameData.get_map_play_tokens(map_id):
-		if not token_variant is Dictionary:
-			continue
-		var token: Dictionary = token_variant
-		if str(token.get("kind", "")) != "member":
-			continue
-		if not party_ids.is_empty() and not party_ids.has(str(token.get("memberId", ""))):
-			continue
-		points.append(Vector2(float(token.get("x", 0.0)), float(token.get("y", 0.0))))
-	if points.is_empty():
-		stage.fit()
-		return
-	var bounds := Rect2(points[0], Vector2.ZERO)
-	for point_variant in points:
-		var point: Vector2 = point_variant
-		bounds = bounds.expand(point)
-	var center := bounds.get_center()
-	var half := maxf(3.0, maxf(bounds.size.x, bounds.size.y) * 0.5 + 3.0)
-	var focus := Rect2(center - Vector2(half, half), Vector2(half, half) * 2.0)
-	if stage.has_method("focus_grid_rect"):
-		stage.focus_grid_rect(focus, 1.5)
-	else:
-		stage.fit()
-
-func _toggle_world_map() -> void:
-	if _world_map == null:
-		return
-	_world_map.visible = not _world_map.visible
-	if _world_map.visible:
-		_world_map.refresh()
-		_world_map.fit_view()
-
-func _on_world_zone_selected(map_id: String) -> void:
-	if map_id.is_empty() or _transitioning:
-		return
-	if _world_map != null:
-		_world_map.visible = false
-	_travel_to_zone(map_id)
-
-## Voyage rapide depuis la carte du monde, avec fondu noir.
-func _travel_to_zone(map_id: String) -> void:
-	_transitioning = true
-	await _fade_to(1.0)
-	var was_known := GameData.get_discovered_world_zones().has(map_id)
-	if GameData.enter_world_zone(map_id):
-		_active_map_id = map_id
-		refresh()
-		var title := str(MapData.get_by_id(map_id).get("title", "Zone"))
-		notice_requested.emit("Voyage vers %s" % title)
-		await _flash_zone_title(title, not was_known)
-	await _fade_to(0.0)
-	_play_arrival_feedback()
-	_transitioning = false
-
-## Affiche le nom de la zone au centre pendant le fondu (écran noir).
-func _flash_zone_title(title: String, is_new: bool = false) -> void:
-	if _zone_title_lbl == null:
-		return
-	_zone_title_lbl.text = title
-	_zone_title_lbl.visible = true
-	_zone_title_lbl.modulate.a = 0.0
-	if _zone_new_lbl != null:
-		_zone_new_lbl.text = "Nouvelle zone découverte" if is_new else ""
-		_zone_new_lbl.visible = is_new
-		_zone_new_lbl.modulate.a = 0.0
-	var tween_in := create_tween()
-	tween_in.tween_property(_zone_title_lbl, "modulate:a", 1.0, 0.18)
-	if _zone_new_lbl != null and is_new:
-		tween_in.parallel().tween_property(_zone_new_lbl, "modulate:a", 1.0, 0.18)
-	await tween_in.finished
-	await get_tree().create_timer(0.55).timeout
-	var tween_out := create_tween()
-	tween_out.tween_property(_zone_title_lbl, "modulate:a", 0.0, 0.25)
-	if _zone_new_lbl != null and is_new:
-		tween_out.parallel().tween_property(_zone_new_lbl, "modulate:a", 0.0, 0.25)
-	await tween_out.finished
-	_zone_title_lbl.visible = false
-	if _zone_new_lbl != null:
-		_zone_new_lbl.visible = false
-
-## Fond noir progressif entre deux zones (courbe douce, durée asymétrique).
-func _fade_to(alpha: float) -> void:
-	if _fade == null:
-		return
-	_fade.visible = true
-	var duration := FADE_IN_SECONDS if alpha > 0.5 else FADE_OUT_SECONDS
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(_fade, "color:a", alpha, duration)
-	await tween.finished
-	if alpha <= 0.01:
-		_fade.visible = false
-
-## Pulsation de cadrage à l'arrivée sur une carte (léger « breathe » de zoom).
-func _play_arrival_feedback() -> void:
-	if stage != null and stage.has_method("play_arrival_pulse"):
-		stage.play_arrival_pulse(ARRIVAL_PULSE_STRENGTH)
-
-## Vrai pendant un fondu / voyage de zone (tests, captures, entrées à ignorer).
-func is_transitioning() -> bool:
-	return _transitioning
 
 # ---------------------------------------------------------------------------
 # API
@@ -479,103 +131,31 @@ func refresh() -> void:
 		_show_empty_state(true)
 		return
 	var map_id := str(display_map.get("id", ""))
-	if not str(display_map.get("worldId", "")).is_empty():
-		GameData.mark_world_zone_discovered(map_id)
-	_update_exits_hint(display_map, map_id)
 
-	_explore_mode = not str(display_map.get("backgroundImage", "")).strip_edges().is_empty()
+	# Les cartes illustrées portent elles aussi un `backgroundImage` (le fond
+	# généré par IA) mais restent des cartes SIMPLES : ne pas les confondre
+	# avec l'ancien mode « exploration » qui bascule sur le moteur complexe.
+	var illustrated := false
+	if MapData.has_method("is_illustrated_simple"):
+		illustrated = bool(MapData.is_illustrated_simple(display_map))
+	_explore_mode = not illustrated \
+		and not str(display_map.get("backgroundImage", "")).strip_edges().is_empty()
 	_mode = MapMode.COMPLEX if _explore_mode else GameData.get_effective_render_mode(active_id)
 	_is_gm = _gm_view and GameData.is_gm_view_for_map(map_id) and not _player_preview
 	if _tool.is_empty() or (not _is_gm and SessionToolRegistry.is_place_tool(_tool)):
 		_tool = SessionToolRegistry.default_tool()
 
+	_update_header(display_map)
 	_render_navigator(ctx, map_ids, active_id)
 	_render_toolbar(state, display_map)
 	_configure_stage(state, ctx, map_id)
-	_ensure_token_selection(map_id)
-	_update_minimap(map_id)
 	_apply_chrome_visibility()
-
-## Sélectionne par défaut le pion du personnage actif pour rendre les actions
-## (déplacement, mini-carte) immédiatement compréhensibles.
-func _ensure_token_selection(map_id: String) -> void:
-	if _readonly or map_id.is_empty():
-		return
-	if not GameData.get_selected_token_id(map_id).is_empty():
-		return
-	var active: Dictionary = GameData.get_active_member()
-	var member_id := str(active.get("id", ""))
-	var tokens: Array = GameData.get_map_play_tokens(map_id)
-	var fallback := ""
-	for tok_variant in tokens:
-		if not tok_variant is Dictionary:
-			continue
-		var tok: Dictionary = tok_variant
-		if str(tok.get("kind", "")) != "member":
-			continue
-		var tok_member := str(tok.get("memberId", ""))
-		if tok_member == member_id:
-			GameData.set_selected_token_id(map_id, str(tok.get("id", "")))
-			return
-		if fallback.is_empty():
-			fallback = str(tok.get("id", ""))
-	if not fallback.is_empty():
-		GameData.set_selected_token_id(map_id, fallback)
-
-## Met à jour la mini-carte avec la zone et les pions courants.
-func _update_minimap(map_id: String) -> void:
-	if _minimap == null:
-		return
-	var map := MapData.get_by_id(map_id)
-	var tokens: Array = GameData.get_map_play_tokens(map_id)
-	var selected := GameData.get_selected_token_id(map_id)
-	_minimap.configure(map, tokens, selected)
-
-## Boussole de sorties : zones voisines accessibles depuis la zone courante.
-func _update_exits_hint(display_map: Dictionary, map_id: String) -> void:
-	if _exits_lbl == null:
-		return
-	_exits_lbl.text = ""
-	if _exits_btn_box != null:
-		for child in _exits_btn_box.get_children():
-			_exits_btn_box.remove_child(child)
-			child.queue_free()
-	var world_id := str(display_map.get("worldId", ""))
-	if world_id.is_empty():
-		return
-	var zones: Array = WorldNavigationScript.zones_for_world(_maps_for_world(map_id), world_id)
-	var zone: Dictionary = {}
-	for zone_variant in zones:
-		if str((zone_variant as Dictionary).get("id", "")) == map_id:
-			zone = zone_variant
-			break
-	if zone.is_empty():
-		return
-	var arrows := {"north": "↑ N", "east": "→ E", "south": "↓ S", "west": "← O"}
-	var parts: PackedStringArray = PackedStringArray()
-	for side in ["north", "east", "south", "west"]:
-		var info: Dictionary = WorldNavigationScript.neighbor_on_side(zones, zone, side)
-		var target := str(info.get("target", ""))
-		if target.is_empty():
-			continue
-		var target_map: Dictionary = MapData.get_by_id(target)
-		var title := str(target_map.get("title", target))
-		parts.append("%s %s" % [arrows[side], title])
-		if _exits_btn_box != null:
-			var target_id := target
-			var btn := Button.new()
-			btn.text = "%s %s" % [arrows[side], title]
-			btn.tooltip_text = "Aller à %s" % title
-			btn.add_theme_font_size_override("font_size", 10)
-			btn.pressed.connect(func(): _travel_to_zone(target_id))
-			_exits_btn_box.add_child(btn)
-	if parts.is_empty():
-		return
-	_exits_lbl.text = "🧭 Sorties · (M : carte du monde)"
 
 func _show_empty_state(on: bool) -> void:
 	if _empty_state:
 		_empty_state.visible = on
+	if _header:
+		_header.visible = not on and not _immersive
 	navigator.visible = not on and not _immersive
 	stage.visible = not on
 	toolbar.visible = not on and not _immersive
@@ -593,12 +173,44 @@ func _on_empty_maps_pressed() -> void:
 func _apply_chrome_visibility() -> void:
 	if _empty_state and _empty_state.visible:
 		return
+	if _header:
+		_header.visible = not _immersive
 	if _immersive:
 		navigator.visible = false
 		toolbar.visible = false
 	else:
 		navigator.visible = true
 		toolbar.visible = true
+
+## Entête du panneau carte : titre de la carte + pastilles d'état (mode de
+## rendu, vue joueur). Purement présentationnel — les tests lisent `describe()`.
+func _update_header(display_map: Dictionary) -> void:
+	if _header_title == null:
+		return
+	var title := str(display_map.get("title", "Carte")).strip_edges()
+	_header_title.text = title if not title.is_empty() else "Carte"
+	_header_title.tooltip_text = _header_title.text
+	if _header_eyebrow != null:
+		_header_eyebrow.text = "CARTE DE SESSION"
+	if _badges == null:
+		return
+	for child in _badges.get_children():
+		_badges.remove_child(child)
+		child.queue_free()
+	var mode_label := "Plan"
+	var mode_tone := "neutral"
+	if _explore_mode or MapMode.is_complex(_mode):
+		mode_label = "Table"
+	elif MapData.has_method("is_illustrated_simple") and MapData.is_illustrated_simple(display_map):
+		mode_label = "Illustré"
+		mode_tone = "success"
+	_badges.add_child(UiStyle2D.status_pill(mode_label, mode_tone))
+	if _player_preview:
+		_badges.add_child(UiStyle2D.status_pill("Vue joueur", "warning"))
+	elif not _is_gm:
+		_badges.add_child(UiStyle2D.status_pill("Vue joueur", "warning"))
+	if _readonly:
+		_badges.add_child(UiStyle2D.status_pill("Terminée", "danger"))
 
 ## Décrit l'état carte — utilisé par les tests de mise en page.
 func describe() -> Dictionary:
@@ -612,7 +224,32 @@ func describe() -> Dictionary:
 		"stage_size": stage.size if stage else Vector2.ZERO,
 		"chrome_visible": navigator.visible if navigator else false,
 		"speech_bubbles": stage.speech_bubble_count() if stage else 0,
+		"fog_active": stage.is_simple_fog_active() if stage else false,
+		"visible_tokens": stage.get_visible_token_count() if stage else 0,
+		"visible_effects": stage.get_visible_effect_count() if stage else 0,
+		"visible_zones": stage.get_visible_zone_count() if stage else 0,
+		"explored_cells": stage.get_explored_cell_count() if stage else 0,
+		"los_active": stage.is_simple_los_active() if stage else false,
+		"simple_overlay": stage.get_simple_overlay() if stage else {},
+		"last_interaction": _last_interaction.duplicate(true),
+		"object_card_open": _object_card_open,
+		"header_visible": _header.visible if _header else false,
+		"header_title": _header_title.text if _header_title else "",
+		"badges": _badge_texts(),
+		"stage_info": stage.get_stage_info() if stage and stage.has_method("get_stage_info") else {},
+		"toolbar": toolbar.describe() if toolbar and toolbar.has_method("describe") else {},
 	}
+
+## Libellés des pastilles d'état de l'entête (surface de test).
+func _badge_texts() -> Array:
+	var out: Array = []
+	if _badges == null:
+		return out
+	for child in _badges.get_children():
+		var label := child.get_node_or_null("PillLabel")
+		if label is Label:
+			out.append((label as Label).text)
+	return out
 
 func show_npc_speech(speaker: String, text: String) -> void:
 	if stage == null:
@@ -678,14 +315,26 @@ func _configure_stage(state: Dictionary, ctx: Dictionary, map_id: String) -> voi
 		payload["effects"] = view.get("effects", [])
 		payload["zones"] = view.get("zones", [])
 		payload["fog_revealed"] = view.get("fogRevealed", [])
-		payload["visible_now"] = GameData.get_visible_now_cells(map_id)
-		payload["vision_polygons"] = GameData.get_map_visibility_polygons(map_id)
 		payload["view_state"] = GameData.get_map_view_state(map_id)
 		payload["selected_token"] = GameData.get_selected_token_id(map_id)
 		payload["tool"] = SessionToolRegistry.to_complex_tool(_tool)
 	else:
-		payload["tokens"] = GameData.get_map_play_tokens(map_id)
-		payload["explored"] = GameData.get_explored_cells(map_id)
+		# Vue simple : brouillard local = union explored + fogRevealed (seedé
+		# depuis playDefaults), et vue joueur filtrée (gmOnly/hidden + fog).
+		var simple_view: Dictionary = GameData.filter_simple_map_entries_for_player(map_id, _is_gm)
+		payload["tokens"] = simple_view.get("tokens", [])
+		payload["effects"] = simple_view.get("effects", [])
+		payload["zones"] = simple_view.get("zones", [])
+		# MJ : toute la carte locale (le brouillard est une vue joueur) ;
+		# joueurs et aperçu « Vue joueur » : cases filtrées par le brouillard.
+		payload["explored"] = GameData.get_session_explored_cells(map_id, _is_gm)
+		# Ligne de vue : la session recalcule les cases éclairées (murs + portes
+		# + murs en tuiles) ; le moteur distingue brume / souvenir / visible.
+		var los_on := GameData.is_los_enabled(map_id)
+		if los_on and not _readonly:
+			GameData.recompute_dynamic_fog(map_id)
+		payload["visible_now"] = [] if _is_gm or not los_on else GameData.get_visible_now_cells(map_id)
+		payload["door_states"] = GameData.get_map_door_states(map_id)
 		payload["revealed_markers"] = GameData.get_revealed_markers(map_id)
 		payload["revealed_links"] = GameData.get_revealed_links(map_id)
 		payload["suppressed_markers"] = GameData.get_suppressed_marker_keys(map_id)
@@ -694,6 +343,8 @@ func _configure_stage(state: Dictionary, ctx: Dictionary, map_id: String) -> voi
 		payload["suppressed_props"] = GameData.get_suppressed_prop_ids(map_id)
 		payload["selected_token"] = GameData.get_selected_token_id(map_id)
 		payload["tool"] = SessionToolRegistry.to_simple_tool(_tool)
+		# Notes MJ : visibles du seul maître de jeu (aperçu joueur compris).
+		payload["overlay"] = { "show_notes": _is_gm }
 	stage.configure(payload)
 	_sync_scale()
 
@@ -756,161 +407,31 @@ func _owned_member_id() -> String:
 
 func _on_cell_clicked(x: int, y: int) -> void:
 	var map_id := _current_map_id()
-	if map_id.is_empty() or not SessionToolRegistry.is_place_tool(_tool):
+	if map_id.is_empty():
 		return
-	GameData.apply_map_play_action(map_id, x, y, SessionToolRegistry.to_simple_tool(_tool))
+	if str(_tool.get("mode", "")) == SessionToolRegistry.DOOR:
+		notice_requested.emit("Aucune porte ici.")
+		return
+	if not SessionToolRegistry.is_place_tool(_tool):
+		return
+	# Delta réseau : on n'envoie que l'opération (le MJ valide/diffuse), jamais
+	# l'état complet de la partie.
+	var mode := str(_tool.get("mode", ""))
+	var op := {
+		"type": GameData.MAP_OP_ERASE if mode == SessionToolRegistry.ERASE else GameData.MAP_OP_PLACE,
+		"x": float(x), "y": float(y),
+		"tool": SessionToolRegistry.to_simple_tool(_tool),
+	}
+	if not GameData.submit_map_op(map_id, op):
+		notice_requested.emit("Action refusée ou indisponible.")
 	refresh()
 
 func _on_grid_clicked(gx: float, gy: float, tool: Dictionary) -> void:
 	var map_id := _current_map_id()
-	if map_id.is_empty():
-		return
-	var effective := tool if not tool.is_empty() else _tool
-	if str(effective.get("mode", "")) == SessionToolRegistry.MOVE:
-		_move_selected_token(gx, gy)
-		return
-	if not SessionToolRegistry.is_place_tool(effective):
+	if map_id.is_empty() or not SessionToolRegistry.is_place_tool(tool if not tool.is_empty() else _tool):
 		return
 	GameData.apply_complex_map_click(map_id, gx, gy, tool)
 	refresh()
-
-## Outil « Déplacer » : clic vers une case pour le personnage sélectionné
-## (sinon le personnage actif du tour). Le franchissement de bord reste géré.
-func _move_selected_token(gx: float, gy: float) -> void:
-	var map_id := _current_map_id()
-	if map_id.is_empty():
-		return
-	var token_id := _selected_token_for_move(map_id)
-	if token_id.is_empty():
-		notice_requested.emit("Sélectionnez un personnage à déplacer.")
-		return
-	if _cell_has_other_token(map_id, gx, gy, token_id):
-		notice_requested.emit("Cette case est déjà occupée.")
-		return
-	if _cell_blocked_by_building(map_id, gx, gy):
-		notice_requested.emit("Un mur ou un bâtiment bloque le passage.")
-		return
-	_on_token_moved(token_id, gx, gy)
-
-func _selected_token_for_move(map_id: String) -> String:
-	var token_id := GameData.get_selected_token_id(map_id)
-	if not token_id.is_empty():
-		return token_id
-	var active: Dictionary = GameData.get_active_member()
-	var member_id := str(active.get("id", ""))
-	if member_id.is_empty():
-		return ""
-	for tok_variant in GameData.get_map_play_tokens(map_id):
-		if not tok_variant is Dictionary:
-			continue
-		var tok: Dictionary = tok_variant
-		if str(tok.get("kind", "")) == "member" and str(tok.get("memberId", "")) == member_id:
-			return str(tok.get("id", ""))
-	return ""
-
-## Déplacement au clavier (flèches) du personnage sélectionné, case par case.
-func _move_selected_step(direction: Vector2i) -> void:
-	var map_id := _current_map_id()
-	if map_id.is_empty() or direction == Vector2i.ZERO:
-		return
-	var token_id := _selected_token_for_move(map_id)
-	if token_id.is_empty():
-		notice_requested.emit("Sélectionnez un personnage à déplacer.")
-		return
-	var token: Dictionary = GameData.find_map_token(map_id, token_id)
-	var pos := Vector2i(roundi(float(token.get("x", 0.0))), roundi(float(token.get("y", 0.0))))
-	var map := MapData.get_by_id(map_id)
-	var target := Vector2i(
-		clampi(pos.x + direction.x, 0, maxi(0, int(map.get("width", 1)) - 1)),
-		clampi(pos.y + direction.y, 0, maxi(0, int(map.get("height", 1)) - 1)))
-	if target == pos:
-		return
-	if _cell_has_other_token(map_id, float(target.x), float(target.y), token_id):
-		notice_requested.emit("Cette case est déjà occupée.")
-		return
-	if _cell_blocked_by_building(map_id, float(target.x), float(target.y)):
-		notice_requested.emit("Un mur ou un bâtiment bloque le passage.")
-		return
-	_on_token_moved(token_id, float(target.x), float(target.y))
-
-## Vrai si une figurine est bloquée par un mur/bâtiment 3D à cette case.
-func _cell_blocked_by_building(map_id: String, gx: float, gy: float) -> bool:
-	var map := MapData.get_by_id(map_id)
-	if map.is_empty():
-		return false
-	for mesh_variant in map.get("meshes", []):
-		if not mesh_variant is Dictionary:
-			continue
-		var mesh: Dictionary = mesh_variant
-		var path := str(mesh.get("asset", ""))
-		if not path.contains("/buildings/"):
-			continue
-		var file_name := path.get_file().to_lower()
-		if file_name.begins_with("toit") or file_name.begins_with("cheminee") \
-				or file_name.begins_with("clocheton") or file_name.begins_with("porte_") \
-				or file_name.begins_with("fenetre") or file_name.begins_with("auvent") \
-				or file_name.begins_with("balcon") or file_name.begins_with("colombage") \
-				or file_name.begins_with("escalier"):
-			continue
-		var width := float(mesh.get("w", 0.0))
-		var depth := float(mesh.get("h", 0.0))
-		if width <= 0.0 or depth <= 0.0:
-			continue
-		var display: Dictionary = mesh.get("display", {}) if mesh.get("display") is Dictionary else {}
-		var rotation := deg_to_rad(float(display.get("rotation", 0.0)))
-		var offset := Vector2(gx - float(mesh.get("x", 0.0)), gy - float(mesh.get("y", 0.0)))
-		var along := Vector2(cos(rotation), sin(rotation))
-		var front := Vector2(-sin(rotation), cos(rotation))
-		var local_x := absf(offset.dot(along))
-		var local_y := absf(offset.dot(front))
-		if local_x <= width * 0.5 + 0.15 and local_y <= depth * 0.5 + 0.15:
-			return true
-	# Murs procéduraux : blocage le long du tracé, épaisseur comprise.
-	for mesh_variant in map.get("meshes", []):
-		if not mesh_variant is Dictionary:
-			continue
-		var mesh: Dictionary = mesh_variant
-		var proc_asset := str(mesh.get("asset", ""))
-		if proc_asset != "procedural://wall" and proc_asset != "procedural://fence":
-			continue
-		var points: Array = mesh.get("points", [])
-		if points.size() < 2:
-			continue
-		var origin := Vector2(float(mesh.get("x", 0.0)), float(mesh.get("y", 0.0)))
-		var radius := maxf(0.25, float(mesh.get("thickness", 0.7)) * 0.5 + 0.25) \
-			if proc_asset == "procedural://wall" else 0.35
-		for i in range(points.size() - 1):
-			var a := origin + _mesh_point_to_vector(points[i])
-			var b := origin + _mesh_point_to_vector(points[i + 1])
-			if _distance_to_segment(Vector2(gx, gy), a, b) <= radius:
-				return true
-	return false
-
-func _mesh_point_to_vector(value) -> Vector2:
-	if value is Vector2:
-		return value
-	if value is Array and (value as Array).size() >= 2:
-		return Vector2(float(value[0]), float(value[1]))
-	return Vector2.ZERO
-
-func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
-	var ab := b - a
-	var len_sq := ab.length_squared()
-	if len_sq < 0.000001:
-		return p.distance_to(a)
-	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
-	return p.distance_to(a + ab * t)
-
-func _cell_has_other_token(map_id: String, gx: float, gy: float, exclude_id: String) -> bool:
-	for tok_variant in GameData.get_map_play_tokens(map_id):
-		if not tok_variant is Dictionary:
-			continue
-		var tok: Dictionary = tok_variant
-		if str(tok.get("id", "")) == exclude_id or bool(tok.get("hidden", false)):
-			continue
-		if Vector2(float(tok.get("x", 0.0)), float(tok.get("y", 0.0))).distance_to(Vector2(gx, gy)) < 0.6:
-			return true
-	return false
 
 func _on_inspect_requested(info: Dictionary) -> void:
 	var map_id := _current_map_id()
@@ -933,120 +454,11 @@ func _on_token_moved(token_id: String, gx: float, gy: float) -> void:
 		return
 	if not GameData.can_session_move_token(map_id, token_id, _is_gm, _owned_member_id()):
 		return
-	# Franchissement d'un bord de zone : on bascule sur la carte voisine.
-	if _try_edge_transition(token_id, gx, gy):
-		return
 	GameData.submit_map_op(map_id, {
 		"type": GameData.MAP_OP_MOVE_TOKEN, "tokenId": token_id, "x": gx, "y": gy,
 	})
 	GameData.save_map_view_state(map_id, stage.get_view_state())
 	refresh()
-	# Caméra qui suit le personnage déplacé (recadrage doux sur sa case).
-	if stage != null and stage.has_method("center_on_grid_smooth"):
-		stage.center_on_grid_smooth(gx, gy)
-	elif stage != null and stage.has_method("center_on_grid"):
-		stage.center_on_grid(gx, gy)
-
-## Tente une transition par le bord du monde (zones façon Dofus). Renvoie vrai
-## si la carte active a changé (le token est déjà replacé par GameData).
-func _try_edge_transition(token_id: String, gx: float, gy: float) -> bool:
-	if _transitioning:
-		return false
-	var map_id := _current_map_id()
-	var current_map: Dictionary = MapData.get_by_id(map_id)
-	if current_map.is_empty():
-		return false
-	var side: String = WorldNavigationScript.edge_side_near_border(current_map, Vector2(gx, gy))
-	if side.is_empty():
-		return false
-	var maps := _maps_for_world(map_id)
-	if maps.size() < 2:
-		return false
-	var result: Dictionary = WorldNavigationScript.resolve_edge_transition(
-		maps, map_id, side, Vector2(gx, gy))
-	if not bool(result.get("ok", false)):
-		return false
-	var target_id := str(result.get("target_map_id", ""))
-	var width := int(current_map.get("width", 1))
-	var height := int(current_map.get("height", 1))
-	var border := Vector2(clampf(gx, 0.0, float(width - 1)), clampf(gy, 0.0, float(height - 1)))
-	match side:
-		"west":
-			border.x = 0.0
-		"east":
-			border.x = float(width - 1)
-		"north":
-			border.y = 0.0
-		"south":
-			border.y = float(height - 1)
-	_begin_edge_walk(map_id, target_id, token_id, border, result.get("position", Vector2.ZERO))
-	return true
-
-## Petite marche vers le bord avant le fondu, pour éviter le saut sec.
-func _begin_edge_walk(map_id: String, target_id: String, token_id: String,
-		border: Vector2, arrival: Vector2) -> void:
-	if _transitioning:
-		return
-	_transitioning = true
-	GameData.submit_map_op(map_id, {
-		"type": GameData.MAP_OP_MOVE_TOKEN, "tokenId": token_id,
-		"x": border.x, "y": border.y,
-	})
-	GameData.save_map_view_state(map_id, stage.get_view_state())
-	refresh()
-	if stage != null and stage.has_method("center_on_grid_smooth"):
-		stage.center_on_grid_smooth(border.x, border.y)
-	await get_tree().create_timer(0.22).timeout
-	_transitioning = false
-	await _start_zone_transition(target_id, token_id, arrival)
-
-## Change de zone avec fondu : le token est transféré pendant l'écran noir.
-func _start_zone_transition(target_id: String, token_id: String, position: Vector2) -> void:
-	if _transitioning:
-		return
-	_transitioning = true
-	await _fade_to(1.0)
-	var was_known := GameData.get_discovered_world_zones().has(target_id)
-	if GameData.transition_map_edge(target_id, token_id, position):
-		_active_map_id = target_id
-		var target_map: Dictionary = MapData.get_by_id(target_id)
-		var title := str(target_map.get("title", "carte"))
-		notice_requested.emit("Changement de zone : %s" % title)
-		refresh()
-		if stage != null and stage.has_method("center_on_grid_smooth"):
-			stage.center_on_grid_smooth(position.x, position.y)
-		elif stage != null and stage.has_method("center_on_grid"):
-			stage.center_on_grid(position.x, position.y)
-		await _flash_zone_title(title, not was_known)
-	await _fade_to(0.0)
-	_play_arrival_feedback()
-	_transitioning = false
-
-## Cartes du monde courant (celles de la session + toutes les zones du même monde).
-func _maps_for_world(current_map_id: String) -> Array:
-	var current: Dictionary = MapData.get_by_id(current_map_id)
-	var world_id := str(current.get("worldId", ""))
-	var out: Array = []
-	var seen: Dictionary = {}
-	for map_id_variant in GameData.active_game.get("mapIds", []):
-		var map: Dictionary = MapData.get_by_id(str(map_id_variant))
-		if map.is_empty() or seen.has(str(map.get("id", ""))):
-			continue
-		out.append(map)
-		seen[str(map.get("id", ""))] = true
-	if not world_id.is_empty():
-		for map_variant in MapData.maps:
-			if not map_variant is Dictionary:
-				continue
-			var map: Dictionary = map_variant
-			if str(map.get("worldId", "")) != world_id:
-				continue
-			var map_id := str(map.get("id", ""))
-			if map_id.is_empty() or seen.has(map_id):
-				continue
-			out.append(map)
-			seen[map_id] = true
-	return out
 
 func _on_prop_moved(prop_id: String, gx: float, gy: float) -> void:
 	var map_id := _current_map_id()
@@ -1059,7 +471,7 @@ func _on_fog_revealed(cells: Array) -> void:
 	var map_id := _current_map_id()
 	if map_id.is_empty():
 		return
-	GameData.reveal_fog_cells(map_id, cells)
+	GameData.submit_map_op(map_id, { "type": GameData.MAP_OP_FOG_REVEAL, "cells": cells })
 	refresh()
 
 func _on_fog_hidden(cells: Array) -> void:
@@ -1067,6 +479,20 @@ func _on_fog_hidden(cells: Array) -> void:
 	if map_id.is_empty():
 		return
 	GameData.submit_map_op(map_id, { "type": GameData.MAP_OP_FOG_HIDE, "cells": cells })
+	refresh()
+
+## Outil « Porte » : bascule l'état, recalcule la ligne de vue, sauvegarde/sync.
+func _on_door_toggle_requested(door_id: String) -> void:
+	var map_id := _current_map_id()
+	if map_id.is_empty() or door_id.is_empty() or not _is_gm:
+		return
+	var target_open := not GameData.is_door_open(map_id, door_id)
+	if not GameData.submit_map_op(map_id, {
+		"type": GameData.MAP_OP_DOOR, "doorId": door_id, "open": target_open,
+	}):
+		notice_requested.emit("Impossible de basculer cette porte.")
+		return
+	notice_requested.emit("Porte %s." % ("ouverte" if target_open else "fermée"))
 	refresh()
 
 func _on_token_selected(token_id: String) -> void:
@@ -1077,14 +503,6 @@ func _on_token_selected(token_id: String) -> void:
 	var tok := GameData.find_map_token(map_id, token_id)
 	if tok.is_empty():
 		return
-	if str(tok.get("kind", "")) == "npc":
-		var npc_label := str(tok.get("label", "")).strip_edges()
-		if not npc_label.is_empty():
-			var line := str(tok.get("dialogue", "")).strip_edges()
-			if line.is_empty():
-				line = _npc_line(npc_label)
-			stage.show_speech(npc_label, line,
-				Vector2(float(tok.get("x", 0.0)), float(tok.get("y", 0.0))))
 	_on_inspect_requested({
 		"kind": str(tok.get("kind", "token")),
 		"token_id": token_id,
@@ -1094,35 +512,38 @@ func _on_token_selected(token_id: String) -> void:
 		"role": str(tok.get("role", "")),
 	})
 
-## Petite réplique de PNJ au clic (façon Dofus) selon son rôle.
-func _npc_line(label: String) -> String:
-	var low := label.to_lower()
-	if low.contains("marchand"):
-		return "Des marchandises fraîches de Valbois ! Regardez, goûtez."
-	if low.contains("garde"):
-		return "Circulez, la place est sûre… pour l'instant."
-	if low.contains("tavern") or low.contains("auberge"):
-		return "Bienvenue à la Taverne du Corbeau, l'auberge est ouverte !"
-	if low.contains("village"):
-		return "On dit qu'une charrette bloque l'entrée nord. Méfiez-vous."
-	if low.contains("forgeron"):
-		return "Le fer chante encore sous le marteau, approchez !"
-	return "Bienvenue à Valbois, voyageur."
-
 func _on_effect_triggered(effect_id: String) -> void:
-	GameData.trigger_map_effect(_current_map_id(), effect_id)
+	if not _is_gm:
+		return
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return
+	GameData.submit_map_op(map_id, {
+		"type": GameData.MAP_OP_EFFECT_TRIGGER, "effectId": effect_id, "triggered": true,
+	})
 	stage.play_effect(effect_id)
+	refresh()
 
 func _on_trigger_effects() -> void:
+	if not _is_gm:
+		return
 	var map_id := _current_map_id()
 	if map_id.is_empty():
 		return
 	var selected := GameData.get_selected_token_id(map_id)
+	var targets: Array = []
 	if selected.is_empty():
 		for effect_variant in GameData.get_map_effects(map_id):
-			GameData.trigger_map_effect(map_id, str((effect_variant as Dictionary).get("id", "")))
+			targets.append(str((effect_variant as Dictionary).get("id", "")))
 	else:
-		GameData.trigger_map_effect(map_id, selected)
+		targets.append(selected)
+	for effect_id in targets:
+		if str(effect_id).is_empty():
+			continue
+		GameData.submit_map_op(map_id, {
+			"type": GameData.MAP_OP_EFFECT_TRIGGER, "effectId": str(effect_id), "triggered": true,
+		})
+		stage.play_effect(str(effect_id))
 	for effect_variant in GameData.get_map_effects(map_id):
 		var effect: Dictionary = effect_variant
 		if bool(effect.get("triggered", false)):
@@ -1145,6 +566,155 @@ func _on_area_clicked(area: Dictionary) -> void:
 
 func _on_area_activate_requested(area: Dictionary) -> void:
 	_enter_area(area)
+
+# ---------------------------------------------------------------------------
+# Interactions de lieux (carte simple illustrée)
+# ---------------------------------------------------------------------------
+#
+# Un clic simple sur un lieu portant une interaction déclenche celle-ci ; le
+# double-clic et le bouton Entrer gardent la navigation (mode complexe inclus).
+
+func _on_simple_area_activated(area: Dictionary) -> void:
+	_run_area_interaction(area)
+
+## Joue l'interaction d'un lieu. Vrai si une interaction a été reconnue.
+func _run_area_interaction(area: Dictionary) -> bool:
+	if area.is_empty() or _readonly or _player_preview:
+		return false
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return false
+	if not _area_is_activatable(area):
+		return false
+	var interaction := _area_interaction(area)
+	var type := str(interaction.get("type", "none"))
+	var effect := str(interaction.get("effect", ""))
+	_last_interaction = {
+		"areaId": str(area.get("id", "")),
+		"type": type,
+		"effect": effect,
+	}
+	match type:
+		"message":
+			_activate_area_message(area, interaction)
+		"effect":
+			_activate_area_effect(map_id, area, interaction, effect)
+		_:
+			return false
+	refresh()
+	return true
+
+## Normalise une interaction de lieu, que les clés soient plates (document) ou
+## déjà regroupées par `MapData.get_area_interaction`.
+func _area_interaction(area: Dictionary) -> Dictionary:
+	var source: Dictionary = area
+	if MapData.has_method("get_area_interaction"):
+		var normalized = MapData.get_area_interaction(area)
+		if normalized is Dictionary and not (normalized as Dictionary).is_empty():
+			source = normalized
+	var type := str(source.get("type", source.get("interactionType", "none"))).strip_edges().to_lower()
+	if type.is_empty():
+		type = "none"
+	var out := {
+		"type": type,
+		"text": str(source.get("text", source.get("interactionText", ""))),
+		"speaker": str(source.get("speaker", source.get("interactionSpeaker", ""))),
+		"effect": str(source.get("effect", source.get("interactionEffect", ""))).strip_edges().to_lower(),
+		"data": {},
+	}
+	var raw_data = source.get("data", area.get("interactionData", {}))
+	if raw_data is Dictionary:
+		out["data"] = (raw_data as Dictionary).duplicate(true)
+	return out
+
+## Un lieu masqué ne s'active pas par l'API de test : le moteur ne le propose
+## déjà pas au clic (`MapData.get_area_at` ignore `hidden`).
+func _area_is_activatable(area: Dictionary) -> bool:
+	if bool(area.get("hidden", false)):
+		return false
+	var interaction := _area_interaction(area)
+	var type := str(interaction.get("type", "none"))
+	if type.is_empty() or type == "none":
+		return false
+	if type == "effect":
+		return not str(interaction.get("effect", "")).is_empty()
+	return type == "message"
+
+func _area_label(area: Dictionary) -> String:
+	var label := str(area.get("label", "")).strip_edges()
+	if label.is_empty():
+		label = str(area.get("name", "")).strip_edges()
+	return label if not label.is_empty() else "Lieu"
+
+## Données d'effet d'une interaction normalisée (jamais nulles).
+func _effect_data(interaction: Dictionary) -> Dictionary:
+	var data = interaction.get("data", {})
+	return (data as Dictionary) if data is Dictionary else {}
+
+func _activate_area_message(area: Dictionary, interaction: Dictionary) -> void:
+	var text := str(interaction.get("text", "")).strip_edges()
+	if text.is_empty():
+		notice_requested.emit("Interaction vide.")
+		return
+	var speaker := str(interaction.get("speaker", "")).strip_edges()
+	if speaker.is_empty():
+		speaker = _area_label(area)
+	# Journal + bulle/cinématique : la coquille décide selon la longueur
+	# (`_maybe_show_speech`). Type « npc » = canal des répliques de lieu.
+	GameData.add_log_entry(speaker, "« %s »" % text, "npc")
+
+func _activate_area_effect(map_id: String, area: Dictionary, interaction: Dictionary, effect: String) -> void:
+	match effect:
+		"reveal_fog":
+			_activate_reveal_fog(map_id, area, interaction)
+		"roll":
+			_activate_area_roll(area, interaction)
+		"show_object":
+			_activate_show_object(area, interaction)
+		_:
+			notice_requested.emit("Effet de lieu inconnu.")
+
+## Brouillard : le MJ (hôte) fait autorité, un client ne modifie que sa vue.
+func _activate_reveal_fog(map_id: String, area: Dictionary, interaction: Dictionary) -> void:
+	if MultiplayerManager.is_p2p_active() and not MultiplayerManager.is_p2p_host():
+		notice_requested.emit("Seul le MJ peut révéler cette zone.")
+		return
+	var data := _effect_data(interaction)
+	var radius := int(data.get("radius", 2))
+	if radius <= 0:
+		radius = 2
+	var cells: Array = GameData.reveal_fog_around(
+		map_id, float(area.get("x", 0.0)), float(area.get("y", 0.0)), radius
+	)
+	if cells.is_empty():
+		notice_requested.emit("Rien à révéler ici.")
+		return
+	# Même chemin que `_on_fog_revealed` : une opération, sauvegarde + diffusion.
+	GameData.submit_map_op(map_id, { "type": GameData.MAP_OP_FOG_REVEAL, "cells": cells })
+	notice_requested.emit("Zone révélée.")
+
+func _activate_area_roll(area: Dictionary, interaction: Dictionary) -> void:
+	var data := _effect_data(interaction)
+	var dice := str(data.get("dice", "")).strip_edges()
+	if dice.is_empty():
+		dice = "1d20"
+	notice_requested.emit("%s — jet de %s." % [_area_label(area), dice])
+	interaction_dice_requested.emit(dice)
+
+func _activate_show_object(area: Dictionary, interaction: Dictionary) -> void:
+	var data := _effect_data(interaction)
+	var label := str(data.get("objectLabel", "")).strip_edges()
+	if label.is_empty():
+		label = _area_label(area)
+	var card := {
+		"label": label,
+		"text": str(data.get("objectText", "")),
+		"image": str(data.get("objectImage", "")),
+	}
+	_object_card_open = true
+	object_card_requested.emit(card)
+	# Trace légère dans le journal : le détail vit dans la carte objet.
+	GameData.add_log_entry("Objet", label, "system")
 
 func _on_enter_requested() -> void:
 	if _pending_nav.is_empty():
@@ -1285,6 +855,27 @@ func ui_select_select_tool() -> void:
 func ui_move_token(token_id: String, gx: float, gy: float) -> void:
 	_on_token_moved(token_id, gx, gy)
 
+## Active un lieu comme un clic simple : même chemin que le moteur (résolution
+## du lieu par id dans la carte affichée, puis interaction).
+func ui_activate_area(area_id: String) -> bool:
+	var aid := area_id.strip_edges()
+	if aid.is_empty():
+		return false
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return false
+	var area := MapData.get_area(MapData.get_by_id(map_id), aid)
+	if area.is_empty():
+		return false
+	return _run_area_interaction(area)
+
+## La coquille signale que la carte objet s'est fermée.
+func notify_object_card_closed() -> void:
+	_object_card_open = false
+
+func is_object_card_open() -> bool:
+	return _object_card_open
+
 func ui_click_grid(gx: float, gy: float) -> void:
 	_on_grid_clicked(gx, gy, _tool)
 
@@ -1309,7 +900,7 @@ func ui_press_back() -> void:
 func ui_press_toolbar_enter_button() -> bool:
 	if toolbar == null:
 		return false
-	var row: HBoxContainer = toolbar.get_node("%ToolRow")
+	var row: Control = toolbar.get_node("%ToolRow")
 	for child in row.get_children():
 		if child is Button and str(child.text) == "Entrer":
 			(child as Button).pressed.emit()
