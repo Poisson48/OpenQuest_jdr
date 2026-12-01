@@ -2284,9 +2284,12 @@ const MAP_OP_EFFECT_TRIGGER := "effect_trigger"
 const MAP_OP_SELECT := "select"
 const MAP_OP_SET_BAR := "set_bar"
 const MAP_OP_SET_AURA := "set_aura"
+## Interaction de lieu (carte illustrée) : message / dé / fiche objet — jouée
+## par un client, diffusée à toute la table (V1.5b).
+const MAP_OP_AREA_INTERACTION := "area_interaction"
 
 ## Opérations qu'un joueur non-MJ peut demander de son propre chef.
-const PLAYER_ALLOWED_OPS := [MAP_OP_MOVE_TOKEN, MAP_OP_DOOR, MAP_OP_SELECT, MAP_OP_SET_BAR]
+const PLAYER_ALLOWED_OPS := [MAP_OP_MOVE_TOKEN, MAP_OP_DOOR, MAP_OP_SELECT, MAP_OP_SET_BAR, MAP_OP_AREA_INTERACTION]
 
 ## Point d'entrée unique de l'UI. En P2P côté joueur, l'opération part au MJ ;
 ## sinon elle est appliquée localement puis rediffusée si l'on est hôte.
@@ -2448,6 +2451,18 @@ func _apply_map_op_inner(map_id: String, op: Dictionary, entry: Dictionary) -> b
 					return false
 			elif not clear_token_aura(map_id, aura_token):
 				return false
+		MAP_OP_AREA_INTERACTION:
+			if not entry.get("areaInteractions") is Array:
+				entry["areaInteractions"] = []
+			var interaction_event := {
+				"id": str(op.get("id", "")),
+				"areaId": str(op.get("areaId", "")),
+				"kind": str(op.get("kind", "")),
+				"payload": op.get("payload", {}) if op.get("payload", {}) is Dictionary else {},
+				"from": str(op.get("from", "")),
+			}
+			(entry["areaInteractions"] as Array).append(interaction_event)
+			return true
 		_:
 			return false
 	return true
@@ -2901,6 +2916,14 @@ func get_map_door_states(map_id: String) -> Dictionary:
 	var entry := get_map_play_entry(map_id)
 	var states = entry.get("doorStates", {})
 	return (states as Dictionary).duplicate() if states is Dictionary else {}
+
+## Interactions de lieu diffusées (V1.5b), du plus ancien au plus récent.
+## Chaque entrée : {id, areaId, kind, payload, from} — consommées une fois par
+## la session (les clients gardent leur curseur de lecture).
+func get_map_area_interactions(map_id: String) -> Array:
+	var entry := get_map_play_entry(map_id)
+	var events = entry.get("areaInteractions", [])
+	return (events as Array).duplicate() if events is Array else []
 
 ## Une carte complexe garde sa ligne de vue historique (background 3D/illustré).
 func _is_complex_map_def(map_def: Dictionary) -> bool:

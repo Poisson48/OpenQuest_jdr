@@ -11,6 +11,7 @@ const PlayerHudScene = preload("res://scenes/session/panels/player_hud.tscn")
 const CharacterSheetScene = preload("res://scenes/session/panels/character_sheet.tscn")
 const MapObjectCardScene = preload("res://scenes/session/panels/map_object_card.tscn")
 const UiShortcuts := preload("res://scripts/shared/ui_shortcuts.gd")
+const InteractionBridge := preload("res://scripts/session/area_interaction_bridge.gd")
 
 @onready var _margins: MarginContainer = %Margins
 @onready var _header: SessionHeaderPanel = %SessionHeader
@@ -36,6 +37,10 @@ var layout: SessionLayout = null
 
 var _player_hud: PlayerSessionHud = null
 var _object_card: Control = null
+## V1.5b — diffusion des interactions de lieux : curseur d'événements vus.
+var _seen_interactions: Dictionary = {}
+var _interactions_map_id: String = ""
+var _interaction_poll_frames: int = 0
 var _started_msec: int = 0
 var _elapsed: int = -1
 var _preview_player_view: bool = false
@@ -94,6 +99,11 @@ func _process(_delta: float) -> void:
 	if seconds != _elapsed:
 		_elapsed = seconds
 		_header.set_elapsed(seconds)
+	# V1.5b : sondage léger (~4 Hz) des interactions de lieu diffusées.
+	_interaction_poll_frames += 1
+	if _interaction_poll_frames >= 15:
+		_interaction_poll_frames = 0
+		_poll_area_interactions()
 
 # ---------------------------------------------------------------------------
 # Branchements
@@ -140,6 +150,13 @@ func _connect_panels() -> void:
 		_map.interaction_dice_requested.connect(_on_area_dice_requested)
 	if _map.has_signal("object_card_requested"):
 		_map.object_card_requested.connect(_show_object_card)
+	# V1.5b — repli : tant que le workspace ne relaie pas les interactions de
+	# lieu, on écoute le stage directement (les signaux du workspace, quand ils
+	# existent, prennent la main via la garde ci-dessus).
+	if not _map.has_signal("object_card_requested"):
+		var stage := _map.get_node_or_null("%MapStage")
+		if stage != null and stage.has_signal("simple_area_activated"):
+			stage.simple_area_activated.connect(_on_area_activated_for_interaction)
 	_theme_confirm()
 
 	if _player_hud_node != null:
@@ -327,6 +344,73 @@ func _open_character_sheet(member: Dictionary) -> void:
 ## Interaction de lieu « lancer de dé » : même autorité que le plateau de dés.
 func _on_area_dice_requested(formula: String) -> void:
 	model.roll(formula, false)
+	_journal_interaction(InteractionBridge.build_op({
+		"areaId": "", "kind": "dice", "payload": {"formula": formula},
+	}, _local_sender_id()))
+
+# ===========================================================================
+# V1.5b — interactions de lieux diffusées à toute la table
+# ===========================================================================
+
+func _local_sender_id() -> String:
+	return str(MultiplayerManager.player_id)
+
+func _current_map_id() -> String:
+	return str(GameData.active_game.get("currentMapId", "")).strip_edges()
+
+## Clic sur un lieu interactif (repli stage, cf. _connect_panels).
+func _on_area_activated_for_interaction(area: Dictionary) -> void:
+	if area.is_empty() or not MapData.area_interaction_active(area):
+		return
+	var plan := InteractionBridge.plan_for(area, MapData.get_area_interaction(area))
+	_run_interaction_plan(plan, _local_sender_id())
+
+## Joue le plan localement, puis journalise l'événement (diffusion réseau).
+func _run_interaction_plan(plan: Dictionary, sender_id: String) -> void:
+	var payload: Dictionary = plan.get("payload", {}) if plan.get("payload", {}) is Dictionary else {}
+	match str(plan.get("kind", "")):
+		"message":
+			model.npc_line(str(payload.get("speaker", "")), str(payload.get("text", "")))
+		"dice":
+			model.roll(str(payload.get("formula", "1d20")), false)
+		"object":
+			_show_object_card(payload)
+		"reveal_fog":
+			# Effet hôte/solo : la révélation est appliquée par le moteur de
+			# brouillard côté hôte (pas d'affichage distant attendu).
+			pass
+	if bool(plan.get("broadcast", false)):
+		_journal_interaction(InteractionBridge.build_op(plan, sender_id))
+
+## Enregistre l'interaction dans l'état de jeu (canal `submit_map_op` :
+## autorité hôte, rediffusion aux clients, persistance).
+func _journal_interaction(op: Dictionary) -> void:
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return
+	# On marque l'événement local comme vu pour ne pas l'afficher deux fois.
+	_seen_interactions[str(op.get("id", ""))] = true
+	GameData.submit_map_op(map_id, op)
+
+## Consomme les interactions jamais vues : seules les fiches objet s'affichent
+## (messages et dés passent déjà par les canaux log/dés diffusés).
+func _poll_area_interactions() -> void:
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return
+	if map_id != _interactions_map_id:
+		_interactions_map_id = map_id
+		# Arrivée sur une carte : l'historique n'est pas rejoué.
+		for event_variant in GameData.get_map_area_interactions(map_id):
+			if event_variant is Dictionary:
+				_seen_interactions[str((event_variant as Dictionary).get("id", ""))] = true
+		return
+	var fresh: Array = InteractionBridge.unseen(
+		GameData.get_map_area_interactions(map_id), _seen_interactions)
+	for event_variant in fresh:
+		var desc := InteractionBridge.describe_event(event_variant)
+		if str(desc.get("type", "")) == "object":
+			_show_object_card(desc)
 
 ## Interaction de lieu « afficher un objet » : overlay instancié à la demande,
 ## au-dessus du HUD joueur immersif (z_index 85).
