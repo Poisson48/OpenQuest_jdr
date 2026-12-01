@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "doc": "Presets de fonds illustrés (mode Illustré). Chaque preset est double-face : 'prompt' (collé dans un générateur d'images IA) et 'brief' (exporté vers un graphiste humain). Les deux doivent produire la même intention visuelle. Ne jamais inclure de texte, grille ou UI dans l'image générée.",
+  "presets": [
+    {
+      "id": "village",
+      "label": "Village médiéval-fantastique",
+      "icon": "store",
+      "prompt": "Top-down three-quarter aerial view of a small medieval fantasy village battlemap, hand-painted tabletop RPG sourcebook style, warm parchment palette with sage greens, ochre dirt paths and terracotta roofs, five to eight distinct timber-framed buildings with clear silhouettes (inn, forge, temple, stalls), central market square with stone fountain, river crossed by a wooden bridge, garden plots and scattered trees, soft warm painterly lighting, no people, no text, no letters, no watermark, no grid lines, no UI elements, no frame border, detailed map illustration, 16:9",
+      "negative": "text, letters, watermark, grid, UI, frame, 3d render, isometric cubes, photo, blurry",
+      "brief": {
+        "intent": "Plan de village jouable : 5 à 8 bâtiments aux silhouettes distinctes et nommables (auberge, forge, temple, échoppe, moulin), une place centrale, des chemins nets pour y poser des zones, une rivière avec pont.",
+        "viewpoint": "Vue ¾ plongeante (environ 30-40° au-dessus de l'horizontale), pas de perspective forte ni de vue strictement verticale.",
+        "style": "Illustration peinte type supplément de JDR, identité parchemin/fantasy tempérée : teintes chaudes, verts doux, toits terre cuite, ambiance lisible et accueillante — pas de dark fantasy, pas de rendu 3D, pas de pixel art.",
+        "palette": "Référence de teintes du jeu : tools/tileset/quest_palette.py (verts, ocres, pierre chaude, eau bleutée douce).",
+        "deliverables": "PNG ou JPG plein cadre, 2048x1152 px minimum (idéalement 4096x2304), sans texte, sans grille, sans cadre décoratif, sans bordure coupant les éléments, coins pleins.",
+        "rights": "Cession de droits pour un jeu vidéo : usage, modification, intégration et redistribution dans le jeu, sans attribution obligatoire."
+      },
+      "resolutionHint": "2048x1152 ou 4096x2304 (16:9)",
+      "cellsHint": "≈ 30x17 cases à 64-70 px/case",
+      "forbidden": ["texte", "grille", "UI", "cadre", "personnages", "rendu 3D", "pixel art"]
+    },
+    {
+      "id": "donjon",
+      "label": "Donjon / intérieur",
+      "icon": "door-open",
+      "prompt": "Top-down three-quarter view of a dungeon interior battlemap, hand-painted tabletop RPG sourcebook style, stone walls with strong readable thickness, torch-lit chambers connected by corridors and doorways, one large main hall and three to four side rooms, warm torchlight against cool stone shadows, scattered barrels crates and stone debris, central feature such as altar or crypt, warm parchment and slate palette, no people, no text, no letters, no watermark, no grid lines, no UI elements, no frame border, detailed map illustration, 16:9",
+      "negative": "text, letters, watermark, grid, UI, frame, 3d render, photo, blurry, people",
+      "brief": {
+        "intent": "Intérieur explorable : murs épais très lisibles (ils serviront à la ligne de vue), 3-5 pièces reliées par des couloirs, portes identifiables, une pièce forte (autel, crypte, salle du trésor).",
+        "viewpoint": "Vue ¾ plongeante ; coupe verticale des murs légèrement inclinée pour voir leur épaisseur.",
+        "style": "Illustration peinte type supplément de JDR, identité parchemin/fantasy tempérée. Lumière de torches chaude contre ombres de pierre froides — pas de gore, pas de dark fantasy extrême.",
+        "palette": "Référence tools/tileset/quest_palette.py (pierre chaude, ambre des torches, ombres bleutées).",
+        "deliverables": "PNG ou JPG plein cadre, 2048x1152 px minimum, sans texte/grille/cadre, murs jamais coupés par le bord de l'image.",
+        "rights": "Cession de droits pour un jeu vidéo : usage, modification, intégration et redistribution dans le jeu."
+      },
+      "resolutionHint": "2048x1152 ou 4096x2304 (16:9)",
+      "cellsHint": "≈ 30x17 cases à 64-70 px/case",
+      "forbidden": ["texte", "grille", "UI", "cadre", "personnages", "sang", "monstres"]
+    },
+    {
+      "id": "foret",
+      "label": "Forêt / nature",
+      "icon": "trees",
+      "prompt": "Top-down three-quarter aerial view of a fantasy forest battlemap, hand-painted tabletop RPG sourcebook style, dense tree canopy with three open clearings, winding dirt trail crossing the map, small stream with mossy rocks, fallen logs and boulders as natural landmarks, warm dappled sunlight through leaves, sage and moss greens with warm ochre path, no people, no text, no letters, no watermark, no grid lines, no UI elements, no frame border, detailed map illustration, 16:9",
+      "negative": "text, letters, watermark, grid, UI, frame, 3d render, photo, blurry, people",
+      "brief": {
+        "intent": "Extérieur naturel explorable : lisière de forêt dense (bords jouables), 2-3 clairières identifiables comme zones naturelles, un sentier sinueux, des repères (gros arbre, rocher, ponton de rondins).",
+        "viewpoint": "Vue ¾ plongeante, canopée légèrement inclinée pour garder le sol lisible sous les arbres.",
+        "style": "Illustration peinte type supplément de JDR, identité parchemin/fantasy tempérée : lumière tamisée chaude, verts sauge et mousse, pas de forêt effrayante.",
+        "palette": "Référence tools/tileset/quest_palette.py (verts, ocres du sentier, gris-roche, eau douce).",
+        "deliverables": "PNG ou JPG plein cadre, 2048x1152 px minimum, sans texte/grille/cadre, le sol reste visible entre les arbres (zones de jeu dégagées).",
+        "rights": "Cession de droits pour un jeu vidéo : usage, modification, intégration et redistribution dans le jeu."
+      },
+      "resolutionHint": "2048x1152 ou 4096x2304 (16:9)",
+      "cellsHint": "≈ 30x17 cases à 64-70 px/case",
+      "forbidden": ["texte", "grille", "UI", "cadre", "personnages", "monstres", "nuit"]
+    },
+    {
+      "id": "cite",
+      "label": "Cité / quartier urbain",
+      "icon": "landmark",
+      "prompt": "Top-down three-quarter aerial view of a fantasy city district battlemap, hand-painted tabletop RPG sourcebook style, dense stone buildings with tiled roofs, main avenue and narrow side alleys, central plaza with monument or fountain, city gate or bridge as landmark, market stalls along the avenue, warm sandstone and terracotta palette with slate accents, soft afternoon light, no people, no text, no letters, no watermark, no grid lines, no UI elements, no frame border, detailed map illustration, 16:9",
+      "negative": "text, letters, watermark, grid, UI, frame, 3d render, photo, blurry, people, cars",
+      "brief": {
+        "intent": "Quartier urbain jouable : une artère principale lisible, 2-3 venelles pour les poursuites, une place forte (monument, fontaine), une porte ou un pont comme repère d'entrée, des échoppes identifiables.",
+        "viewpoint": "Vue ¾ plongeante ; les rues restent dégagées pour y placer tokens et zones.",
+        "style": "Illustration peinte type supplément de JDR, identité parchemin/fantasy tempérée, lumière d'après-midi chaude.",
+        "palette": "Référence tools/tileset/quest_palette.py (grès chaud, terre cuite, ardoise, ombres douces).",
+        "deliverables": "PNG ou JPG plein cadre, 2048x1152 px minimum, sans texte/grille/cadre, rues non obstruées.",
+        "rights": "Cession de droits pour un jeu vidéo : usage, modification, intégration et redistribution dans le jeu."
+      },
+      "resolutionHint": "2048x1152 ou 4096x2304 (16:9)",
+      "cellsHint": "≈ 30x17 cases à 64-70 px/case",
+      "forbidden": ["texte", "grille", "UI", "cadre", "personnages", "véhicules modernes"]
+    },
+    {
+      "id": "monde",
+      "label": "Carte de monde",
+      "icon": "map",
+      "prompt": "Stylized fantasy world map illustration, hand-painted tabletop RPG sourcebook style, hybrid three-quarter view, coastlines with beaches, mountain range with snowy peaks in the north, green plains and hills, swamp in the east, desert in the south-east, winding rivers and one large lake, small settlement icons suggested as buildings without any text labels, warm parchment map aesthetic with soft relief shading, no people, no text, no letters, no labels, no watermark, no grid lines, no UI elements, no frame border, 16:9",
+      "negative": "text, letters, labels, watermark, grid, UI, frame, compass rose, 3d render, photo",
+      "brief": {
+        "intent": "Carte régionale de voyage : plusieurs biomes identifiables (océan/côtes, plaines, collines, montagnes, marais, désert, lac), des routes, 3-4 emplacements de peuplement suggérés par des bâtiments SANS libellé (le jeu pose ses propres marqueurs).",
+        "viewpoint": "Hybride : légèrement inclinée (pas strictement à plat), relief ombré doucement.",
+        "style": "Carte illustrée peinte, esthétique parchemin — pas de carte ancienne déchirée, pas de lettrage calligraphique (aucun texte dans l'image).",
+        "palette": "Référence tools/tileset/quest_palette.py (bleus doux pour l'eau, verts, ocres, blancs de neige).",
+        "deliverables": "PNG ou JPG plein cadre, 2048x1152 px minimum (la carte doit rester lisible en plein écran), sans aucun texte ni symbole de légende.",
+        "rights": "Cession de droits pour un jeu vidéo : usage, modification, intégration et redistribution dans le jeu."
+      },
+      "resolutionHint": "2048x1152 ou 4096x2304 (16:9)",
+      "cellsHint": "≈ 36x24 cases",
+      "forbidden": ["texte", "libellés", "rose des vents", "grille", "UI", "cadre"]
+    },
+    {
+      "id": "camp",
+      "label": "Camp / lieu unique",
+      "icon": "tent",
+      "prompt": "Top-down three-quarter aerial view of a small fantasy campsite battlemap, hand-painted tabletop RPG sourcebook style, central campfire with stones, two to three tents arranged around it, cart and supply crates, log seats, cooking tripod, forest edge or rocky outcrop as natural border, warm evening firelight with cool ambient shadows, no people, no text, no letters, no watermark, no grid lines, no UI elements, no frame border, detailed map illustration, 16:9",
+      "negative": "text, letters, watermark, grid, UI, frame, 3d render, photo, blurry, people",
+      "brief": {
+        "intent": "Scène courte à 3-5 points d'intérêt maximum : feu de camp central, tentes, charrette/réserve, un bord naturel (lisière, rochers) qui ferme le décor.",
+        "viewpoint": "Vue ¾ plongeante, scène resserrée et centrale (les bords doivent rester calmes pour les zones).",
+        "style": "Illustration peinte type supplément de JDR, identité parchemin/fantasy tempérée, lumière de feu chaude du soir.",
+        "palette": "Référence tools/tileset/quest_palette.py (ambres du feu, verts sombres doux, bois).",
+        "deliverables": "PNG ou JPG plein cadre, 2048x1152 px minimum, sans texte/grille/cadre.",
+        "rights": "Cession de droits pour un jeu vidéo : usage, modification, intégration et redistribution dans le jeu."
+      },
+      "resolutionHint": "2048x1152 ou 4096x2304 (16:9)",
+      "cellsHint": "≈ 20x12 cases",
+      "forbidden": ["texte", "grille", "UI", "cadre", "personnages", "nuit noire"]
+    }
+  ]
+}
