@@ -34,6 +34,9 @@ var removed_bot_ids: Array = []
 var saved_games: Array = []
 var active_game: Dictionary = {}
 var editor_scenario_id: String = ""
+## Pendant une opération de carte (delta réseau), on persiste mais on ne
+## rediffuse pas l'état complet : l'appelant diffuse l'opération seule.
+var _suppress_full_map_sync: bool = false
 
 func _ready() -> void:
 	load_all_data()
@@ -685,11 +688,13 @@ func go_to_game_setup(quest_format: String = "", scenario_id: String = "") -> vo
 		get_tree().set_meta("preselected_scenario_id", scenario_id)
 	get_tree().change_scene_to_file("res://scenes/game_setup.tscn")
 
-func go_to_character_editor(roster: String = "", entity_type: String = "") -> void:
+func go_to_character_editor(roster: String = "", entity_type: String = "", character_id: String = "") -> void:
 	if roster == "general" or roster == "investigation":
 		get_tree().set_meta("preselected_roster", roster)
 	if entity_type == "bot" or entity_type == "player":
 		get_tree().set_meta("preselected_entity_type", entity_type)
+	if not character_id.is_empty():
+		get_tree().set_meta("preselected_character_id", character_id)
 	get_tree().change_scene_to_file("res://scenes/character_editor.tscn")
 
 func go_to_scenario_list(mode: String = "") -> void:
@@ -1638,6 +1643,8 @@ func set_map_render_mode_override(map_id: String, mode: String) -> void:
 
 func save_map_play_and_sync() -> void:
 	save_active_game()
+	if _suppress_full_map_sync:
+		return
 	if MultiplayerManager.is_p2p_host() and MultiplayerManager.is_p2p_active():
 		MultiplayerManager.broadcast_state()
 
@@ -2195,7 +2202,7 @@ func reveal_fog_cells(map_id: String, cells: Array) -> void:
 			entry["fogRevealed"].append(k)
 	save_map_play_and_sync()
 
-func place_map_effect(map_id: String, preset: String, gx: float, gy: float, radius: float = 1.0) -> Dictionary:
+func place_map_effect(map_id: String, preset: String, gx: float, gy: float, radius: float = 1.0, gm_only: bool = false, label: String = "") -> Dictionary:
 	var entry := get_map_play_entry(map_id)
 	var effect := {
 		"id": generate_id("fx"),
@@ -2204,7 +2211,8 @@ func place_map_effect(map_id: String, preset: String, gx: float, gy: float, radi
 		"x": gx, "y": gy,
 		"radius": radius,
 		"triggered": false,
-		"label": preset,
+		"label": label if not label.is_empty() else preset,
+		"gmOnly": gm_only,
 	}
 	entry["effects"].append(effect)
 	save_map_play_and_sync()
@@ -2226,7 +2234,7 @@ func stop_map_effect(map_id: String, effect_id: String) -> void:
 			break
 	save_map_play_and_sync()
 
-func place_map_zone(map_id: String, gx: float, gy: float, shape: String = "circle", radius: float = 1.5, label: String = "") -> Dictionary:
+func place_map_zone(map_id: String, gx: float, gy: float, shape: String = "circle", radius: float = 1.5, label: String = "", color: String = "#c9a227", gm_only: bool = false) -> Dictionary:
 	var entry := get_map_play_entry(map_id)
 	var zone := {
 		"id": generate_id("zone"),
@@ -2235,8 +2243,11 @@ func place_map_zone(map_id: String, gx: float, gy: float, shape: String = "circl
 		"radius": radius,
 		"width": radius * 2,
 		"height": radius * 2,
+		"w": radius * 2,
+		"h": radius * 2,
 		"label": label,
-		"color": "#c9a227",
+		"color": color,
+		"gmOnly": gm_only,
 	}
 	entry["zones"].append(zone)
 	save_map_play_and_sync()
@@ -2249,7 +2260,10 @@ func move_complex_token(map_id: String, token_id: String, gx: float, gy: float) 
 			tok["x"] = gx
 			tok["y"] = gy
 			break
-	recompute_dynamic_fog(map_id)
+	if is_los_enabled(map_id):
+		recompute_dynamic_fog(map_id)
+	else:
+		reveal_fog_around(map_id, gx, gy, SIMPLE_FOG_MOVE_RADIUS)
 	save_map_play_and_sync()
 
 # ===========================================================================
@@ -2321,37 +2335,82 @@ func _player_owns_token(map_id: String, token_id: String, player_id: String) -> 
 	return false
 
 ## Applique une opération déjà autorisée. Ne diffuse rien : l'appelant décide.
+## Les helpers internes (pose, brouillard, porte…) persistent mais ne
+## rediffusent pas l'état complet grâce à `_suppress_full_map_sync`.
 func apply_map_op(map_id: String, op: Dictionary) -> bool:
 	if active_game.is_empty() or map_id.is_empty():
 		return false
 	var entry := get_map_play_entry(map_id)
+	var previous := _suppress_full_map_sync
+	_suppress_full_map_sync = true
+	var ok := _apply_map_op_inner(map_id, op, entry)
+	_suppress_full_map_sync = previous
+	if ok and not previous:
+		save_active_game()
+	return ok
+
+func _apply_map_op_inner(map_id: String, op: Dictionary, entry: Dictionary) -> bool:
+	var map_def := MapData.get_by_id(map_id)
+	var simple_map := not map_def.is_empty() and not MapData.is_complex_map(map_def)
 	var type := str(op.get("type", ""))
 	match type:
 		MAP_OP_MOVE_TOKEN:
 			var token_id := str(op.get("tokenId", ""))
 			var found := false
+			var dest_x := 0.0
+			var dest_y := 0.0
 			for token_variant in entry["tokens"]:
 				var token: Dictionary = token_variant
 				if str(token.get("id", "")) == token_id:
 					token["x"] = float(op.get("x", token.get("x", 0)))
 					token["y"] = float(op.get("y", token.get("y", 0)))
+					dest_x = float(token["x"])
+					dest_y = float(token["y"])
 					found = true
 					break
 			if not found:
 				return false
-			recompute_dynamic_fog(map_id)
+			if is_los_enabled(map_id):
+				recompute_dynamic_fog(map_id)
+			else:
+				# Glisser/poser un pion révèle autour de la destination : brouillard
+				# local simple comme mémoire d'exploration du monde.
+				reveal_fog_around(map_id, dest_x, dest_y, SIMPLE_FOG_MOVE_RADIUS)
+			return true
 		MAP_OP_PLACE:
-			apply_complex_map_click_local(map_id, float(op.get("x", 0)), float(op.get("y", 0)), op.get("tool", {}))
+			var tool = op.get("tool", {})
+			if not tool is Dictionary:
+				return false
+			var mode := str((tool as Dictionary).get("mode", ""))
+			if mode.is_empty() or mode in ["select", "pan"]:
+				return false
+			if simple_map:
+				apply_map_play_action(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))), tool)
+			else:
+				apply_complex_map_click_local(map_id, float(op.get("x", 0)), float(op.get("y", 0)), tool)
+			return true
 		MAP_OP_ERASE:
-			erase_map_visuals_at(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))))
-			_remove_token_near(map_id, float(op.get("x", 0)), float(op.get("y", 0)))
+			if simple_map:
+				erase_session_element_at(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))))
+			else:
+				erase_map_visuals_at(map_id, int(roundf(float(op.get("x", 0)))), int(roundf(float(op.get("y", 0)))))
+				_remove_token_near(map_id, float(op.get("x", 0)), float(op.get("y", 0)))
+			return true
 		MAP_OP_FOG_REVEAL:
-			for key in op.get("cells", []):
-				if not entry["fogRevealed"].has(str(key)):
-					entry["fogRevealed"].append(str(key))
+			var reveal_cells: Array = op.get("cells", [])
+			reveal_fog_cells(map_id, reveal_cells)
+			if not map_def.is_empty() and MapData.is_world_map(map_def):
+				for key in reveal_cells:
+					var k := str(key)
+					if not entry["explored"].has(k):
+						entry["explored"].append(k)
+			return true
 		MAP_OP_FOG_HIDE:
 			for key in op.get("cells", []):
-				entry["fogRevealed"].erase(str(key))
+				var k := str(key)
+				entry["fogRevealed"].erase(k)
+				entry["explored"].erase(k)
+			return true
 		MAP_OP_DOOR:
 			var door_id := str(op.get("doorId", ""))
 			if door_id.is_empty():
@@ -2359,14 +2418,17 @@ func apply_map_op(map_id: String, op: Dictionary) -> bool:
 			var states: Dictionary = entry.get("doorStates", {})
 			states[door_id] = bool(op.get("open", not is_door_open(map_id, door_id)))
 			entry["doorStates"] = states
-			recompute_dynamic_fog(map_id)
+			if is_los_enabled(map_id):
+				recompute_dynamic_fog(map_id)
+			return true
 		MAP_OP_EFFECT_TRIGGER:
 			var effect_id := str(op.get("effectId", ""))
 			for effect_variant in entry["effects"]:
 				var effect: Dictionary = effect_variant
 				if str(effect.get("id", "")) == effect_id:
 					effect["triggered"] = bool(op.get("triggered", true))
-					break
+					return true
+			return false
 		MAP_OP_SELECT:
 			entry["selectedTokenId"] = str(op.get("tokenId", ""))
 		MAP_OP_SET_BAR:
@@ -2606,6 +2668,221 @@ func filter_map_entry_for_player(map_id: String, viewer_is_gm: bool) -> Dictiona
 	return filtered
 
 # ===========================================================================
+# Brouillard des cartes locales (mode simple)
+# ===========================================================================
+#
+# Une carte locale simple porte son brouillard dans le document (`fogEnabled`)
+# et dans l'état de partie (`fogRevealed`, seedé depuis `playDefaults` par
+# `_seed_play_defaults_from_map`). Les cases visitées du mode monde
+# (`explored`) restent une seconde source : le rendu simple consomme l'union
+# des deux, pour ne jamais perdre une révélation déjà acquise.
+
+## Nombre de cases révélées autour d'un pion à sa pose.
+const SIMPLE_FOG_PLACE_RADIUS := 3
+## Nombre de cases révélées autour d'un pion déplacé.
+const SIMPLE_FOG_MOVE_RADIUS := 2
+
+## Le brouillard local n'existe que sur une carte non-monde dont le document
+## l'active explicitement (`fogEnabled`).
+func is_simple_fog_enabled(map_id: String) -> bool:
+	var map_def := MapData.get_by_id(map_id)
+	if map_def.is_empty() or MapData.is_world_map(map_def):
+		return false
+	return bool(map_def.get("fogEnabled", false))
+
+## Cases visibles d'une carte locale simple : union `explored` + `fogRevealed`,
+## complétée par un seed autour des pions s'il n'existe aucun état. Sans pion,
+## la carte est rendue entièrement visible (pas de fog).
+##
+## Cartes monde : on renvoie `explored` tel quel (`get_explored_cells`), pour
+## ne rien changer au rendu monde existant.
+func get_simple_visible_cells(map_id: String) -> Array:
+	var map_def := MapData.get_by_id(map_id)
+	if map_def.is_empty():
+		return []
+	if MapData.is_world_map(map_def):
+		return get_explored_cells(map_id)
+	if not bool(map_def.get("fogEnabled", false)):
+		return _all_map_cells(map_def)
+	var entry := get_map_play_entry(map_id)
+	var seen: Dictionary = {}
+	var cells: Array = []
+	for source in [entry.get("explored", []), entry.get("fogRevealed", [])]:
+		if typeof(source) != TYPE_ARRAY:
+			continue
+		for key_variant in source:
+			var key := str(key_variant)
+			if seen.has(key):
+				continue
+			seen[key] = true
+			cells.append(key)
+	if cells.is_empty():
+		cells = ensure_simple_fog_seed(map_id)
+		if cells.is_empty():
+			# Aucun pion à révéler : pas de brouillard, tout est visible.
+			return _all_map_cells(map_def)
+	return cells
+
+## Seed initial du brouillard local : rayon 3 autour des pions du groupe
+## (`kind: "member"`), persisté dans `fogRevealed`. Ne fait rien si un état
+## d'exploration existe déjà. Renvoie les cases révélées.
+func ensure_simple_fog_seed(map_id: String) -> Array:
+	if not is_simple_fog_enabled(map_id):
+		return []
+	var map_def := MapData.get_by_id(map_id)
+	var entry := get_map_play_entry(map_id)
+	if not (entry.get("explored", []) as Array).is_empty() \
+			or not (entry.get("fogRevealed", []) as Array).is_empty():
+		return []
+	var cells: Array = []
+	var seen: Dictionary = {}
+	for token_variant in entry.get("tokens", []):
+		if typeof(token_variant) != TYPE_DICTIONARY:
+			continue
+		var token: Dictionary = token_variant
+		if str(token.get("kind", "")) != "member":
+			continue
+		var anchor := Vector2i(int(roundf(float(token.get("x", 0)))), int(roundf(float(token.get("y", 0)))))
+		for key in _cells_around_in_map(map_def, anchor.x, anchor.y, SIMPLE_FOG_PLACE_RADIUS):
+			if seen.has(key):
+				continue
+			seen[key] = true
+			cells.append(key)
+	if cells.is_empty():
+		return []
+	var fog: Array = entry["fogRevealed"]
+	for key in cells:
+		if not fog.has(key):
+			fog.append(key)
+	entry["fogRevealed"] = fog
+	save_map_play_and_sync()
+	return cells
+
+## Vrai si le brouillard local restreint réellement la vue (des cases restent
+## cachées). Faux sur une carte sans fog ou entièrement révélée.
+func is_simple_fog_active(map_id: String) -> bool:
+	if not is_simple_fog_enabled(map_id):
+		return false
+	var map_def := MapData.get_by_id(map_id)
+	var total := int(map_def.get("width", 0)) * int(map_def.get("height", 0))
+	if total <= 0:
+		return false
+	return get_simple_visible_cells(map_id).size() < total
+
+## Cases à fournir au moteur simple selon le spectateur.
+##
+## Le brouillard local est une vue **joueur** : le MJ voit toute la carte
+## locale. Seule exception, la carte monde, dont l'état d'exploration est un
+## progrès de campagne partagé par toute la table (MJ compris). Pour un joueur
+## ou pour l'aperçu « Vue joueur » du MJ, on renvoie les cases filtrées.
+func get_session_explored_cells(map_id: String, viewer_is_gm: bool) -> Array:
+	var map_def := MapData.get_by_id(map_id)
+	if map_def.is_empty():
+		return []
+	if viewer_is_gm and not MapData.is_world_map(map_def):
+		return _all_map_cells(map_def)
+	return get_simple_visible_cells(map_id)
+
+## Toutes les cases d'une carte, sous forme de clés « x,y » (vue MJ).
+func get_map_all_cells(map_id: String) -> Array:
+	return _all_map_cells(MapData.get_by_id(map_id))
+
+## Révèle un disque de cases autour d'un point, selon le type de carte :
+## cartes monde → `explored` (comme le déplacement sémantique historique),
+## cartes locales à fog → `fogRevealed`. N'enregistre pas : l'appelant décide.
+func reveal_fog_around(map_id: String, gx: float, gy: float, radius: int) -> Array:
+	var map_def := MapData.get_by_id(map_id)
+	if map_def.is_empty():
+		return []
+	var cx := int(roundf(gx))
+	var cy := int(roundf(gy))
+	var cells := _cells_around_in_map(map_def, cx, cy, radius)
+	if MapData.is_world_map(map_def):
+		reveal_world_at(map_id, cx, cy, radius)
+		return cells
+	if not bool(map_def.get("fogEnabled", false)):
+		return []
+	var entry := get_map_play_entry(map_id)
+	var fog: Array = entry["fogRevealed"]
+	for key in cells:
+		if not fog.has(key):
+			fog.append(key)
+	entry["fogRevealed"] = fog
+	return cells
+
+## État de carte filtré pour un joueur en mode simple : le MJ voit tout, un
+## joueur ne reçoit ni les éléments `gmOnly`/`hidden`, ni les jetons posés
+## dans une case que le brouillard lui cache. Sans état de brouillard, seul le
+## masquage gmOnly/hidden s'applique (aucun masquage abusif).
+func filter_simple_map_entries_for_player(map_id: String, viewer_is_gm: bool) -> Dictionary:
+	var entry := get_map_play_entry(map_id)
+	var filtered: Dictionary = entry.duplicate(true)
+	if viewer_is_gm:
+		return filtered
+	var map_def := MapData.get_by_id(map_id)
+	var visible: Dictionary = {}
+	var fog_on := false
+	if MapData.is_world_map(map_def):
+		var explored := get_explored_cells(map_id)
+		fog_on = not explored.is_empty()
+		for key in explored:
+			visible[str(key)] = true
+	elif is_simple_fog_active(map_id):
+		fog_on = true
+		# Ligne de vue : un joueur ne voit les PNJ que dans les cases éclairées
+		# à l'instant (pas dans le simple souvenir de brouillard).
+		var seen_cells: Array = []
+		if is_los_enabled(map_id):
+			seen_cells = ensure_dynamic_fog(map_id)
+		else:
+			seen_cells = get_simple_visible_cells(map_id)
+		for key in seen_cells:
+			visible[str(key)] = true
+	filtered["tokens"] = (entry.get("tokens", []) as Array).filter(func(token):
+		if typeof(token) != TYPE_DICTIONARY:
+			return false
+		if bool(token.get("gmOnly", false)) or bool(token.get("hidden", false)):
+			return false
+		if not fog_on:
+			return true
+		# Un pion du groupe reste toujours visible pour ses joueurs.
+		if not str(token.get("memberId", "")).is_empty():
+			return true
+		var key := cell_key(int(roundf(float(token.get("x", 0)))), int(roundf(float(token.get("y", 0)))))
+		return visible.has(key)
+	)
+	filtered["effects"] = (entry.get("effects", []) as Array).filter(func(effect):
+		return not bool(effect.get("gmOnly", false)) and not bool(effect.get("hidden", false))
+	)
+	filtered["zones"] = (entry.get("zones", []) as Array).filter(func(zone):
+		return not bool(zone.get("gmOnly", false)) and not bool(zone.get("hidden", false))
+	)
+	return filtered
+
+## Toutes les cases d'une carte, sous forme de clés « x,y ».
+func _all_map_cells(map_def: Dictionary) -> Array:
+	var cells: Array = []
+	var w := int(map_def.get("width", 0))
+	var h := int(map_def.get("height", 0))
+	for y in range(h):
+		for x in range(w):
+			cells.append(cell_key(x, y))
+	return cells
+
+## Disque de cases (distance de Manhattan) rogné aux bords de la carte.
+func _cells_around_in_map(map_def: Dictionary, cx: int, cy: int, radius: int) -> Array:
+	var cells: Array = []
+	var w := int(map_def.get("width", 0))
+	var h := int(map_def.get("height", 0))
+	for y in range(cy - radius, cy + radius + 1):
+		for x in range(cx - radius, cx + radius + 1):
+			if x < 0 or y < 0 or x >= w or y >= h:
+				continue
+			if absi(x - cx) + absi(y - cy) <= radius:
+				cells.append(cell_key(x, y))
+	return cells
+
+# ===========================================================================
 # Ligne de vue et brouillard dynamique
 # ===========================================================================
 
@@ -2619,11 +2896,74 @@ func get_map_with_door_states(map_id: String) -> Dictionary:
 	var states: Dictionary = entry.get("doorStates", {})
 	return MapVision.apply_door_states(map_def, states if states is Dictionary else {})
 
+## États d'ouverture des portes (id → booléen) de la partie.
+func get_map_door_states(map_id: String) -> Dictionary:
+	var entry := get_map_play_entry(map_id)
+	var states = entry.get("doorStates", {})
+	return (states as Dictionary).duplicate() if states is Dictionary else {}
+
+## Une carte complexe garde sa ligne de vue historique (background 3D/illustré).
+func _is_complex_map_def(map_def: Dictionary) -> bool:
+	return str(map_def.get("renderMode", "simple")) == "complex"
+
+## Murs implicites des tuiles de terrain `wall` (cartes simples uniquement).
+## Le mode complexe ne change pas : ses murs sont ceux de `walls`.
+##
+## Les arêtes situées sous l'emprise d'une porte sont retirées : c'est le
+## segment de porte (`walls`, bloquant ou non selon `open`) qui fait foi. Sinon
+## une rangée de tuiles `wall` reboucherait la porte ouverte.
+func get_los_tile_segments(map_id: String) -> Array:
+	var map_def := MapData.get_by_id(map_id)
+	if map_def.is_empty() or _is_complex_map_def(map_def):
+		return []
+	var segments: Array = MapVision.tile_wall_segments(map_def)
+	var doors: Array = MapVision.doors(map_def)
+	if doors.is_empty():
+		return segments
+	var filtered: Array = []
+	for segment_variant in segments:
+		var segment: Dictionary = segment_variant
+		if _segment_under_door(segment, doors):
+			continue
+		filtered.append(segment)
+	return filtered
+
+## Vrai si le milieu d'un segment de tuile tombe sous l'emprise d'une porte.
+func _segment_under_door(segment: Dictionary, doors: Array) -> bool:
+	var mid: Vector2 = ((segment.get("a", Vector2.ZERO) as Vector2) + (segment.get("b", Vector2.ZERO) as Vector2)) * 0.5
+	for door_variant in doors:
+		var door: Dictionary = door_variant
+		var door_segment := MapVision.segment_of(door)
+		if door_segment.is_empty():
+			continue
+		var center: Vector2 = ((door_segment["a"] as Vector2) + (door_segment["b"] as Vector2)) * 0.5
+		var half_length: float = (door_segment["a"] as Vector2).distance_to(door_segment["b"] as Vector2) * 0.5
+		var direction: Vector2 = ((door_segment["b"] as Vector2) - (door_segment["a"] as Vector2)).normalized()
+		var offset := mid - center
+		var along := absf(offset.dot(direction))
+		var perpendicular := absf(offset.dot(Vector2(-direction.y, direction.x)))
+		if perpendicular <= 0.75 and along <= half_length + 0.6:
+			return true
+	return false
+
 func is_los_enabled(map_id: String) -> bool:
 	var map_def := MapData.get_by_id(map_id)
 	if map_def.is_empty():
 		return false
 	return bool(map_def.get("losEnabled", false))
+
+## Carte prête pour le calcul de vision : ouverture des portes appliquée et
+## murs implicites en tuiles exposés pour les tests/outils.
+func build_los_map(map_id: String) -> Dictionary:
+	var map_def := get_map_with_door_states(map_id)
+	if map_def.is_empty():
+		return {}
+	var copy: Dictionary = map_def
+	var tile_segments := get_los_tile_segments(map_id)
+	if not tile_segments.is_empty():
+		copy = map_def.duplicate(true)
+		copy["losTileSegments"] = tile_segments
+	return copy
 
 ## Cases actuellement dans le champ de vision des tokens de la partie.
 func get_visible_now_cells(map_id: String) -> Array:
@@ -2642,6 +2982,16 @@ func get_map_visibility_polygons(map_id: String) -> Array:
 	sources.append_array(MapVision.vision_sources_from_lights(map_def))
 	return MapVision.visibility_polygons(map_def, sources)
 
+## Recalcule la vision si elle n'a jamais été calculée (arrivée sur la carte,
+## chargement de partie). Ne fait rien pour une carte sans LOS.
+func ensure_dynamic_fog(map_id: String) -> Array:
+	if not is_los_enabled(map_id):
+		return []
+	var cells := get_visible_now_cells(map_id)
+	if cells.is_empty():
+		return recompute_dynamic_fog(map_id)
+	return cells
+
 ## Recalcule le champ de vision et l'ajoute au brouillard déjà révélé.
 ##
 ## `fogRevealed` est la **mémoire** de la partie : une case vue une fois le
@@ -2657,10 +3007,11 @@ func recompute_dynamic_fog(map_id: String) -> Array:
 	var map_def := get_map_with_door_states(map_id)
 	if map_def.is_empty():
 		return []
+	var extra_segments := get_los_tile_segments(map_id)
 	var entry := get_map_play_entry(map_id)
 	var sources: Array = MapVision.vision_sources_from_tokens(entry.get("tokens", []))
 	sources.append_array(MapVision.vision_sources_from_lights(map_def))
-	var visible: Array = MapVision.visible_cells_multi(map_def, sources)
+	var visible: Array = MapVision.visible_cells_multi(map_def, sources, extra_segments)
 	entry["visibleNow"] = visible
 	var fog: Array = entry["fogRevealed"]
 	for key in visible:
@@ -2706,7 +3057,18 @@ func has_line_of_sight(map_id: String, from: Vector2, to: Vector2) -> bool:
 	var map_def := get_map_with_door_states(map_id)
 	if map_def.is_empty():
 		return true
-	return MapVision.has_line_of_sight(map_def, from, to)
+	return MapVision.has_line_of_sight(map_def, from, to, get_los_tile_segments(map_id))
+
+## Id de la porte la plus proche d'une case cliquée ("" si aucune).
+## Tolère les deux conventions de coordonnées (case = coin ou centre).
+func find_door_near_cell(map_id: String, cx: int, cy: int) -> String:
+	var map_def := get_map_with_door_states(map_id)
+	if map_def.is_empty():
+		return ""
+	var door := MapVision.door_near(map_def, Vector2(float(cx) + 0.5, float(cy) + 0.5), 1.4)
+	if door.is_empty():
+		door = MapVision.door_near(map_def, Vector2(float(cx), float(cy)), 1.4)
+	return str(door.get("id", ""))
 
 func apply_complex_map_click(map_id: String, gx: float, gy: float, tool: Dictionary) -> void:
 	if active_game.is_empty() or active_game.get("status") == "completed":
@@ -2768,7 +3130,7 @@ func place_complex_member_token(map_id: String, gx: float, gy: float, member_id:
 		# Avec la ligne de vue, le brouillard découle des murs, pas d'un disque.
 		recompute_dynamic_fog(map_id)
 	elif is_gm_view_for_map(map_id):
-		reveal_fog_cells(map_id, _cells_around(int(roundf(gx)), int(roundf(gy)), 2))
+		reveal_fog_around(map_id, gx, gy, SIMPLE_FOG_PLACE_RADIUS)
 
 func place_complex_marker_token(map_id: String, gx: float, gy: float, marker_type: String) -> void:
 	if marker_type.is_empty():
@@ -3472,6 +3834,95 @@ func _area_covers_cell(area: Dictionary, x: int, y: int) -> bool:
 	var ah := maxf(0.5, float(area.get("h", 2.0)))
 	return absf(float(x) + 0.5 - ax) <= aw * 0.5 and absf(float(y) + 0.5 - ay) <= ah * 0.5
 
+## Gomme de session simple : retire l'élément le plus « au-dessus » sous la
+## case, dans l'ordre visuel — jeton / marqueur / lieu, puis effet, puis zone.
+## Les zones et effets au sol passent avant les décors et lieux de fond.
+## Renvoie le type retiré (« visual », « effect », « zone » ou "").
+## N'enregistre pas : `apply_map_play_action` s'en charge après l'appel.
+func erase_session_element_at(map_id: String, x: int, y: int) -> String:
+	if active_game.is_empty() or map_id.is_empty():
+		return ""
+	var entry := get_map_play_entry(map_id)
+	if _session_visual_at(map_id, entry, x, y):
+		erase_map_visuals_at(map_id, x, y)
+		return "visual"
+	var effect := _session_effect_at(entry, x, y)
+	if not effect.is_empty():
+		_remove_session_element(entry, "effects", str(effect.get("id", "")))
+		return "effect"
+	var zone := _session_zone_at(entry, x, y)
+	if not zone.is_empty():
+		_remove_session_element(entry, "zones", str(zone.get("id", "")))
+		return "zone"
+	# Rien de reconnu au clic : on garde le comportement historique (jeton
+	# absent, suppressions de repères/décors de secours).
+	erase_map_visuals_at(map_id, x, y)
+	return ""
+
+## Un jeton, un repère cartographique ou un lien est-il posé sur la case ?
+## (Les décors et lieux de fond ne comptent pas : ils passent après zones/effets.)
+func _session_visual_at(map_id: String, entry: Dictionary, x: int, y: int) -> bool:
+	for token_variant in entry.get("tokens", []):
+		if typeof(token_variant) != TYPE_DICTIONARY:
+			continue
+		var token: Dictionary = token_variant
+		if int(roundf(float(token.get("x", -999)))) == x and int(roundf(float(token.get("y", -999)))) == y:
+			return true
+	var map_def := MapData.get_by_id(map_id)
+	for marker_variant in map_def.get("markers", []):
+		if typeof(marker_variant) != TYPE_DICTIONARY:
+			continue
+		var marker: Dictionary = marker_variant
+		if int(marker.get("x", -999)) == x and int(marker.get("y", -999)) == y:
+			return true
+	return not MapData.get_location_link_at(map_def, x, y).is_empty()
+
+## Effet sous la case (son disque couvre le centre de la case). Le dernier posé
+## est dessiné au-dessus : on le renvoie en priorité.
+func _session_effect_at(entry: Dictionary, x: int, y: int) -> Dictionary:
+	var effects: Array = entry.get("effects", [])
+	for index in range(effects.size() - 1, -1, -1):
+		var effect_variant = effects[index]
+		if typeof(effect_variant) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = effect_variant
+		var radius := maxf(0.5, float(effect.get("radius", 1.0)))
+		var dist := Vector2(float(effect.get("x", 0.0)) - float(x), float(effect.get("y", 0.0)) - float(y)).length()
+		if dist <= radius + 0.5:
+			return effect
+	return {}
+
+## Zone sous la case (disque ou rectangle), la dernière posée d'abord.
+func _session_zone_at(entry: Dictionary, x: int, y: int) -> Dictionary:
+	var zones: Array = entry.get("zones", [])
+	for index in range(zones.size() - 1, -1, -1):
+		var zone_variant = zones[index]
+		if typeof(zone_variant) != TYPE_DICTIONARY:
+			continue
+		var zone: Dictionary = zone_variant
+		var zx := float(zone.get("x", 0.0))
+		var zy := float(zone.get("y", 0.0))
+		if str(zone.get("shape", "circle")) == "rect":
+			var zw := maxf(0.5, float(zone.get("w", zone.get("width", float(zone.get("radius", 1.5)) * 2.0))))
+			var zh := maxf(0.5, float(zone.get("h", zone.get("height", float(zone.get("radius", 1.5)) * 2.0))))
+			if absf(float(x) - zx) <= zw * 0.5 and absf(float(y) - zy) <= zh * 0.5:
+				return zone
+		else:
+			var radius := maxf(0.5, float(zone.get("radius", 1.5)))
+			if Vector2(float(x) - zx, float(y) - zy).length() <= radius + 0.001:
+				return zone
+	return {}
+
+## Retire un élément (effet / zone) de l'état de partie par son identifiant.
+func _remove_session_element(entry: Dictionary, key: String, element_id: String) -> void:
+	var kept: Array = []
+	for element_variant in entry.get(key, []):
+		if typeof(element_variant) == TYPE_DICTIONARY \
+				and str((element_variant as Dictionary).get("id", "")) == element_id:
+			continue
+		kept.append(element_variant)
+	entry[key] = kept
+
 func get_suppressed_marker_keys(map_id: String) -> Array:
 	return get_map_play_entry(map_id).get("suppressedMarkers", [])
 
@@ -3523,6 +3974,8 @@ func place_member_token(map_id: String, x: int, y: int, member_id: String) -> vo
 		reveal_world_at(map_id, x, y, 2)
 	elif MapData.is_investigation_map_context(map_data, quest_format):
 		reveal_investigation_near(map_id, x, y, 1)
+	elif is_simple_fog_enabled(map_id):
+		reveal_fog_around(map_id, x, y, SIMPLE_FOG_PLACE_RADIUS)
 	save_active_game()
 
 func place_marker_token(map_id: String, x: int, y: int, marker_type: String) -> void:
@@ -4113,7 +4566,8 @@ func apply_map_play_action(map_id: String, x: int, y: int, tool: Dictionary) -> 
 	if mode.is_empty() or mode == "select" or mode == "pan":
 		return
 	if mode == "erase":
-		erase_map_visuals_at(map_id, x, y)
+		# Session simple : jeton/marqueur d'abord, puis effet, puis zone.
+		erase_session_element_at(map_id, x, y)
 	elif mode == "member":
 		var mid := str(tool.get("memberId", ""))
 		# Déjà sur la carte → pas de téléport au clic (drag only).
@@ -4122,6 +4576,18 @@ func apply_map_play_action(map_id: String, x: int, y: int, tool: Dictionary) -> 
 		place_member_token(map_id, x, y, mid)
 	elif mode == "marker":
 		place_marker_token(map_id, x, y, tool.get("markerType", ""))
+	elif mode == "effect":
+		place_map_effect(
+			map_id, str(tool.get("preset", "fire")), float(x), float(y),
+			float(tool.get("radius", 1.0)), bool(tool.get("gmOnly", false)),
+			str(tool.get("label", ""))
+		)
+	elif mode == "zone":
+		place_map_zone(
+			map_id, float(x), float(y), str(tool.get("shape", "circle")),
+			float(tool.get("radius", 1.5)), str(tool.get("label", "")),
+			str(tool.get("color", "#c9a227")), bool(tool.get("gmOnly", false))
+		)
 	save_map_play_and_sync()
 
 func _find_party_member(member_id: String) -> Dictionary:
