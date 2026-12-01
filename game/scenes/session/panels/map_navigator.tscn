@@ -13,20 +13,21 @@ script = ExtResource("1_script")
 
 [node name="Row" type="HBoxContainer" parent="."]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="BtnBack" type="Button" parent="Row"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
 tooltip_text = "Revenir à l'échelle supérieure"
-text = "← Remonter"
+text = "Remonter"
 
 [node name="TabRow" type="HBoxContainer" parent="Row"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
 [node name="LblCrumb" type="Label" parent="Row"]
 unique_name_in_owner = true
@@ -37,51 +38,37 @@ theme_type_variation = &"CaptionLabel"
 text = "Carte"
 clip_text = true
 
-[node name="BtnZoomOut" type="Button" parent="Row"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(38, 0)
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-tooltip_text = "Dézoomer"
-text = "−"
-
 [node name="LblScale" type="Label" parent="Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(78, 0)
 layout_mode = 2
 size_flags_vertical = 4
-theme_type_variation = &"CaptionLabel"
+theme_type_variation = &"Chip"
 text = "—"
 horizontal_alignment = 1
 
+[node name="BtnZoomOut" type="Button" parent="Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"IconButton"
+tooltip_text = "Dézoomer"
+text = ""
+
 [node name="BtnZoomIn" type="Button" parent="Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(38, 0)
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
-theme_type_variation = &"ToolButton"
+size_flags_vertical = 4
+theme_type_variation = &"IconButton"
 tooltip_text = "Zoomer"
-text = "+"
+text = ""
 
 [node name="BtnFit" type="Button" parent="Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(38, 0)
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
-theme_type_variation = &"ToolButton"
-tooltip_text = "Afficher toute la carte"
-text = "Cadrer"
-
-[node name="BtnGroup" type="Button" parent="Row"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(38, 34)
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-tooltip_text = "Recentrer sur le groupe (G)"
-text = "👥"
-
-[node name="BtnWorld" type="Button" parent="Row"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(38, 34)
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-tooltip_text = "Carte du monde (M)"
-text = "🌍"
+size_flags_vertical = 4
+theme_type_variation = &"IconButton"
+tooltip_text = "Afficher toute la carte (Cadrer)"
+text = ""
