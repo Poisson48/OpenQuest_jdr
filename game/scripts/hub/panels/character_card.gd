@@ -16,7 +16,7 @@ func _on_locale_changed(_locale: String) -> void:
 	if not _entry.is_empty():
 		setup(_entry)
 
-func setup(c: Dictionary) -> void:
+func setup(c: Dictionary, compact: bool = false) -> void:
 	if not is_node_ready():
 		await ready
 	_entry = c.duplicate(true)
@@ -36,5 +36,8 @@ func setup(c: Dictionary) -> void:
 
 	var edit := add_action("Modifier")
 	edit.pressed.connect(func(): edit_pressed.emit(_entry, _is_bot))
+	if compact:
+		# Carte de lancement rapide (hub) : ouvrir la fiche, pas la gérer ici.
+		return
 	var del := add_action("Supprimer", "DangerButton")
 	del.pressed.connect(func(): delete_pressed.emit(str(_entry.get("id", "")), _is_bot))

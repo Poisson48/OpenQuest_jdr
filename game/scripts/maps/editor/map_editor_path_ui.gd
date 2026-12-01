@@ -405,7 +405,7 @@ func _build_ui() -> void:
 	var tool_chip := Label.new()
 	tool_chip.text = "outil focalisé"
 	tool_chip.theme_type_variation = &"BadgeLabel"
-	tool_chip.add_theme_font_size_override("font_size", 10)
+	tool_chip.add_theme_font_size_override("font_size", 12)
 	title_row.add_child(tool_chip)
 
 	var subtitle := _caption("Tracé libre ou pinceau — largeur, creux et matière réglés d'un coup.")
@@ -473,7 +473,7 @@ func _build_ui() -> void:
 	var mat_lbl := Label.new()
 	mat_lbl.text = "Matière"
 	mat_lbl.custom_minimum_size = Vector2(86, 0)
-	mat_lbl.add_theme_font_size_override("font_size", 11)
+	mat_lbl.add_theme_font_size_override("font_size", 12)
 	mat_lbl.add_theme_color_override("font_color", Color(0.60, 0.53, 0.44))
 	mat_row.add_child(mat_lbl)
 	_material_opt = OptionButton.new()
@@ -510,7 +510,7 @@ func _build_ui() -> void:
 	_focus_check = CheckButton.new()
 	_focus_check.text = "Mode chemins (palette réduite)"
 	_focus_check.tooltip_text = "Ne garde que Sélection, Navigation, Tracé libre et Pinceau dans la palette de gauche."
-	_focus_check.add_theme_font_size_override("font_size", 11)
+	_focus_check.add_theme_font_size_override("font_size", 12)
 	_focus_check.set_pressed_no_signal(_focus_mode)
 	_focus_check.toggled.connect(func(on: bool):
 		_focus_mode = on
@@ -560,7 +560,7 @@ func _slider_row(label_text: String, min_v: float, max_v: float, step: float,
 	var lbl := Label.new()
 	lbl.text = label_text
 	lbl.custom_minimum_size = Vector2(86, 0)
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.add_theme_color_override("font_color", Color(0.60, 0.53, 0.44))
 	row.add_child(lbl)
 	var slider := HSlider.new()
@@ -576,7 +576,7 @@ func _slider_row(label_text: String, min_v: float, max_v: float, step: float,
 	var val := Label.new()
 	val.custom_minimum_size = Vector2(58, 0)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	val.add_theme_font_size_override("font_size", 10)
+	val.add_theme_font_size_override("font_size", 12)
 	val.add_theme_color_override("font_color", Color(0.75, 0.68, 0.57))
 	if integer:
 		val.text = str(int(value))
@@ -597,7 +597,7 @@ func _caption(text: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.theme_type_variation = &"CaptionLabel"
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return lbl
 

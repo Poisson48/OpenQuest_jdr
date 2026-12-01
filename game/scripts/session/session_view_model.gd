@@ -156,7 +156,7 @@ func _build_turn(state: Dictionary) -> Dictionary:
 			}
 		if GameData.get_playable_members().size() <= 1:
 			return {
-				"headline": "Table MJ — %s" % actor_name,
+				"headline": "Table MJ" if actor.is_empty() else "Table MJ — %s" % actor_name,
 				"hint": "Vous pilotez l'aventure ; les joueurs agissent depuis leurs clients.",
 				"tone": "idle",
 			}

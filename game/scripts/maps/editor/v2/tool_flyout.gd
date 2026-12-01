@@ -318,7 +318,7 @@ func _add_section(category_name: String, entries: Array) -> void:
 	var title := Label.new()
 	title.name = "CategoryTitle%d" % index
 	title.text = category_name.to_upper()
-	title.add_theme_font_size_override("font_size", 10)
+	title.add_theme_font_size_override("font_size", 12)
 	title.add_theme_color_override("font_color", _pal("text"))
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sections_box.add_child(title)

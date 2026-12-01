@@ -25,6 +25,13 @@ func _ready() -> void:
 		if child is Button:
 			var btn: Button = child
 			_quick_buttons.append(btn)
+			# Cible tactile minimale (accessibilité) : les puces de dés ne
+			# descendent pas sous la hauteur standard.
+			var min_target := Vector2(44, ThemeColors.BTN_HEIGHT_STANDARD)
+			if btn.custom_minimum_size.x < min_target.x:
+				btn.custom_minimum_size.x = min_target.x
+			if btn.custom_minimum_size.y < min_target.y:
+				btn.custom_minimum_size.y = min_target.y
 			var formula := _formula_for(btn.text)
 			btn.tooltip_text = "Lancer %s" % formula
 			btn.pressed.connect(func(): _emit(formula))

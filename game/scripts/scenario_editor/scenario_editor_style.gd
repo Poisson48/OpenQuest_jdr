@@ -203,7 +203,7 @@ static func style_inspector_density(ed) -> void:
 			micro_labels.append(node)
 	for label_variant in micro_labels:
 		var label := label_variant as Label
-		label.add_theme_font_size_override("font_size", 11)
+		label.add_theme_font_size_override("font_size", 12)
 	for edit in [ed.scene_title, ed.scene_tags]:
 		(edit as LineEdit).add_theme_font_size_override("font_size", 15)
 		(edit as LineEdit).custom_minimum_size = Vector2(0, 34)
@@ -211,7 +211,7 @@ static func style_inspector_density(ed) -> void:
 		(text_edit as TextEdit).add_theme_font_size_override("font_size", 14)
 	ed.scene_content.custom_minimum_size = Vector2(0, 104)
 	ed.scene_title_big.add_theme_font_size_override("font_size", 23)
-	ed.scene_kicker_lbl.add_theme_font_size_override("font_size", 11)
+	ed.scene_kicker_lbl.add_theme_font_size_override("font_size", 12)
 	ed.branches_count_lbl.add_theme_font_size_override("font_size", 17)
 	# OptButtons / ItemList de l'inspecteur.
 	for opt in [ed.meta_format, ed.meta_roster, ed.meta_start_scene]:
@@ -412,7 +412,7 @@ static func style_transition_row(row: PanelContainer, transition: Dictionary) ->
 	if top != null:
 		var badge := Label.new()
 		badge.theme_type_variation = &"MicroLabel"
-		badge.add_theme_font_size_override("font_size", 10)
+		badge.add_theme_font_size_override("font_size", 12)
 		badge.add_theme_color_override("font_color", accent)
 		badge.text = "DÉFAUT" if is_default else ("MJ" if is_gm else "BRANCHE")
 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -424,7 +424,7 @@ static func style_transition_row(row: PanelContainer, transition: Dictionary) ->
 		var box := check as CheckBox
 		if box == null:
 			continue
-		box.add_theme_font_size_override("font_size", 11)
+		box.add_theme_font_size_override("font_size", 12)
 		box.set_meta("skip_button_sizing", true)
 		box.custom_minimum_size = Vector2(0, 22)
 	if btn_delete != null:

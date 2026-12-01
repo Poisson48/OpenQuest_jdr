@@ -71,7 +71,7 @@ func build(tool: String) -> bool:
 		_opts._spin_field(_ed._tool_options, "Densité", 0.1, 2.0, _ed._context_decor_density, 0.1, func(v): _ed._context_decor_density = v)
 		var reseed_btn := Button.new()
 		reseed_btn.text = "Nouvelle graine"
-		reseed_btn.add_theme_font_size_override("font_size", 10)
+		reseed_btn.add_theme_font_size_override("font_size", 12)
 		reseed_btn.pressed.connect(func():
 			_ed._context_decor_seed += 1
 			_ed._set_status("Décor contextuel : nouvelle graine.")
@@ -99,7 +99,7 @@ func build(tool: String) -> bool:
 		_opts._spin_field(_ed._tool_options, "Densité", 0.3, 2.0, _ed._scene_density, 0.1, func(v): _ed._scene_density = v)
 		var regen_btn := Button.new()
 		regen_btn.text = "Nouvelle graine"
-		regen_btn.add_theme_font_size_override("font_size", 10)
+		regen_btn.add_theme_font_size_override("font_size", 12)
 		regen_btn.pressed.connect(func():
 			_ed._scene_seed += 1
 			_ed._set_status("Scène : nouvelle graine %d." % _ed._scene_seed)

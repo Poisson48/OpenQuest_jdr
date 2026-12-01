@@ -122,6 +122,27 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
+[node name="LblRules" type="Label" parent="Col/Scroll/Body"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "Règles de table"
+
+[node name="WaterRow" type="HBoxContainer" parent="Col/Scroll/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblWater" type="Label" parent="Col/Scroll/Body/WaterRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(110, 0)
+text = "Traversée eau :"
+
+[node name="WaterTraversalSelect" type="OptionButton" parent="Col/Scroll/Body/WaterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Libre = tout est permis · Difficile = traversée signalée au journal · Bloquée = un pont ou une barque est requis"
+clip_text = true
+
 [node name="EndRow" type="HBoxContainer" parent="Col"]
 layout_mode = 2
 theme_override_constants/separation = 6

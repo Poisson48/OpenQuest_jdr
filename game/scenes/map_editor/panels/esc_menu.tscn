@@ -71,6 +71,13 @@ size_flags_horizontal = 3
 tooltip_text = "Graphismes, compteur FPS, touches et langue (F10)"
 text = "⚙ Paramètres…"
 
+[node name="BtnTutorial" type="Button" parent="Scroll/MenuBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Rejouer le tour d'horizon de l'éditeur (5 étapes)"
+text = "🎓 Tutoriel"
+
 [node name="LblFile" type="Label" parent="Scroll/MenuBox"]
 layout_mode = 2
 theme_type_variation = &"SectionLabel"
@@ -115,6 +122,37 @@ unique_name_in_owner = true
 layout_mode = 2
 toggle_mode = true
 text = "Toutes les 30 s"
+
+[node name="LblLayout" type="Label" parent="Scroll/MenuBox"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "Disposition"
+
+[node name="LayoutRow" type="HBoxContainer" parent="Scroll/MenuBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnLayoutConfort" type="Button" parent="Scroll/MenuBox/LayoutRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+tooltip_text = "Tout l'outillage visible (palettes, docks, bibliothèque)"
+text = "Confort"
+
+[node name="BtnLayoutArtiste" type="Button" parent="Scroll/MenuBox/LayoutRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+tooltip_text = "Outils et commande uniquement — la carte respire"
+text = "Artiste"
+
+[node name="BtnLayoutMinimal" type="Button" parent="Scroll/MenuBox/LayoutRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+tooltip_text = "Canevas nu (Tab masque/réaffiche l'interface)"
+text = "Minimal"
 
 [node name="LblHelp" type="Label" parent="Scroll/MenuBox"]
 unique_name_in_owner = true

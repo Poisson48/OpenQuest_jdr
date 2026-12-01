@@ -48,7 +48,7 @@ func build(tool: String) -> bool:
 			var clear_water := Button.new()
 			clear_water.text = "Supprimer tous les bassins"
 			clear_water.tooltip_text = "Retire lacs, mares et rivières créés (annulable). Le niveau d'eau historique n'est pas touché."
-			clear_water.add_theme_font_size_override("font_size", 10)
+			clear_water.add_theme_font_size_override("font_size", 12)
 			clear_water.pressed.connect(func():
 				var ids: Array = []
 				for b in _ed.doc.water_bodies():

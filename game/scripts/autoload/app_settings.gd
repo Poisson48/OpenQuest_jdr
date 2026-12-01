@@ -77,6 +77,7 @@ const DEFAULTS := {
 	SECTION_INTERFACE: {
 		"theme": "or",             # or | jade (chrome de l'éditeur)
 		"ui_scale": 100,           # 90 | 100 | 110 | 125 (%)
+		"editor_layout": "confort", # confort | artiste | minimal (disposition éditeur)
 		"confirm_delete": false,
 		"show_minimap": true,
 		"show_hint_bar": true,

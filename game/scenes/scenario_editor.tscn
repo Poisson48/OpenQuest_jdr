@@ -55,7 +55,7 @@ theme_override_constants/separation = 0
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MicroLabel"
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "Brouillon"
 vertical_alignment = 1
 
@@ -63,7 +63,7 @@ vertical_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MicroLabel"
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = ""
 vertical_alignment = 1
 
@@ -409,7 +409,7 @@ theme_override_constants/margin_bottom = 4
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MicroLabel"
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "Molette : zoom · Maj + glisser : déplacer la vue · clic droit : retirer un lien · Ctrl+Entrée : enregistrer · Ctrl K palette"
 horizontal_alignment = 1
 autowrap_mode = 3

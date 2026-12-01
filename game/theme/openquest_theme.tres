@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=31 format=3 uid="uid://openquest_theme_001"]
+[gd_resource type="Theme" load_steps=35 format=3 uid="uid://openquest_theme_001"]
 
 [ext_resource type="FontVariation" path="res://assets/fonts/ui_font.tres" id="1_ui_font"]
 [ext_resource type="Texture2D" path="res://assets/ui/split_grabber.svg" id="2_grabber"]
@@ -367,6 +367,70 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_focus"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+bg_color = Color(0.133333, 0.113725, 0.184314, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.949020, 0.850980, 0.541176, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tool_focus"]
+content_margin_left = 7.0
+content_margin_top = 8.0
+content_margin_right = 7.0
+content_margin_bottom = 8.0
+bg_color = Color(0.133333, 0.113725, 0.184314, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.949020, 0.850980, 0.541176, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ghost_focus"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.949020, 0.850980, 0.541176, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_accent_focus"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+bg_color = Color(0.227451, 0.172549, 0.090196, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.933333, 0.721569, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
 content_margin_left = 20.0
 content_margin_top = 16.0
@@ -469,7 +533,7 @@ Button/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
 Button/colors/font_pressed_color = Color(0.788235, 0.643137, 0.298039, 1)
 Button/font_sizes/font_size = 17
 Button/styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-Button/styles/focus = SubResource("StyleBoxFlat_btn_hover")
+Button/styles/focus = SubResource("StyleBoxFlat_btn_focus")
 Button/styles/hover = SubResource("StyleBoxFlat_btn_hover")
 Button/styles/normal = SubResource("StyleBoxFlat_btn_normal")
 Button/styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -479,7 +543,7 @@ CheckBox/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
 CheckBox/colors/font_pressed_color = Color(0.788235, 0.643137, 0.298039, 1)
 CheckBox/font_sizes/font_size = 17
 CheckBox/styles/disabled = SubResource("StyleBoxEmpty_none")
-CheckBox/styles/focus = SubResource("StyleBoxFlat_ghost_hover")
+CheckBox/styles/focus = SubResource("StyleBoxFlat_ghost_focus")
 CheckBox/styles/hover = SubResource("StyleBoxFlat_ghost_hover")
 CheckBox/styles/normal = SubResource("StyleBoxFlat_ghost_normal")
 CheckBox/styles/pressed = SubResource("StyleBoxFlat_ghost_hover")
@@ -513,7 +577,7 @@ OptionButton/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
 OptionButton/colors/font_pressed_color = Color(0.788235, 0.643137, 0.298039, 1)
 OptionButton/font_sizes/font_size = 18
 OptionButton/styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-OptionButton/styles/focus = SubResource("StyleBoxFlat_btn_hover")
+OptionButton/styles/focus = SubResource("StyleBoxFlat_btn_focus")
 OptionButton/styles/hover = SubResource("StyleBoxFlat_btn_hover")
 OptionButton/styles/normal = SubResource("StyleBoxFlat_btn_normal")
 OptionButton/styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -560,7 +624,7 @@ VSplitContainer/constants/separation = 8
 AccentButton/base_type = &"Button"
 AccentButton/colors/font_color = Color(0.949020, 0.850980, 0.541176, 1)
 AccentButton/colors/font_hover_color = Color(1.000000, 0.933333, 0.721569, 1)
-AccentButton/styles/focus = SubResource("StyleBoxFlat_accent_hover")
+AccentButton/styles/focus = SubResource("StyleBoxFlat_accent_focus")
 AccentButton/styles/hover = SubResource("StyleBoxFlat_accent_hover")
 AccentButton/styles/normal = SubResource("StyleBoxFlat_accent_normal")
 AccentButton/styles/pressed = SubResource("StyleBoxFlat_accent_hover")
@@ -574,15 +638,15 @@ CaptionLabel/base_type = &"Label"
 CaptionLabel/colors/font_color = Color(0.764706, 0.705882, 0.631373, 1)
 CaptionLabel/font_sizes/font_size = 16
 DangerButton/base_type = &"Button"
-DangerButton/colors/font_color = Color(0.698039, 0.227451, 0.282353, 1)
-DangerButton/colors/font_hover_color = Color(0.878431, 0.376471, 0.439216, 1)
+DangerButton/colors/font_color = Color(0.878431, 0.419608, 0.470588, 1)
+DangerButton/colors/font_hover_color = Color(0.960784, 0.549020, 0.600000, 1)
 DockPanel/base_type = &"PanelContainer"
 DockPanel/styles/panel = SubResource("StyleBoxFlat_dock_panel")
 GhostButton/base_type = &"Button"
 GhostButton/colors/font_color = Color(0.796078, 0.737255, 0.650980, 1)
 GhostButton/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
 GhostButton/styles/disabled = SubResource("StyleBoxEmpty_none")
-GhostButton/styles/focus = SubResource("StyleBoxFlat_ghost_hover")
+GhostButton/styles/focus = SubResource("StyleBoxFlat_ghost_focus")
 GhostButton/styles/hover = SubResource("StyleBoxFlat_ghost_hover")
 GhostButton/styles/normal = SubResource("StyleBoxFlat_ghost_normal")
 GhostButton/styles/pressed = SubResource("StyleBoxFlat_ghost_hover")
@@ -603,7 +667,7 @@ ToolButton/colors/font_hover_color = Color(0.949020, 0.850980, 0.541176, 1)
 ToolButton/colors/font_pressed_color = Color(1.000000, 0.933333, 0.721569, 1)
 ToolButton/font_sizes/font_size = 17
 ToolButton/styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-ToolButton/styles/focus = SubResource("StyleBoxFlat_tool_hover")
+ToolButton/styles/focus = SubResource("StyleBoxFlat_tool_focus")
 ToolButton/styles/hover = SubResource("StyleBoxFlat_tool_hover")
 ToolButton/styles/normal = SubResource("StyleBoxFlat_tool_normal")
 ToolButton/styles/pressed = SubResource("StyleBoxFlat_tool_pressed")

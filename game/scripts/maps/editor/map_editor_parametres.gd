@@ -1622,7 +1622,7 @@ func _build_key_row(action: Dictionary) -> Control:
 	keycap.add_theme_stylebox_override("hover", _sb(Color("#473923"), COL_ACCENT, 5, 6))
 	keycap.add_theme_stylebox_override("pressed", _sb(COL_SELECTION, COL_ACCENT, 5, 6))
 	keycap.add_theme_color_override("font_color", COL_ACCENT if changed else COL_TEXT)
-	keycap.add_theme_font_size_override("font_size", 11)
+	keycap.add_theme_font_size_override("font_size", 12)
 	keycap.tooltip_text = "Cliquer puis appuyer sur une nouvelle touche (Échap : annuler)."
 	keycap.pressed.connect(_start_key_capture.bind(str(action["id"]), keycap))
 	row.add_child(keycap)

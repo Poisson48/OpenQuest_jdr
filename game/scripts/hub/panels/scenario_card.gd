@@ -28,7 +28,7 @@ func _on_locale_changed(_locale: String) -> void:
 	if not _scn.is_empty():
 		setup(_scn)
 
-func setup(scn: Dictionary) -> void:
+func setup(scn: Dictionary, compact: bool = false) -> void:
 	if not is_node_ready():
 		await ready
 	_scn = scn.duplicate(true)
@@ -62,16 +62,19 @@ func setup(scn: Dictionary) -> void:
 	_btn_play.pressed.connect(func(): play_pressed.emit(scn_id))
 	var edit := add_action("✏️ Modifier", "", true)
 	edit.pressed.connect(func(): edit_pressed.emit(scn_id))
+
+	var is_draft := GameData.is_draft_scenario(scn)
+	var can_unpublish := GameData.is_catalog_scenario(scn) and not GameData.DEMO_SCENARIO_IDS.has(scn_id)
+	_btn_play.visible = not is_draft
+	if compact:
+		# Carte de lancement rapide (hub) : lancer / modifier, pas de gestion.
+		return
 	_menu = add_overflow([
 		"👁 Voir détails",
 		"📚 Publier dans le catalogue",
 		"📝 Remettre en brouillon",
 		"🗑 Supprimer",
 	])
-
-	var is_draft := GameData.is_draft_scenario(scn)
-	var can_unpublish := GameData.is_catalog_scenario(scn) and not GameData.DEMO_SCENARIO_IDS.has(scn_id)
-	_btn_play.visible = not is_draft
 	set_overflow_enabled(_menu, MENU_PUBLISH, is_draft)
 	set_overflow_enabled(_menu, MENU_UNPUBLISH, can_unpublish)
 

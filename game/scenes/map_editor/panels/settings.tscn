@@ -49,7 +49,7 @@ text = "✕"
 [node name="LblBgHint" type="Label" parent="."]
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "Fond : image importée, puis lieux, décors et objets 3D se posent par-dessus."
 autowrap_mode = 3
 
@@ -117,7 +117,7 @@ text = "Afficher la grille"
 [node name="LblGridHint" type="Label" parent="."]
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "La grille est surtout utile en VTT 3D ; en carte 2.5D, le fond illustré guide déjà l'œil."
 autowrap_mode = 3
 
@@ -388,7 +388,7 @@ text = "💡 Éclairage global"
 [node name="LblLightPreset" type="Label" parent="."]
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "Ambiance lumineuse"
 
 [node name="OptLightPreset" type="OptionButton" parent="."]

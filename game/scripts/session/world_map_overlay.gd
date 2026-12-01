@@ -131,7 +131,7 @@ func fit_view() -> void:
 # ===========================================================================
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.035, 0.03, 0.92), true)
+	draw_rect(Rect2(Vector2.ZERO, size), ThemeColors.MAP_PANEL_BG, true)
 	var font := get_theme_default_font()
 	var heading := "CARTE DU MONDE"
 	var md_title = get_node_or_null("/root/MapData")
@@ -141,13 +141,13 @@ func _draw() -> void:
 		if not world_title.is_empty():
 			heading = "CARTE DU MONDE — %s" % world_title
 	draw_string(font, Vector2(24, 36), heading,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.98, 0.9, 0.66))
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ThemeColors.MAP_TEXT_TITLE)
 	draw_string(font, Vector2(24, 58), "M / Échap : fermer · clic sur une zone découverte : y aller",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.8, 0.7, 0.8))
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_MUTED)
 	if not zones.is_empty():
 		draw_string(font, Vector2(size.x - 250.0, 36.0),
 			"Découvertes : %d / %d" % [discovered.size(), zones.size()],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.86, 0.72, 0.9))
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ThemeColors.MAP_TEXT_BODY)
 
 	var bounds := _world_bounds()
 	if bounds.size.x > 0 and _px_per_cell() >= 7.0:
@@ -159,37 +159,37 @@ func _draw() -> void:
 		var zone_id := str(zone.get("id", ""))
 		var is_known := discovered.has(zone_id)
 		var is_current := zone_id == current_id
-		var color: Color = ZONE_COLORS[i % ZONE_COLORS.size()] if is_known else Color(0.12, 0.12, 0.14, 0.95)
+		var color: Color = ZONE_COLORS[i % ZONE_COLORS.size()] if is_known else ThemeColors.MAP_ZONE_UNKNOWN
 		if is_current:
 			color = color.lightened(0.16)
 		draw_rect(rect, color, true)
 		# Aperçu du contenu des zones découvertes (sols + bâtiments).
 		_draw_zone_content(zone, rect, is_known)
 		var is_hover := zone_id == hover_zone_id and not is_current
-		var border := Color(0.85, 0.93, 1.0, 0.95) if is_hover \
-			else (Color(1.0, 0.88, 0.45, 1.0) if is_current else Color(0.08, 0.07, 0.06, 0.9))
+		var border := ThemeColors.MAP_BORDER_HOVER if is_hover \
+			else (ThemeColors.MAP_BORDER_CURRENT if is_current else ThemeColors.MAP_BORDER_BASE)
 		draw_rect(rect, border, false, 3.0 if is_current else (2.0 if is_hover else 1.0))
 		if rect.size.x > 70.0 and rect.size.y > 34.0:
 			if is_known:
-				draw_rect(Rect2(rect.position, Vector2(rect.size.x, 34.0)), Color(0.02, 0.02, 0.02, 0.45), true)
+				draw_rect(Rect2(rect.position, Vector2(rect.size.x, 34.0)), ThemeColors.MAP_SCRIM, true)
 			var title := str(zone.get("title", "Carte")) if is_known else "?"
 			var dims := "%d×%d" % [int(zone.get("w", 0)), int(zone.get("h", 0))]
-			var text_col := Color(1.0, 0.95, 0.82) if is_known else Color(0.55, 0.52, 0.48)
+			var text_col := ThemeColors.MAP_TEXT_BRIGHT if is_known else ThemeColors.MAP_TEXT_DIM
 			draw_string(font, rect.position + Vector2(8, 20), title,
 				HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16.0, 14, text_col)
 			if is_known:
 				draw_string(font, rect.position + Vector2(8, 36), dims,
-					HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16.0, 11, Color(0.9, 0.86, 0.74, 0.8))
+					HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16.0, 11, ThemeColors.MAP_TEXT_HINT)
 		if is_current:
-			draw_circle(rect.get_center(), 7.0, Color(1.0, 0.9, 0.5))
-			draw_circle(rect.get_center(), 3.0, Color(0.15, 0.12, 0.08))
+			draw_circle(rect.get_center(), 7.0, ThemeColors.MAP_PIN_GOLD)
+			draw_circle(rect.get_center(), 3.0, ThemeColors.MAP_PIN_DARK)
 
 	# Liens entre zones (ligne + flèche), comme dans l'éditeur.
 	_draw_world_connections()
 
 	# Pied de page : zone courante + légende.
 	var footer_top := size.y - 52.0
-	draw_rect(Rect2(0, footer_top, size.x, 52.0), Color(0.0, 0.0, 0.0, 0.45), true)
+	draw_rect(Rect2(0, footer_top, size.x, 52.0), ThemeColors.MAP_FOOTER_BG, true)
 	var md_footer = get_node_or_null("/root/MapData")
 	var current_title := ""
 	if md_footer != null:
@@ -197,7 +197,7 @@ func _draw() -> void:
 	if not current_title.is_empty():
 		draw_string(font, Vector2(24, footer_top + 30.0),
 			"Vous êtes ici : %s" % current_title,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.9, 0.62))
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ThemeColors.MAP_TEXT_FOOT)
 	# Survol : détail de la zone sous le curseur.
 	var hover_zone := {}
 	for zone_variant in zones:
@@ -211,20 +211,20 @@ func _draw() -> void:
 		if not discovered.has(str(hover_zone.get("id", ""))):
 			hover_text = "Survol : zone inconnue"
 		draw_string(font, Vector2(24, footer_top + 14.0), hover_text,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.9, 1.0, 0.9))
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_COOL)
 	var legend_x := size.x - 300.0
-	draw_rect(Rect2(legend_x, footer_top + 16.0, 14, 14), Color(0.28, 0.40, 0.24), true)
+	draw_rect(Rect2(legend_x, footer_top + 16.0, 14, 14), ThemeColors.MAP_ZONE_KNOWN, true)
 	draw_string(font, Vector2(legend_x + 20, footer_top + 28.0), "Découverte",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.85, 0.75))
-	draw_rect(Rect2(legend_x + 110, footer_top + 16.0, 14, 14), Color(0.12, 0.12, 0.14), true)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_LEGEND)
+	draw_rect(Rect2(legend_x + 110, footer_top + 16.0, 14, 14), ThemeColors.MAP_ZONE_UNKNOWN_FLAT, true)
 	draw_string(font, Vector2(legend_x + 130, footer_top + 28.0), "Inconnue",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.7, 0.68, 0.62))
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeColors.MAP_TEXT_LEGEND_DIM)
 
 ## Trace les liens de bords entre zones (ligne dorée + flèche).
 func _draw_world_connections() -> void:
 	var seen: Dictionary = {}
-	var line_color := Color(0.98, 0.82, 0.35, 0.4)
-	var arrow_color := Color(0.98, 0.82, 0.35, 0.8)
+	var line_color := ThemeColors.MAP_LINK_SOFT
+	var arrow_color := ThemeColors.MAP_LINK
 	for zone_variant in zones:
 		var zone: Dictionary = zone_variant
 		var edges: Dictionary = zone.get("edges", {}) if zone.get("edges") is Dictionary else {}
@@ -311,7 +311,7 @@ func _draw_zone_content(zone: Dictionary, rect: Rect2, is_known: bool) -> void:
 			if heights is Array and idx < (heights as Array).size():
 				var hgt := float((heights as Array)[idx])
 				if water_level > -1.0 and hgt < water_level - 0.001:
-					cell_color = cell_color.lerp(Color(0.20, 0.42, 0.60), 0.78)
+					cell_color = cell_color.lerp(ThemeColors.MAP_WATER, 0.78)
 				elif hgt > 0.0:
 					cell_color = cell_color.lightened(clampf(hgt * 0.09, 0.0, 0.35))
 			var block := Vector2(mini(step, w - cx), mini(step, h - cy))
@@ -326,25 +326,25 @@ func _draw_zone_content(zone: Dictionary, rect: Rect2, is_known: bool) -> void:
 				continue
 			var mesh: Dictionary = mesh_variant
 			var mpos := rect.position + Vector2(float(mesh.get("x", 0.0)) + 0.5, float(mesh.get("y", 0.0)) + 0.5) * px
-			draw_circle(mpos, clampf(px * 0.55, 1.0, 3.5), Color(0.16, 0.12, 0.08, 0.95))
+			draw_circle(mpos, clampf(px * 0.55, 1.0, 3.5), ThemeColors.MAP_MARKER_DARK)
 
 func _material_color(material: int) -> Color:
 	match material:
 		1:
-			return Color(0.46, 0.36, 0.25)
+			return ThemeColors.MAP_GROUND_DIRT
 		2:
-			return Color(0.55, 0.52, 0.46)
+			return ThemeColors.MAP_GROUND_STONE
 		3:
-			return Color(0.88, 0.91, 0.96)
+			return ThemeColors.MAP_GROUND_SNOW
 		4:
-			return Color(0.86, 0.76, 0.56)
+			return ThemeColors.MAP_GROUND_SAND
 		_:
-			return Color(0.33, 0.45, 0.25)
+			return ThemeColors.MAP_GROUND_GRASS
 
 func _draw_grid(bounds: Rect2i) -> void:
 	var top_left := _world_to_screen(Vector2(bounds.position))
 	var bottom_right := _world_to_screen(Vector2(bounds.position) + Vector2(bounds.size))
-	var color := Color(1, 1, 1, 0.05)
+	var color := ThemeColors.MAP_WASH
 	var step := _px_per_cell() * 5.0
 	var x := top_left.x
 	while x <= bottom_right.x:

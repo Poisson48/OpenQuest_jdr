@@ -368,6 +368,6 @@ func _caption(text: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.theme_type_variation = &"CaptionLabel"
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return lbl

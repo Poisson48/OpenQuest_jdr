@@ -29,6 +29,7 @@ func _ready() -> void:
 	%BtnLeaveRoom.pressed.connect(_on_leave_room_pressed)
 	%BtnPoolingRegisterChar.pressed.connect(_on_pooling_register_char_pressed)
 	btn_launch_pooling.pressed.connect(_on_launch_pooling_pressed)
+	%AdvancedToggle.toggled.connect(func(on: bool): pooling_url_input.get_parent().visible = on)
 
 	MultiplayerManager.room_updated.connect(_on_pooling_room_updated)
 	MultiplayerManager.room_left.connect(_on_pooling_room_left)
@@ -272,7 +273,8 @@ func _update_pooling_status() -> void:
 		pooling_status_lbl.text = tr("● Pooling connecté (%s%s%s)") % [MultiplayerManager.player_name, role_hint, room_hint]
 		pooling_status_lbl.add_theme_color_override("font_color", ThemeColors.SUCCESS)
 	else:
-		pooling_status_lbl.text = tr("○ Non connecté — lancez npm run dev dans server/")
+		pooling_status_lbl.text = tr("○ Non connecté")
+		pooling_status_lbl.tooltip_text = tr("Serveur de salon local : lancez npm run dev dans server/")
 		pooling_status_lbl.add_theme_color_override("font_color", ThemeColors.TEXT_MUTED)
 	_update_pooling_role_ui()
 

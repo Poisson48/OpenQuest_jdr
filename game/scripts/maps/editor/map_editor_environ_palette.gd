@@ -82,7 +82,7 @@ func _row(caption: String, control: Control) -> HBoxContainer:
 	var lbl := Label.new()
 	lbl.text = caption
 	lbl.custom_minimum_size = Vector2(120, 0)
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", 12)
 	row.add_child(lbl)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)

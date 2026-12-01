@@ -26,8 +26,12 @@ const CUSTOM_NPC := "__custom__"
 @onready var _transitions: VBoxContainer = %TransitionList
 @onready var _btn_advance: Button = %BtnAdvance
 @onready var _btn_complete: Button = %BtnComplete
+@onready var _water_traversal: OptionButton = %WaterTraversalSelect
 
 var _enabled: bool = true
+
+## Règle de table « traversée de l'eau » (P2.17), dans l'ordre du sélecteur.
+const WATER_TRAVERSAL_MODES := ["free", "difficult", "blocked"]
 
 func _ready() -> void:
 	_narration.gui_input.connect(_on_narration_input)
@@ -38,10 +42,31 @@ func _ready() -> void:
 	_btn_next_turn.pressed.connect(func(): turn_advance_requested.emit())
 	_btn_advance.pressed.connect(func(): advance_requested.emit())
 	_btn_complete.pressed.connect(func(): complete_requested.emit())
+	_setup_water_traversal()
 
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
+
+## Règles de table — traversée de l'eau (P2.17) : le MJ choisit la règle ;
+## elle s'applique aux déplacements de tokens (libre / difficile / bloquée).
+func _setup_water_traversal() -> void:
+	_water_traversal.clear()
+	for label in ["Libre", "Difficile (signalée)", "Bloquée (pont/barque)"]:
+		_water_traversal.add_item(label)
+	_water_traversal.item_selected.connect(_on_water_traversal_selected)
+	sync_water_traversal()
+
+func sync_water_traversal() -> void:
+	if _water_traversal == null:
+		return
+	var idx := WATER_TRAVERSAL_MODES.find(GameData.get_water_traversal())
+	_water_traversal.select(maxi(0, idx))
+
+func _on_water_traversal_selected(index: int) -> void:
+	if index < 0 or index >= WATER_TRAVERSAL_MODES.size():
+		return
+	GameData.set_water_traversal(WATER_TRAVERSAL_MODES[index])
 
 func set_waiting(waiting: bool) -> void:
 	_alert.visible = waiting
@@ -81,6 +106,7 @@ func set_navigation(nav: Dictionary) -> void:
 		_scene_picker.set_item_tooltip(idx, full)
 		if bool(scene.get("current", false)):
 			_scene_picker.select(idx)
+			_scene_picker.tooltip_text = full
 
 	for child in _transitions.get_children():
 		_transitions.remove_child(child)

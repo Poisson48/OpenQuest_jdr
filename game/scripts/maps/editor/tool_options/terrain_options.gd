@@ -138,7 +138,7 @@ func build(tool: String) -> bool:
 			var clear_btn := Button.new()
 			clear_btn.text = "Effacer la sculpture 3D"
 			clear_btn.tooltip_text = "Remet à zéro la sculpture ET les creusements (grottes/tunnels) — annulable."
-			clear_btn.add_theme_font_size_override("font_size", 10)
+			clear_btn.add_theme_font_size_override("font_size", 12)
 			clear_btn.pressed.connect(func():
 				_ed.doc.clear_sculpt()
 				_ed.doc.clear_carves()
@@ -206,7 +206,7 @@ func build(tool: String) -> bool:
 			var flatten_btn := Button.new()
 			flatten_btn.text = "Niveler tout"
 			flatten_btn.tooltip_text = "Remet toutes les hauteurs à zéro (annulable)."
-			flatten_btn.add_theme_font_size_override("font_size", 10)
+			flatten_btn.add_theme_font_size_override("font_size", 12)
 			flatten_btn.pressed.connect(func():
 				_ed.doc.clear_all_terrain()
 				_ed._refresh_terrain_live()
@@ -258,7 +258,7 @@ func build(tool: String) -> bool:
 		var fill_mat_btn := Button.new()
 		fill_mat_btn.text = "Remplir tout"
 		fill_mat_btn.tooltip_text = "Applique la matière choisie à toute la carte (annulable)."
-		fill_mat_btn.add_theme_font_size_override("font_size", 10)
+		fill_mat_btn.add_theme_font_size_override("font_size", 12)
 		fill_mat_btn.pressed.connect(func():
 			_ed.doc.fill_all_material(_ed._material_id)
 			_ed._sync_engine(false, DirtyLayersScript.of("ground"))

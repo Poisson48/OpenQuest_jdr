@@ -26,7 +26,7 @@ func _fill_shortcuts(host: VBoxContainer) -> void:
 		keys.text = str(entry["keys"])
 		keys.custom_minimum_size = Vector2(120, 0)
 		keys.theme_type_variation = &"HeadingLabel"
-		keys.add_theme_font_size_override("font_size", 11)
+		keys.add_theme_font_size_override("font_size", 12)
 		line.add_child(keys)
 		var action := Label.new()
 		action.text = str(entry["action"])

@@ -98,7 +98,7 @@ func _build_ui() -> void:
 
 	_world_opt = OptionButton.new()
 	_world_opt.custom_minimum_size = Vector2(150, 0)
-	_world_opt.add_theme_font_size_override("font_size", 10)
+	_world_opt.add_theme_font_size_override("font_size", 12)
 	_world_opt.tooltip_text = "Monde affiché (plusieurs mondes possibles)."
 	_world_opt.item_selected.connect(_on_world_selected)
 	bar.add_child(_world_opt)
@@ -127,7 +127,7 @@ func _build_ui() -> void:
 	_status_lbl.offset_left = 8
 	_status_lbl.offset_right = -8
 	_status_lbl.offset_top = _bar_h + 6
-	_status_lbl.add_theme_font_size_override("font_size", 11)
+	_status_lbl.add_theme_font_size_override("font_size", 12)
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_status_lbl)
 
@@ -137,7 +137,7 @@ func _build_ui() -> void:
 	_error_lbl.offset_right = -8
 	_error_lbl.offset_top = -96
 	_error_lbl.offset_bottom = -8
-	_error_lbl.add_theme_font_size_override("font_size", 11)
+	_error_lbl.add_theme_font_size_override("font_size", 12)
 	_error_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.55))
 	_error_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_error_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -146,7 +146,7 @@ func _build_ui() -> void:
 func _button(parent: Control, text: String, action: Callable) -> Button:
 	var btn := Button.new()
 	btn.text = text
-	btn.add_theme_font_size_override("font_size", 11)
+	btn.add_theme_font_size_override("font_size", 12)
 	btn.pressed.connect(action)
 	parent.add_child(btn)
 	return btn
@@ -618,7 +618,7 @@ func _ensure_dialogs() -> void:
 	_zone_theme_hint = Label.new()
 	_zone_theme_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_zone_theme_hint.custom_minimum_size = Vector2(360, 34)
-	_zone_theme_hint.add_theme_font_size_override("font_size", 10)
+	_zone_theme_hint.add_theme_font_size_override("font_size", 12)
 	_zone_theme_hint.text = MapThemePresets.description_for("empty")
 	zone_box.add_child(_zone_theme_hint)
 	_zone_theme_opt.item_selected.connect(_update_zone_theme_hint)

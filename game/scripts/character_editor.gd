@@ -165,6 +165,12 @@ func _apply_entry_context() -> void:
 	if get_tree().has_meta("preselected_entity_type"):
 		_locked_entity_type = str(get_tree().get_meta("preselected_entity_type"))
 		get_tree().remove_meta("preselected_entity_type")
+	# Ouverture directe d'une fiche (carte héros du hub) : après le premier rendu.
+	if get_tree().has_meta("preselected_character_id"):
+		var open_id := str(get_tree().get_meta("preselected_character_id"))
+		get_tree().remove_meta("preselected_character_id")
+		if not open_id.is_empty():
+			_open_character_by_id.call_deferred(open_id)
 
 	if _locked_roster.is_empty():
 		# Sans contexte hub : rester en aventure (pas de mélange).
@@ -352,6 +358,17 @@ func _populate_form_from_blank(tier: String) -> void:
 	var as_bot: bool = current_is_bot or _get_active_entity_filter() == "bot"
 	var blank: Dictionary = GameData.create_blank_character(roster, tier, as_bot)
 	_load_form_from_dict(blank, as_bot, true)
+
+## Ouvre la fiche d'id donné (venue d'une carte héros du hub).
+func _open_character_by_id(entry_id: String) -> void:
+	var all: Array = GameData.get_characters("general")
+	all.append_array(GameData.get_characters("investigation"))
+	for entry in all:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		if str(entry.get("id", "")) == entry_id:
+			_open_form_for_edit(entry, str(entry.get("_entityKind", "")) == "bot")
+			return
 
 func _open_form_for_edit(c: Dictionary, is_bot: bool) -> void:
 	current_editing_id = c.get("id", "")

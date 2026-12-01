@@ -28,7 +28,7 @@ func _ready() -> void:
 	z_index = 70
 	# Le dim ne vole plus la souris à la carte / console — clic uniquement sur la boîte.
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dim.color = Color(0.05, 0.03, 0.02, 0.28)
+	_dim.color = ThemeColors.DIALOGUE_DIM
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_box.gui_input.connect(_on_box_input)
 	_line.bbcode_enabled = true
@@ -131,7 +131,7 @@ func _layout_for_kind(kind: String) -> void:
 		_art.anchor_bottom = 0.64
 		_box.anchor_top = 0.44
 		_box.anchor_bottom = 0.64
-		_dim.color = Color(0.05, 0.03, 0.02, 0.10)
+		_dim.color = ThemeColors.DIALOGUE_DIM_SOFT
 		if gm_side:
 			_art.visible = false
 			_box.anchor_left = 0.18
@@ -152,7 +152,7 @@ func _layout_for_kind(kind: String) -> void:
 		_art.anchor_bottom = 0.98
 		_box.anchor_top = 0.68
 		_box.anchor_bottom = 0.94
-		_dim.color = Color(0.05, 0.03, 0.02, 0.28)
+		_dim.color = ThemeColors.DIALOGUE_DIM
 		if gm_side:
 			_art.visible = false
 			_box.anchor_left = 0.12
@@ -212,7 +212,7 @@ func _style_for_kind(kind: String) -> void:
 			accent = ThemeColors.LOG_NPC
 	_name.add_theme_color_override("font_color", accent)
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.14, 0.10, 0.07, 0.94)
+	box.bg_color = ThemeColors.DIALOGUE_BOX_BG
 	box.border_color = ThemeColors.GOLD
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(10)
@@ -220,12 +220,12 @@ func _style_for_kind(kind: String) -> void:
 	box.content_margin_right = 18
 	box.content_margin_top = 14
 	box.content_margin_bottom = 14
-	box.shadow_color = Color(0, 0, 0, 0.55)
+	box.shadow_color = ThemeColors.MAP_SHADOW_SOFT
 	box.shadow_size = 10
 	box.shadow_offset = Vector2(0, 4)
 	_box.add_theme_stylebox_override("panel", box)
 	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color(0.18, 0.13, 0.08, 1.0)
+	plate.bg_color = ThemeColors.DIALOGUE_PLATE_BG
 	plate.border_color = accent
 	plate.set_border_width_all(1)
 	plate.set_corner_radius_all(8)
