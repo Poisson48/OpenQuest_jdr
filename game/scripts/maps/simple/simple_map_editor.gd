@@ -67,6 +67,8 @@ var _background_import_dialog: FileDialog
 ## Calibration d'échelle en cours (deux clics puis distance en cases).
 var _calibrating := false
 var _calib_points: Array[Vector2i] = []
+## L'outil Mur pose des portes (isDoor) plutôt que des murs pleins.
+var _wall_as_door := false
 ## Hôte du rail d'outils (reconstruit quand le mode de fond change).
 var _rail_host: VBoxContainer
 var _btn_calibrate_tool: Button
@@ -872,6 +874,21 @@ func _rebuild_tool_options() -> void:
 			_build_zone_options()
 		ToolsScript.ZONE_RECT:
 			_build_zone_options()
+		ToolsScript.WALL:
+			_add_option_label("Mur / Porte")
+			var door_chk := CheckBox.new()
+			door_chk.text = "Poser des portes"
+			door_chk.button_pressed = _wall_as_door
+			door_chk.tooltip_text = "Les portes bloquent la ligne de vue tant qu'elles sont fermées ; la session peut les ouvrir (outil Porte)."
+			door_chk.toggled.connect(func(on):
+				_wall_as_door = on
+			)
+			_tool_options.add_child(door_chk)
+			var wall_hint := Label.new()
+			wall_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			wall_hint.theme_type_variation = &"CaptionLabel"
+			wall_hint.text = "Glissez le long du mur à tracer (Maj : horizontal/vertical). Les murs bloquent la ligne de vue des tokens."
+			_tool_options.add_child(wall_hint)
 		ToolsScript.AREA:
 			_add_option_label("Forme")
 			var shape_opt := OptionButton.new()
@@ -2010,10 +2027,50 @@ func _on_drag_ended(x: int, y: int) -> void:
 			_create_area(_rect_from, Vector2i(x, y))
 	elif _tool == ToolsScript.ZONE_RECT:
 		_create_zone_rect(_rect_from, Vector2i(x, y))
+	elif _tool == ToolsScript.WALL:
+		_create_wall(_rect_from, Vector2i(x, y))
 	_preview_from = Vector2i(-1, -1)
 	_preview_to = Vector2i(-1, -1)
 	_refresh_overlay()
 	_refresh_panels()
+
+## Trace un mur (segment) au glisser : centre/longueur/rotation pour la LOS.
+## Maj : contraint à l'horizontale ou la verticale. Option « Porte » : le mur
+## devient une porte (isDoor) que la session peut ouvrir/fermer.
+func _create_wall(from: Vector2i, to: Vector2i) -> void:
+	var a := Vector2(from) + Vector2(0.5, 0.5)
+	var b := Vector2(to) + Vector2(0.5, 0.5)
+	if Input.is_key_pressed(KEY_SHIFT):
+		if absf(b.x - a.x) >= absf(b.y - a.y):
+			b.y = a.y
+		else:
+			b.x = a.x
+	var length := a.distance_to(b)
+	if length < 0.3:
+		_set_status("Mur trop court — glissez sur au moins une case.")
+		return
+	var mid := (a + b) * 0.5
+	var angle := rad_to_deg((b - a).angle())
+	var is_door := _wall_as_door
+	doc.begin_transaction()
+	var id := doc.add_element({
+		"kind": "wall",
+		"x": mid.x,
+		"y": mid.y,
+		"w": length,
+		"h": 0.25,
+		"rotation": angle,
+		"display": {"rotation": angle},
+		"blocksSight": true,
+		"isDoor": is_door,
+		"open": false,
+		"hidden": false,
+		"label": "Porte" if is_door else "Mur",
+	}, "wall", "Porte posée" if is_door else "Mur posé")
+	doc.commit_transaction()
+	doc.select_only(id)
+	_sync_view()
+	_set_status("%s posé — %.1f cases, %d°." % ["Porte" if is_door else "Mur", length, int(angle)])
 
 ## Éléments dont le centre tombe dans le rectangle de cases (bornes incluses).
 func _elements_in_rect(from: Vector2i, to: Vector2i) -> Array:

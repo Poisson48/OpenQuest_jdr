@@ -442,6 +442,7 @@ func _draw() -> void:
 		_draw_pixel_ground(w, h, cs, explored_set)
 		_draw_areas()
 		_draw_zones(explored_set)
+		_draw_walls(cs, explored_set)
 		_draw_marker_cluster_backgrounds(cluster_info)
 		_draw_pixel_actors(w, h, cs, explored_set, cluster_info)
 	else:
@@ -479,8 +480,42 @@ func _draw_historical(w: int, h: int, cs: int, explored_set: Dictionary, cluster
 	_draw_props(explored_set)
 	_draw_areas()
 	_draw_zones(explored_set)
+	_draw_walls(cs, explored_set)
 	_draw_marker_cluster_backgrounds(cluster_info)
 	_draw_actors_pass(w, h, cs, explored_set, cluster_info)
+
+## Murs pleins (`walls` sans isDoor) : segments épais qui bloquent la LOS.
+## Les portes (isDoor) sont dessinées comme des acteurs triés Y par la passe
+## dédiée. Seuls les murs sur cases explorées apparaissent côté joueur.
+func _draw_walls(cs: int, explored_set: Dictionary) -> void:
+	var walls = map_data.get("walls", [])
+	if not walls is Array:
+		return
+	for wall_variant in walls:
+		if not wall_variant is Dictionary:
+			continue
+		var wall: Dictionary = wall_variant
+		if bool(wall.get("isDoor", false)) or bool(wall.get("hidden", false)):
+			continue
+		var mx := float(wall.get("x", 0.0))
+		var my := float(wall.get("y", 0.0))
+		if fog_enabled:
+			var key := "%d,%d" % [int(floor(mx)), int(floor(my))]
+			if not explored_set.has(key):
+				continue
+		var endpoints := _wall_endpoints(wall, cs)
+		var thickness := maxf(2.0, cs * 0.22)
+		draw_line(endpoints[0], endpoints[1], Color(0.13, 0.11, 0.09, 0.95), thickness)
+		draw_line(endpoints[0], endpoints[1], Color(0.32, 0.28, 0.22, 0.9), maxf(1.0, thickness * 0.35))
+
+## Extrémités écran d'un mur (centre, longueur `w` cases, rotation degrés).
+func _wall_endpoints(wall: Dictionary, cs: int) -> Array:
+	var display: Dictionary = wall.get("display", {}) if wall.get("display") is Dictionary else {}
+	var angle := deg_to_rad(float(display.get("rotation", wall.get("rotation", 0.0))))
+	var half := float(wall.get("w", 1.0)) * 0.5
+	var center := pan_offset + Vector2(float(wall.get("x", 0.0)), float(wall.get("y", 0.0))) * float(cs)
+	var dir := Vector2(cos(angle), sin(angle)) * half * float(cs)
+	return [center - dir, center + dir]
 
 ## Marqueurs statiques, liens et jetons — passe commune au rendu historique et
 ## au rendu illustré (mêmes positions, même filtrage brouillard).
@@ -525,6 +560,7 @@ func _draw_illustrated(w: int, h: int, cs: int, explored_set: Dictionary, cluste
 	_draw_props(explored_set)
 	_draw_areas()
 	_draw_zones(explored_set)
+	_draw_walls(cs, explored_set)
 	_draw_marker_cluster_backgrounds(cluster_info)
 	_draw_actors_pass(w, h, cs, explored_set, cluster_info)
 

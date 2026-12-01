@@ -309,7 +309,7 @@ const GROUP_ORDER := ["base", "place", "terrain", "fog", "tools"]
 ## sont rendus en canvas pixel (voir `interactive_map.gd`).
 const SIMPLE_IDS := [
 	SELECT, PAN, TOKEN, MARKER, EFFECT, ZONE, ZONE_RECT, NOTE, AREA, PROP,
-	PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, TEMPLATE, ERASE,
+	WALL, PAINT, BUCKET, FOG_REVEAL, FOG_HIDE, LINK, MEASURE, TEMPLATE, ERASE,
 ]
 
 static func get_def(tool_id: String) -> Dictionary:
