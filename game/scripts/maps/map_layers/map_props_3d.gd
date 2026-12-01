@@ -126,14 +126,16 @@ func _refresh_terrain_field(shared_field = null) -> void:
 
 
 func _reseat_nodes(dirty_rect: Rect2 = Rect2()) -> void:
+	# Contrat `map_token_3d.gd` : `dirty_rect` vide = TOUT reposer ; sinon on
+	# restreint le reposage aux objets proches de l'édition de terrain.
+	var restrict := dirty_rect.size.x > 0.0 and dirty_rect.size.y > 0.0
 	var region := dirty_rect.grow(2.5)
 	for id in _nodes:
 		var node: Node3D = _nodes[id]
 		var prop: Dictionary = _prop_entries.get(id, {})
 		if node == null or not is_instance_valid(node) or prop.is_empty():
 			continue
-		if region.size.x > 0.0 and region.size.y > 0.0 \
-				and not region.has_point(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))):
+		if restrict and not region.has_point(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))):
 			continue
 		node.position.y = (
 			float(prop.get("elevation", 0.0)) * _cell_size

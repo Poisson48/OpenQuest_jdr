@@ -30,6 +30,8 @@ const DocumentScript := preload("res://scripts/maps/editor/map_edit_document.gd"
 ## Couches 3D sales (module pur) : accumulation bulk + statistiques de synchro.
 const DirtyLayersScript := preload("res://scripts/core/maps/dirty_layers.gd")
 const ToolsScript := preload("res://scripts/maps/editor/map_editor_tools.gd")
+const ToastScript := preload("res://scripts/maps/editor/v2/toast.gd")
+const TutorialScript := preload("res://scripts/maps/editor/v2/tutorial.gd")
 const OverlayScript := preload("res://scripts/maps/editor/map_editor_overlay.gd")
 const MinimapScript := preload("res://scripts/maps/editor/map_editor_minimap.gd")
 const InspectorScript := preload("res://scripts/maps/editor/map_editor_inspector.gd")
@@ -635,7 +637,7 @@ func _float_right_palette() -> void:
 		(action_scroll as Control).custom_minimum_size = Vector2(0, 48)
 	_fps_lbl = Label.new()
 	_fps_lbl.text = "FPS —"
-	_fps_lbl.add_theme_font_size_override("font_size", 11)
+	_fps_lbl.add_theme_font_size_override("font_size", 12)
 	_fps_lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 	if _status_lbl != null and _status_lbl.get_parent() is Container:
 		_status_lbl.get_parent().add_child(_fps_lbl)
@@ -709,6 +711,17 @@ func _float_right_palette() -> void:
 	_apply_palette_visibility()
 	call_deferred("_apply_responsive_layout")
 	call_deferred("_refresh_status_badges")
+	# Tutoriel (P1.13) : 1ʳᵉ visite déclenchée depuis le Hub uniquement — jamais
+	# dans les boots ni les tests (opt-in via la méta `editor_show_tutorial`).
+	if get_tree().has_meta("editor_show_tutorial"):
+		get_tree().remove_meta("editor_show_tutorial")
+		if not TutorialScript.is_editor_done():
+			_start_tutorial.call_deferred()
+	# Disposition persistée (P2.16) : confort | artiste | minimal.
+	var saved_layout := str(AppSettings.get_interface("editor_layout"))
+	_apply_layout_preset(saved_layout)
+	if _esc_menu != null and _esc_menu.has_method("sync_layout"):
+		_esc_menu.sync_layout(saved_layout)
 
 # --- Colonne gauche : outils --------------------------------------------------
 
@@ -717,7 +730,7 @@ func _populate_tools(host: VBoxContainer) -> void:
 	if _path_focus:
 		var focus_title := Label.new()
 		focus_title.text = "MODE CHEMINS"
-		focus_title.add_theme_font_size_override("font_size", 11)
+		focus_title.add_theme_font_size_override("font_size", 12)
 		focus_title.add_theme_color_override("font_color", CartographerThemeScript.color("accent_light"))
 		focus_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		host.add_child(focus_title)
@@ -745,6 +758,21 @@ func _populate_tools(host: VBoxContainer) -> void:
 			if _path_focus:
 				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			# Touche du raccourci affichée SUR le bouton (découverte sans survol,
+			# façon outilspace Blender) — P1 « raccourcis visibles » du bilan.
+			var shortcut := str(def.get("shortcut", "")).strip_edges()
+			if not shortcut.is_empty() and not _path_focus:
+				var keycap := Label.new()
+				keycap.text = shortcut
+				keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				keycap.add_theme_font_size_override("font_size", 12)
+				keycap.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
+				keycap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+				keycap.offset_left = -15.0
+				keycap.offset_top = -16.0
+				keycap.offset_right = -2.0
+				keycap.offset_bottom = -1.0
+				btn.add_child(keycap)
 			btn.pressed.connect(func(): _set_tool(tool_id))
 			_tool_buttons[tool_id] = btn
 			grid.add_child(btn)
@@ -844,7 +872,7 @@ func _build_action_bar() -> void:
 	var quick_btn := Button.new()
 	quick_btn.text = "✨ Démarrage"
 	quick_btn.tooltip_text = "Créer une carte agréable en un clic : village, forêt, camp ou maison, avec lumière et décor prêts."
-	quick_btn.add_theme_font_size_override("font_size", 11)
+	quick_btn.add_theme_font_size_override("font_size", 12)
 	quick_btn.pressed.connect(func():
 		_quick_menu.position = Vector2i(quick_btn.global_position + Vector2(0, quick_btn.size.y))
 		_quick_menu.popup()
@@ -880,7 +908,7 @@ func _build_action_bar() -> void:
 	_path_focus_btn.text = "🛤 Chemins"
 	_path_focus_btn.toggle_mode = true
 	_path_focus_btn.tooltip_text = "Mode focalisé chemins : masque tous les autres outils. Cliquez à nouveau pour tout réafficher."
-	_path_focus_btn.add_theme_font_size_override("font_size", 11)
+	_path_focus_btn.add_theme_font_size_override("font_size", 12)
 	_path_focus_btn.toggled.connect(_set_path_focus)
 	bar.add_child(_path_focus_btn)
 	_path_focus_btn.set_pressed_no_signal(_path_focus)
@@ -908,7 +936,7 @@ func _build_action_bar() -> void:
 	bar.add_child(_status_badges)
 
 	_dirty_lbl = Label.new()
-	_dirty_lbl.add_theme_font_size_override("font_size", 11)
+	_dirty_lbl.add_theme_font_size_override("font_size", 12)
 	_status_badges.add_child(_dirty_lbl)
 
 	_policy_chip = _make_status_chip("Manuelle")
@@ -954,14 +982,14 @@ func _build_action_bar() -> void:
 	var test_btn := Button.new()
 	test_btn.text = "▶ Tester"
 	test_btn.tooltip_text = "Enregistre puis lance une session de jeu sur cette carte (et son monde si elle en a un)."
-	test_btn.add_theme_font_size_override("font_size", 11)
+	test_btn.add_theme_font_size_override("font_size", 12)
 	test_btn.pressed.connect(_test_current_map)
 	bar.add_child(test_btn)
 	_player_view_btn = Button.new()
 	_player_view_btn.toggle_mode = true
 	_player_view_btn.text = "👁 Vue joueur"
 	_player_view_btn.tooltip_text = "Aperçu de ce que voit le groupe (nuit, lumières, brouillard). Non enregistré."
-	_player_view_btn.add_theme_font_size_override("font_size", 11)
+	_player_view_btn.add_theme_font_size_override("font_size", 12)
 	_player_view_btn.toggled.connect(_on_player_view_toggled)
 	bar.add_child(_player_view_btn)
 	_icon_button(bar, "☰", "Menu éditeur (Échap)", func(): _open_esc_menu())
@@ -1144,7 +1172,10 @@ func _bind_docks() -> void:
 	_inspector.focus_requested.connect(_focus_element)
 	_inspector.unlink_requested.connect(func(a, b): doc.unlink_elements(a, b))
 	_inspector.child_map_requested.connect(_on_child_map_requested)
-	_inspector.create_interior_requested.connect(_on_create_interior_requested)
+	# Garde : le signal peut être retiré/ajouté par les vagues de refonte de
+	# l'inspecteur — ne jamais casser la connexion au démarrage.
+	if _inspector.has_signal("create_interior_requested"):
+		_inspector.create_interior_requested.connect(_on_create_interior_requested)
 	_inspector.open_map_requested.connect(_on_open_map_requested)
 	_inspector.link_mode_requested.connect(func(id):
 		_link_source = id
@@ -1703,6 +1734,8 @@ func _build_dialogs() -> void:
 	)
 	_esc_menu.clear_selection_pressed.connect(func(): doc.clear_selection())
 	_esc_menu.settings_pressed.connect(_open_parametres)
+	_esc_menu.tutorial_pressed.connect(_start_tutorial)
+	_esc_menu.layout_selected.connect(_on_layout_selected)
 	_esc_menu.import_json_pressed.connect(func(): _import_dialog.popup_centered(Vector2i(760, 500)))
 	_esc_menu.export_json_pressed.connect(func(): _export_dialog.popup_centered(Vector2i(760, 500)))
 	_esc_menu.save_policy_selected.connect(func(policy, label):
@@ -2039,7 +2072,24 @@ func _set_tool(tool_id: String) -> void:
 	if changed:
 		_fade_options_bar()
 	_update_hint()
+	_update_tool_cursor()
 	_refresh_overlay()
+
+## Curseur contextuel par outil (P2.15) : croix pour poser/peindre, main pour
+## naviguer ou lier — la fonction de l'outil se lit sans texte.
+func _update_tool_cursor() -> void:
+	if _engine == null:
+		return
+	var shape := Control.CURSOR_ARROW
+	if _tool == ToolsScript.PAN:
+		shape = Control.CURSOR_MOVE
+	elif _tool == ToolsScript.LINK:
+		shape = Control.CURSOR_POINTING_HAND
+	elif _tool != ToolsScript.SELECT:
+		# Toute pose / peinture / sculpture / gomme : croix de précision.
+		shape = Control.CURSOR_CROSS
+	# Le moteur applique la forme depuis son `_gui_input` (voir `editor_tool_cursor`).
+	_engine.editor_tool_cursor = shape
 
 ## Identifiant de l'outil « réel » (Rivière/Lac sont des variantes de l'eau).
 func _active_water_tool_id() -> String:
@@ -3103,7 +3153,7 @@ func _refresh_asset_library() -> void:
 	mesh_btn.text = "🧊 Objets 3D"
 	mesh_btn.toggle_mode = true
 	mesh_btn.button_pressed = _prop_category == "objects3d"
-	mesh_btn.add_theme_font_size_override("font_size", 11)
+	mesh_btn.add_theme_font_size_override("font_size", 12)
 	mesh_btn.tooltip_text = "Meshes 3D posables (bâtiments, tours, ponts, rochers…)\nExport Blender : voir docs/BLENDER_PIPELINE.md"
 	mesh_btn.pressed.connect(func():
 		_prop_category = "objects3d"
@@ -3118,7 +3168,7 @@ func _refresh_asset_library() -> void:
 		btn.text = "%s %s" % [category["icon"], category["label"]]
 		btn.toggle_mode = true
 		btn.button_pressed = category_id == _prop_category
-		btn.add_theme_font_size_override("font_size", 11)
+		btn.add_theme_font_size_override("font_size", 12)
 		btn.pressed.connect(func():
 			_prop_category = category_id
 			_refresh_asset_library()
@@ -3150,7 +3200,7 @@ func _refresh_asset_library() -> void:
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		btn.text = str(asset.get("name", "")).substr(0, 12)
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.add_theme_font_size_override("font_size", 12)
 		btn.pressed.connect(func(): _select_prop_asset(asset))
 		_asset_grid.add_child(btn)
 
@@ -3187,7 +3237,7 @@ func _build_object3d_filters() -> void:
 		btn.text = str(entry[1])
 		btn.toggle_mode = true
 		btn.button_pressed = _object3d_filter == filter_id
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.add_theme_font_size_override("font_size", 12)
 		btn.pressed.connect(func():
 			_object3d_filter = filter_id
 			_refresh_asset_library()
@@ -3259,7 +3309,7 @@ func _refresh_object3d_library() -> void:
 	import_btn.text = "＋ Importer un GLB…"
 	import_btn.custom_minimum_size = Vector2(84, 40)
 	import_btn.tooltip_text = "Ajoute un modèle .glb/.gltf à VOTRE bibliothèque (user://map_assets/objects3d/). Une vignette est générée automatiquement."
-	import_btn.add_theme_font_size_override("font_size", 10)
+	import_btn.add_theme_font_size_override("font_size", 12)
 	import_btn.pressed.connect(func(): _mesh_import_dialog.popup_centered(Vector2i(900, 620)))
 	_asset_grid.add_child(import_btn)
 
@@ -3279,7 +3329,7 @@ func _refresh_object3d_library() -> void:
 			btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		else:
 			btn.text = "🧊"
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.add_theme_font_size_override("font_size", 12)
 		btn.pressed.connect(func(): _select_mesh_asset(asset))
 		_asset_grid.add_child(btn)
 
@@ -3417,7 +3467,7 @@ func _refresh_templates() -> void:
 		var empty := Label.new()
 		empty.text = "Aucun template. Sélectionnez des éléments puis « ＋ Depuis la sélection »."
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty.add_theme_font_size_override("font_size", 11)
+		empty.add_theme_font_size_override("font_size", 12)
 		empty.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 		_template_list.add_child(empty)
 		return
@@ -3671,6 +3721,30 @@ func _toggle_ui(immersive: bool) -> void:
 	_ui_hidden = not _ui_hidden
 	_apply_palette_visibility()
 	_set_status("Interface masquée (Tab pour réafficher)." if _ui_hidden else "Interface affichée.")
+
+# ---------------------------------------------------------------------------
+# Dispositions persistées (P2.16) — presets de layout façon workspaces Blender.
+# ---------------------------------------------------------------------------
+
+## `ui_hidden` = canevas nu ; `library` = dock bibliothèque visible.
+const LAYOUT_PRESETS := {
+	"confort": {"ui_hidden": false, "library": true},
+	"artiste": {"ui_hidden": false, "library": false},
+	"minimal": {"ui_hidden": true, "library": false},
+}
+
+## Applique une disposition nommée (confort | artiste | minimal).
+func _apply_layout_preset(layout: String) -> void:
+	var preset: Dictionary = LAYOUT_PRESETS.get(layout, LAYOUT_PRESETS["confort"])
+	_ui_hidden = bool(preset.get("ui_hidden", false))
+	_palette_lib = bool(preset.get("library", true))
+	_apply_palette_visibility()
+
+## Choix utilisateur (menu Échap) : applique la disposition ET la persiste.
+func _on_layout_selected(layout: String, label: String) -> void:
+	_apply_layout_preset(layout)
+	AppSettings.set_value("interface", "editor_layout", layout)
+	_set_status("Disposition « %s » appliquée." % label)
 
 ## Bascule le plein écran (F11).
 func _toggle_fullscreen() -> void:
@@ -4461,7 +4535,7 @@ func _refresh_ghost() -> void:
 			"kind": _tool,
 		}
 		if _tool == ToolsScript.MESH:
-			var mesh_footprint := _construction._mesh_footprint_cells(_mesh_asset)
+			var mesh_footprint: Vector2 = _construction._mesh_footprint_cells(_mesh_asset)
 			ghost["w"] = mesh_footprint.x
 			ghost["h"] = mesh_footprint.y
 			ghost["icon"] = "🧊"
@@ -4470,7 +4544,7 @@ func _refresh_ghost() -> void:
 			ghost["standing"] = true
 			# Aperçu de l'aimantation : montre où le module sera réellement posé.
 			if _mesh_snap_modules and not _mesh_asset.is_empty():
-				var snap_preview := _construction._snap_module_placement(_mesh_asset, _overlay.hover_grid)
+				var snap_preview: Dictionary = _construction._snap_module_placement(_mesh_asset, _overlay.hover_grid)
 				if not snap_preview.is_empty():
 					ghost["x"] = float(snap_preview.get("x", ghost["x"]))
 					ghost["y"] = float(snap_preview.get("y", ghost["y"]))
@@ -4478,7 +4552,7 @@ func _refresh_ghost() -> void:
 					ghost["snapped"] = true
 			# Aperçu de l'empilement : hauteur du dessus de l'objet survolé.
 			if _auto_stack and not _mesh_asset.is_empty():
-				var stack_top := _construction._stack_top_at(
+				var stack_top: float = _construction._stack_top_at(
 					Vector2(float(ghost["x"]), float(ghost["y"])),
 					mesh_footprint
 				)
@@ -4647,14 +4721,14 @@ func _refresh_history() -> void:
 	if labels.is_empty():
 		var empty := Label.new()
 		empty.text = "Aucune action enregistrée."
-		empty.add_theme_font_size_override("font_size", 11)
+		empty.add_theme_font_size_override("font_size", 12)
 		empty.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 		_history_list.add_child(empty)
 		return
 	for i in range(labels.size() - 1, -1, -1):
 		var lbl := Label.new()
 		lbl.text = "%d. %s" % [i + 1, labels[i]]
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", CartographerThemeScript.color("text") if i == labels.size() - 1 else CartographerThemeScript.color("muted"))
 		_history_list.add_child(lbl)
 
@@ -5275,7 +5349,7 @@ func _refresh_effect_list() -> void:
 	if effects.is_empty():
 		var empty := Label.new()
 		empty.text = "Aucun effet sur la carte."
-		empty.add_theme_font_size_override("font_size", 11)
+		empty.add_theme_font_size_override("font_size", 12)
 		empty.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 		_effect_list.add_child(empty)
 		return
@@ -5290,7 +5364,7 @@ func _refresh_effect_list() -> void:
 		var active := "●" if bool(elem.get("triggered", false)) else "○"
 		lbl.text = "%s %s %s" % [active, preset.get("emoji", "✨"), elem.get("label", preset.get("label", "Effet"))]
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.clip_text = true
 		row.add_child(lbl)
 		var trig := Button.new()
@@ -5312,7 +5386,7 @@ func _refresh_effect_list() -> void:
 func _make_status_chip(text: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 	return lbl
 
@@ -5414,9 +5488,63 @@ func _rebuild_tool_options() -> void:
 func _set_status(text: String) -> void:
 	if _status_lbl:
 		_status_lbl.text = text
+	# Feedback visuel des actions (P1 « toasts animés ») : les coordonnées de
+	# souris passent par `_update_status_position` et ne toaste donc pas.
+	_ensure_toast()
+	if _toast != null:
+		_toast.show_text(text)
+
+var _toast = null
+
+## Toast flottant créé à la demande (haut-centre de l'éditeur).
+func _ensure_toast() -> void:
+	if _toast != null:
+		return
+	_toast = ToastScript.new()
+	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast.offset_left = -240.0
+	_toast.offset_right = 240.0
+	_toast.offset_top = 14.0
+	_toast.offset_bottom = 64.0
+	_toast.z_index = 200
+	add_child(_toast)
+
+var _tutorial = null
+
+## Parcours guidé « première carte » (P1.13) — rejouable via le menu Échap.
+func _start_tutorial() -> void:
+	if _tutorial != null and is_instance_valid(_tutorial):
+		return
+	_tutorial = TutorialScript.new()
+	add_child(_tutorial)
+	_tutorial.step_changed.connect(func(idx: int, _total: int):
+		_tutorial.set_target(_tutorial_target(str(TutorialScript.STEPS[idx].get("target", "")))))
+	_tutorial.finished.connect(func(_skipped: bool): _tutorial = null)
+	_tutorial.set_target(_tutorial_target(str(TutorialScript.STEPS[0].get("target", ""))))
+
+## Contrôle surligné par l'étape du tutoriel ("" ou inconnu = pas de surlignage).
+func _tutorial_target(key: String) -> Control:
+	match key:
+		"tools":
+			var sel: Variant = _tool_buttons.get(ToolsScript.SELECT)
+			if sel is Button:
+				return (sel as Button).get_parent() as Control
+	return null
 
 func _update_status_position(grid: Vector2) -> void:
 	if _status_lbl == null:
+		return
+	# Mesure EN DIRECT (P2.15) : pendant le glissement de l'outil Mesure, la
+	# distance remplace les coordonnées dans la barre de statut (rétroaction
+	# chiffrée pendant le geste, pas seulement à la relâche).
+	if _tool == ToolsScript.MEASURE and _overlay != null \
+			and _overlay.drag_preview.has("from") and _overlay.drag_preview.has("to"):
+		var from: Vector2 = _overlay.drag_preview["from"]
+		var to: Vector2 = _overlay.drag_preview["to"]
+		var cells := from.distance_to(to)
+		var measure: Dictionary = doc.map_data.get("measure", {}) if doc.map_data.get("measure") is Dictionary else {}
+		_status_lbl.text = "📏 %.2f cases · %.2f %s" % [
+			cells, cells * float(measure.get("perCell", 1.5)), measure.get("unit", "m")]
 		return
 	_status_lbl.text = "Case (%.1f, %.1f) · %d sélectionné(s) · %s" % [
 		grid.x, grid.y, doc.selection_size(), ToolsScript.label(_tool)
@@ -5506,7 +5634,7 @@ func _spin(parent: Control, label_text: String, min_v: float, max_v: float, valu
 	parent.add_child(col)
 	var lbl := Label.new()
 	lbl.text = label_text
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 	col.add_child(lbl)
 	var spin := SpinBox.new()
@@ -5523,7 +5651,7 @@ func _checkbox(parent: Control, text: String, value: bool, on_change: Callable) 
 	var check := CheckBox.new()
 	check.text = text
 	check.set_pressed_no_signal(value)
-	check.add_theme_font_size_override("font_size", 11)
+	check.add_theme_font_size_override("font_size", 12)
 	check.toggled.connect(func(on): on_change.call(on))
 	parent.add_child(check)
 	return check
@@ -5535,7 +5663,7 @@ func _line_row(parent: Control, label_text: String, value: String, on_change: Ca
 	parent.add_child(col)
 	var lbl := Label.new()
 	lbl.text = label_text
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 	col.add_child(lbl)
 	var edit := LineEdit.new()
@@ -5551,7 +5679,7 @@ func _color_row(parent: Control, label_text: String, value: String, on_change: C
 	var lbl := Label.new()
 	lbl.text = label_text
 	lbl.custom_minimum_size = Vector2(70, 0)
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.add_theme_color_override("font_color", CartographerThemeScript.color("muted"))
 	row.add_child(lbl)
 	var picker := ColorPickerButton.new()

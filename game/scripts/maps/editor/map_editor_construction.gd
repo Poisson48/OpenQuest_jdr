@@ -21,401 +21,150 @@ const OrganicScatterScript := preload("res://scripts/maps/construction/organic_s
 const WaveFunctionCollapseScript := preload("res://scripts/maps/construction/wave_function_collapse.gd")
 const ProceduralSceneGeneratorScript := preload("res://scripts/maps/construction/procedural_scene_generator.gd")
 const ProceduralCityScript := preload("res://scripts/maps/construction/procedural_city.gd")
+const ConstructionDefs := preload("res://scripts/maps/editor/construction/construction_defs.gd")
 
-const ROOF_STYLES := [
-	{"label": "Tuiles (2 pans)", "path": "res://assets/objects3d/buildings/toit_2pentes.glb"},
-	{"label": "Chaume", "path": "res://assets/objects3d/buildings/toit_chaume.glb"},
-	{"label": "Croupe", "path": "res://assets/objects3d/buildings/toit_croupe.glb"},
-	{"label": "Appentis", "path": "res://assets/objects3d/buildings/toit_appentis.glb"},
-]
-const FLOOR_MATERIALS := [
-	{"label": "Pierre", "id": 2}, {"label": "Terre", "id": 1},
-	{"label": "Herbe", "id": 0}, {"label": "Sable", "id": 4}, {"label": "Neige", "id": 3},
-]
-const FENCE_STYLES := [
-	{"label": "Barrière", "path": "res://assets/objects3d/props/barriere.glb"},
-	{"label": "Clôture basse", "path": "res://assets/objects3d/props/cloture_basse.glb"},
-	{"label": "Palissade", "path": "res://assets/objects3d/props/palissade.glb"},
-]
 ## Styles du tracé organique (freehand) — modules orientés sur la tangente.
-const ORGANIC_STYLES := [
-	{"label": "Mur 3D", "path": "res://assets/objects3d/buildings/mur.glb"},
-	{"label": "Clôture basse", "path": "res://assets/objects3d/props/cloture_basse.glb"},
-	{"label": "Palissade", "path": "res://assets/objects3d/props/palissade.glb"},
-	{"label": "Barrière", "path": "res://assets/objects3d/props/barriere.glb"},
-]
-const FURNITURE_PRESETS := [	{"id": "salle", "label": "Salle commune", "items": [
-		["table_tabourets", 0.0, 0.0, 0.0], ["banc", 1.9, 0.7, 90.0],
-		["tonneau", -1.7, 0.8, 0.0], ["tapis", 0.0, 1.5, 0.0],
-	]},
-	{"id": "chambre", "label": "Chambre", "items": [
-		["lit", 0.0, 0.0, 0.0], ["caisse", 1.6, 0.6, 0.0], ["tapis", -1.2, 1.0, 0.0],
-	]},
-	{"id": "comptoir", "label": "Comptoir", "items": [
-		["comptoir", 0.0, 0.0, 0.0], ["tonneau", -1.5, 0.8, 0.0],
-		["tonneau_couche", 1.5, 0.8, 20.0], ["banniere", 0.0, -1.4, 0.0],
-	]},
-	{"id": "campement", "label": "Campement", "items": [
-		["botte_foin", 0.0, 0.0, 0.0], ["tas_de_bois", 1.4, 0.6, 0.0],
-		["banc", -1.3, 0.7, 90.0], ["tonneau", 0.2, 1.5, 0.0],
-	]},
-]
 
 ## Murs 3D modulaires : le module « mur » fait ~2,36 cases, le coin L ~2,1 × 1,7.
 ## Le pavage d'une rangée est exact (dernier module ajusté) pour que les
 ## extrémités tombent pile sur les voisines, quel que soit le tracé.
-const WALL_ASSET := "res://assets/objects3d/buildings/mur.glb"
-const WALL_CORNER_ASSET := "res://assets/objects3d/buildings/mur_coin.glb"
 ## Rayon d'accroche d'une extrémité de mur sur le réseau existant (cases).
-const WALL_SNAP_RADIUS := 0.85
 ## Tolérance pour considérer que deux murs partagent une extrémité (cases).
-const WALL_JOIN_EPS := 0.4
 ## Longueur minimale d'un module / d'une rangée de murs (cases).
-const WALL_MIN_LENGTH := 0.5
-const WALL_MIN_SEGMENT := 0.4
-const STACK_EPSILON := 0.012
 ## Longueur maximale d'un module étiré à la poignée (garde-fou, cases).
-const WALL_MAX_SEGMENT := 120.0
+
+## Éditeur propriétaire (Control) — non typé pour éviter le cycle de preload.
+
+const ROOF_STYLES := ConstructionDefs.ROOF_STYLES
+const FLOOR_MATERIALS := ConstructionDefs.FLOOR_MATERIALS
+const FENCE_STYLES := ConstructionDefs.FENCE_STYLES
+const ORGANIC_STYLES := ConstructionDefs.ORGANIC_STYLES
+const FURNITURE_PRESETS := ConstructionDefs.FURNITURE_PRESETS
+const WALL_ASSET := ConstructionDefs.WALL_ASSET
+const WALL_CORNER_ASSET := ConstructionDefs.WALL_CORNER_ASSET
+const WALL_SNAP_RADIUS := ConstructionDefs.WALL_SNAP_RADIUS
+const WALL_JOIN_EPS := ConstructionDefs.WALL_JOIN_EPS
+const WALL_MIN_LENGTH := ConstructionDefs.WALL_MIN_LENGTH
+const WALL_MIN_SEGMENT := ConstructionDefs.WALL_MIN_SEGMENT
+const STACK_EPSILON := ConstructionDefs.STACK_EPSILON
+const WALL_MAX_SEGMENT := ConstructionDefs.WALL_MAX_SEGMENT
+
+const WallBuilderScript := preload("res://scripts/maps/editor/construction/wall_builder.gd")
+const WallResizeScript := preload("res://scripts/maps/editor/construction/wall_resize.gd")
+const PolylineUtilsScript := preload("res://scripts/maps/editor/construction/polyline_utils.gd")
 
 ## Éditeur propriétaire (Control) — non typé pour éviter le cycle de preload.
 var _ed
 
+var _wall_builder = WallBuilderScript.new()
+var _wall_resize = WallResizeScript.new()
+var _polyline_utils = PolylineUtilsScript.new()
+
 func setup(editor) -> void:
 	_ed = editor
-func _create_wall(from: Vector2, to: Vector2) -> void:
-	var delta := to - from
-	var length := delta.length()
-	if length < 0.4:
-		return
-	var id: String = _ed.doc.add_element({
-		"x": (from.x + to.x) * 0.5, "y": (from.y + to.y) * 0.5,
-		"w": length, "h": 0.25,
-		"height": 1.4,
-		"color": "#4a423a",
-		"blocksSight": true,
-		"label": "Mur",
-		"layer": 2,
-		"display": {"rotation": rad_to_deg(delta.angle())},
-	}, DocumentScript.KIND_WALL, "Mur")
-	_ed.doc.select_only(id)
+	_wall_builder.setup(editor)
+	_wall_resize.setup(editor)
+	_polyline_utils.setup(editor)
 
-# ===========================================================================
-# Murs 3D continus (façon Tiny Glade / Sims)
-# ===========================================================================
-#
-# Principe : un tracé de mur est toujours posé **sur** le réseau existant.
-#   1. Chaque extrémité s'aimante à l'extrémité d'un mur (prolongement ou coin L)
-#      ou sur son flanc (jonction T) ;
-#   2. la rangée est pavée exactement entre les deux extrémités aimantées : le
-#      module vaut `longueur / nombre`, donc pas de trou ni de débordement ;
-#   3. un coin L (`mur_coin.glb`) est posé automatiquement aux jonctions qui
-#      changent de direction, avec la même convention de rotation que la Pièce 3D ;
-#   4. un module qui recouvrirait un mur déjà posé est ignoré (pas de doublon).
+## Débranche le gestionnaire `changed` de l'éditeur le temps d'une pose en masse
+## et renvoie le Callable à rebrancher (vide s'il n'était pas connecté).
+func _begin_bulk_edit() -> Callable:
+	if _ed == null or _ed.doc == null:
+		return Callable()
+	if _ed.has_method("_begin_sync_batch"):
+		_ed.call("_begin_sync_batch")
+	var handler := Callable(_ed, "_on_doc_changed")
+	if _ed.doc.changed.is_connected(handler):
+		_ed.doc.changed.disconnect(handler)
+		return handler
+	return Callable()
+
+
+func _end_bulk_edit(handler: Callable) -> void:
+	if _ed != null and _ed.has_method("_end_sync_batch"):
+		_ed.call("_end_sync_batch")
+	if handler.is_valid() and _ed != null and _ed.doc != null \
+			and not _ed.doc.changed.is_connected(handler):
+		_ed.doc.changed.connect(handler)
+
+
+static func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq < 0.000001:
+		return p.distance_to(a)
+	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+func _create_wall(from: Vector2, to: Vector2) -> void:
+	_wall_builder._create_wall(from, to)
 
 func _is_wall_mesh(elem: Dictionary) -> bool:
-	if str(elem.get("kind", "")) != DocumentScript.KIND_MESH:
-		return false
-	return str(elem.get("asset", "")).ends_with("mur.glb")
+	return _wall_builder._is_wall_mesh(elem)
 
 func _wall_length(elem: Dictionary) -> float:
-	var length := float(elem.get("sizeX", 0.0))
-	if length > 0.0:
-		return length
-	return maxf(0.5, _mesh_bounds_cells(str(elem.get("asset", WALL_ASSET)), 1.0).x)
+	return _wall_builder._wall_length(elem)
 
 func _wall_rotation_rad(elem: Dictionary) -> float:
-	var display: Dictionary = elem.get("display", {}) if elem.get("display") is Dictionary else {}
-	return deg_to_rad(float(display.get("rotation", 0.0)))
+	return _wall_builder._wall_rotation_rad(elem)
 
-## Extrémités monde `[a, b]` d'un module de mur.
 func _wall_endpoints(elem: Dictionary) -> Array:
-	var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
-	var rad := _wall_rotation_rad(elem)
-	var along := Vector2(cos(rad), sin(rad))
-	var half := _wall_length(elem) * 0.5
-	return [center - along * half, center + along * half]
+	return _wall_builder._wall_endpoints(elem)
 
-## Aimantation d'un point sur le réseau de murs 3D.
-## Renvoie `{point, kind: "free"|"endpoint"|"side", id, wall, host_dir}`.
-## `host_dir` pointe depuis la jonction vers le centre du mur hôte.
 func _snap_wall_point(point: Vector2, exclude_ids: Array = []) -> Dictionary:
-	var best := {
-		"point": point, "kind": "free", "id": "",
-		"wall": {}, "host_dir": Vector2.ZERO,
-	}
-	var best_distance := WALL_SNAP_RADIUS
-	for elem_variant in _ed.doc.elements_sorted():
-		var elem: Dictionary = elem_variant
-		if not _is_wall_mesh(elem):
-			continue
-		var elem_id := str(elem.get("id", ""))
-		if exclude_ids.has(elem_id):
-			continue
-		var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
-		var rad := _wall_rotation_rad(elem)
-		var along := Vector2(cos(rad), sin(rad))
-		# 1) Extrémité : prolongement (aligné) ou coin L (changement de direction).
-		for endpoint_variant in _wall_endpoints(elem):
-			var endpoint: Vector2 = endpoint_variant
-			var distance := point.distance_to(endpoint)
-			if distance < best_distance:
-				best_distance = distance
-				var host_dir := along if (center - endpoint).dot(along) >= 0.0 else -along
-				best = {
-					"point": endpoint, "kind": "endpoint", "id": elem_id,
-					"wall": elem, "host_dir": host_dir,
-				}
-		# 2) Flanc : jonction en T (le point tombe sur la ligne médiane du mur).
-		var half_length := _wall_length(elem) * 0.5
-		var offset := point - center
-		var along_offset := clampf(offset.dot(along), -half_length, half_length)
-		var side_point := center + along * along_offset
-		var side_distance := point.distance_to(side_point)
-		if side_distance < best_distance:
-			best_distance = side_distance
-			best = {
-				"point": side_point, "kind": "side", "id": elem_id,
-				"wall": elem, "host_dir": along,
-			}
-	return best
+	return _wall_builder._snap_wall_point(point, exclude_ids)
 
 func _snap_wall_endpoint(point: Vector2) -> Vector2:
-	return _snap_wall_point(point).get("point", point)
+	return _wall_builder._snap_wall_endpoint(point)
 
-## Plan d'une rangée : extrémités aimantées + pavage exact. Renvoie `valid=false`
-## si le tracé est trop court. Utilisé aussi par l'aperçu et le statut.
 func _wall_chain_plan(from: Vector2, to: Vector2) -> Dictionary:
-	var snap_from := _snap_wall_point(from)
-	var snap_to := _snap_wall_point(to)
-	var a: Vector2 = snap_from.get("point", from)
-	var b: Vector2 = snap_to.get("point", to)
-	var delta := b - a
-	var total := delta.length()
-	var bounds := _mesh_bounds_cells(WALL_ASSET, 1.0)
-	var nominal := maxf(1.0, bounds.x)
-	var plan := {
-		"valid": total >= WALL_MIN_LENGTH,
-		"from": a, "to": b, "delta": delta, "total": total,
-		"count": 1, "segment_len": total,
-		"nominal_len": nominal, "depth": maxf(0.3, bounds.z),
-		"rotation": rad_to_deg(atan2(delta.y, delta.x)),
-		"start_snap": str(snap_from.get("kind", "free")),
-		"end_snap": str(snap_to.get("kind", "free")),
-		"start_wall": snap_from.get("wall", {}),
-		"end_wall": snap_to.get("wall", {}),
-		"start_host_dir": snap_from.get("host_dir", Vector2.ZERO),
-		"end_host_dir": snap_to.get("host_dir", Vector2.ZERO),
-	}
-	if not bool(plan["valid"]):
-		return plan
-	var count := maxi(1, int(round(total / nominal)))
-	plan["count"] = count
-	plan["segment_len"] = total / float(count)
-	return plan
+	return _wall_builder._wall_chain_plan(from, to)
 
-## Coins L à poser pour un plan : uniquement quand une extrémité s'aimante sur
-## l'extrémité d'un mur hôte **non aligné** (un prolongement ne demande pas de coin).
 func _wall_chain_corner_specs(plan: Dictionary) -> Array:
-	var specs: Array = []
-	if not bool(plan.get("valid", false)):
-		return specs
-	var delta: Vector2 = plan.get("delta", Vector2.ZERO)
-	if delta.length() < 0.001:
-		return specs
-	var axis := delta.normalized()
-	if str(plan.get("start_snap", "")) == "endpoint" and not (plan.get("start_wall", {}) as Dictionary).is_empty():
-		var start_dir: Vector2 = plan.get("start_host_dir", Vector2.ZERO)
-		if start_dir.length() > 0.1 and absf(axis.dot(start_dir)) < 0.5:
-			specs.append({"point": plan["from"], "dir_a": axis, "dir_b": start_dir})
-	if str(plan.get("end_snap", "")) == "endpoint" and not (plan.get("end_wall", {}) as Dictionary).is_empty():
-		var end_dir: Vector2 = plan.get("end_host_dir", Vector2.ZERO)
-		if end_dir.length() > 0.1 and absf(axis.dot(end_dir)) < 0.5:
-			specs.append({"point": plan["to"], "dir_a": -axis, "dir_b": end_dir})
-	return specs
+	return _wall_builder._wall_chain_corner_specs(plan)
 
-## Rotation du coin L (`mur_coin.glb`) pour couvrir deux directions sortantes.
-## Au repos (rotation 0) ses deux bras regardent vers -X et -Y, comme la Pièce 3D.
 func _wall_corner_rotation(dir_a: Vector2, dir_b: Vector2) -> float:
-	var candidates: Array = [0.0, 90.0, 180.0, 270.0]
-	if dir_a.length() > 0.01:
-		candidates.append(rad_to_deg(atan2(-dir_a.y, -dir_a.x)))
-	if dir_b.length() > 0.01:
-		candidates.append(rad_to_deg(atan2(-dir_b.y, -dir_b.x)))
-	var best_rotation := 0.0
-	var best_score := -10.0
-	for candidate_variant in candidates:
-		var rotation := float(candidate_variant)
-		var rad := deg_to_rad(rotation)
-		var arm_x := Vector2(-1.0, 0.0).rotated(rad)
-		var arm_y := Vector2(0.0, -1.0).rotated(rad)
-		var score := maxf(arm_x.dot(dir_a) + arm_y.dot(dir_b),
-			arm_x.dot(dir_b) + arm_y.dot(dir_a))
-		if score > best_score:
-			best_score = score
-			best_rotation = rotation
-	return best_rotation
+	return _wall_builder._wall_corner_rotation(dir_a, dir_b)
 
-## Pose (ou réutilise) un coin de mur à une jonction. Renvoie son id.
 func _add_wall_junction_corner(point: Vector2, dir_a: Vector2, dir_b: Vector2,
 		elevation: float = 0.0) -> String:
-	for elem_variant in _ed.doc.elements_sorted():
-		var elem: Dictionary = elem_variant
-		if str(elem.get("kind", "")) != DocumentScript.KIND_MESH:
-			continue
-		if not str(elem.get("asset", "")).ends_with("mur_coin.glb"):
-			continue
-		var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
-		if center.distance_to(point) <= 0.2 \
-				and absf(float(elem.get("elevation", 0.0)) - elevation) <= 0.05:
-			return str(elem.get("id", ""))
-	var bounds := _mesh_bounds_cells(WALL_CORNER_ASSET, 1.0)
-	return _ed.doc.add_element({
-		"x": point.x, "y": point.y,
-		"w": bounds.x, "h": bounds.z,
-		"sizeX": bounds.x, "sizeY": _ed._wall_height, "sizeZ": bounds.z,
-		"asset": WALL_CORNER_ASSET,
-		"elevation": elevation, "followTerrain": true, "tiltToTerrain": false,
-		"label": "Coin de mur 3D", "layer": 1,
-		"display": {"rotation": _wall_corner_rotation(dir_a, dir_b), "scale": 1.0},
-	}, DocumentScript.KIND_MESH, "Coin de mur 3D")
+	return _wall_builder._add_wall_junction_corner(point, dir_a, dir_b, elevation)
 
-## Retour de construction pendant le tracé : nombre de modules, longueur,
-## accroches actives et coin L prévu. Branché sur le statut et l'aperçu.
 func _update_wall_draw_status(from: Vector2, to: Vector2) -> void:
-	var plan := _wall_chain_plan(from, to)
-	if not bool(plan.get("valid", false)):
-		_ed._set_status("Mur 3D : tracé trop court (%.2f case)." % (to - from).length())
-		return
-	var snaps: Array = []
-	if str(plan.get("start_snap", "free")) != "free":
-		snaps.append("accroche départ")
-	if str(plan.get("end_snap", "free")) != "free":
-		snaps.append("accroche fin")
-	var corners := _wall_chain_corner_specs(plan)
-	var extra := ""
-	if not snaps.is_empty():
-		extra += " · " + ", ".join(snaps)
-	if not corners.is_empty():
-		extra += " · coin L"
-	_ed._set_status("Mur 3D : %d segment(s) de %.2f · hauteur %.2f%s" % [
-		int(plan["count"]), float(plan["segment_len"]), _ed._wall_height, extra])
+	_wall_builder._update_wall_draw_status(from, to)
 
-## Vrai si un module de mur déjà posé recouvre ce segment (évite les doublons).
-## Un mur de hauteur différente n'est pas considéré comme un doublon : on peut
-## volontairement superposer un module plus haut ou plus bas au même endroit.
 func _wall_segment_overlaps(center: Vector2, rotation_deg: float, length: float,
 		height: float = -1.0) -> bool:
-	var rad := deg_to_rad(rotation_deg)
-	var axis := Vector2(cos(rad), sin(rad))
-	for elem_variant in _ed.doc.elements_sorted():
-		var elem: Dictionary = elem_variant
-		if not _is_wall_mesh(elem):
-			continue
-		if height >= 0.0 and absf(float(elem.get("sizeY", 0.0)) - height) > 0.05:
-			continue
-		var other_axis := Vector2(cos(_wall_rotation_rad(elem)), sin(_wall_rotation_rad(elem)))
-		if absf(other_axis.dot(axis)) < 0.98:
-			continue
-		var other_center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
-		var offset := center - other_center
-		var along := offset.dot(axis)
-		var perpendicular := absf(offset.dot(Vector2(-axis.y, axis.x)))
-		if perpendicular > 0.2:
-			continue
-		var other_length := _wall_length(elem)
-		var overlap := minf(along + length * 0.5, other_length * 0.5) \
-			- maxf(along - length * 0.5, -other_length * 0.5)
-		if overlap > 0.2:
-			return true
-	return false
+	return _wall_builder._wall_segment_overlaps(center, rotation_deg, length, height)
 
-## Mur continu lissé : un seul panneau étiré sur tout le tracé, sans les
-## micro-segments qui donnaient un aspect « escalier » aux angles.
 func _create_mesh_wall_smooth(from: Vector2, to: Vector2, elevation: float = 0.0) -> void:
-	var plan := _wall_chain_plan(from, to)
-	if not bool(plan.get("valid", false)):
-		_ed._set_status("Tracé de mur trop court.")
-		return
-	var total := float(plan["total"])
-	var depth := float(plan["depth"])
-	var rotation := float(plan["rotation"])
-	var start: Vector2 = plan["from"]
-	var end: Vector2 = plan["to"]
-	var center := (start + end) * 0.5
-	_ed.doc.begin_transaction()
-	var id: String = _ed.doc.add_element({
-		"x": center.x, "y": center.y,
-		"w": total, "h": depth,
-		"sizeX": total, "sizeY": _ed._wall_height, "sizeZ": depth,
-		"asset": WALL_ASSET,
-		"elevation": elevation, "followTerrain": true, "tiltToTerrain": false,
-		"label": "Mur 3D", "layer": 1,
-		"display": {"rotation": rotation, "scale": 1.0},
-	}, DocumentScript.KIND_MESH, "Mur 3D")
-	var ids: Array = [id]
-	for corner_variant in _wall_chain_corner_specs(plan):
-		var corner: Dictionary = corner_variant
-		var corner_id := _add_wall_junction_corner(
-			corner["point"], corner["dir_a"], corner["dir_b"], elevation)
-		if not corner_id.is_empty() and not ids.has(corner_id):
-			ids.append(corner_id)
-	_ed.doc.set_selection(ids)
-	_ed.doc.commit_transaction()
-	_ed._set_status("Mur 3D lissé : %.2f case(s) · hauteur %.2f." % [total, _ed._wall_height])
+	_wall_builder._create_mesh_wall_smooth(from, to, elevation)
 
-## Construction « Sims » : une rangée de murs 3D modulaires le long du tracé.
-## Les extrémités s'aimantent au réseau existant, la rangée est pavée exactement
-## et les coins L sont posés automatiquement.
 func _create_mesh_wall_chain(from: Vector2, to: Vector2) -> void:
-	var plan := _wall_chain_plan(from, to)
-	if not bool(plan.get("valid", false)):
-		_ed._set_status("Tracé de mur trop court.")
-		return
-	var segment_len := float(plan["segment_len"])
-	var depth := float(plan["depth"])
-	var rotation := float(plan["rotation"])
-	var count := int(plan["count"])
-	var start: Vector2 = plan["from"]
-	var delta: Vector2 = plan["to"] - start
-	var ids: Array = []
-	var skipped := 0
-	_ed.doc.begin_transaction()
-	for index in range(count):
-		var t := (float(index) + 0.5) / float(count)
-		var pos := start + delta * t
-		if _wall_segment_overlaps(pos, rotation, segment_len, _ed._wall_height):
-			skipped += 1
-			continue
-		var id: String = _ed.doc.add_element({
-			"x": pos.x, "y": pos.y,
-			"w": segment_len, "h": depth,
-			"sizeX": segment_len, "sizeY": _ed._wall_height, "sizeZ": depth,
-			"asset": WALL_ASSET,
-			"elevation": 0.0, "followTerrain": true, "tiltToTerrain": false,
-			"label": "Mur 3D", "layer": 1,
-			"display": {"rotation": rotation, "scale": 1.0},
-		}, DocumentScript.KIND_MESH, "Mur 3D")
-		ids.append(id)
-	var corner_specs := _wall_chain_corner_specs(plan)
-	for corner_variant in corner_specs:
-		var corner: Dictionary = corner_variant
-		var corner_id := _add_wall_junction_corner(
-			corner["point"], corner["dir_a"], corner["dir_b"])
-		if not corner_id.is_empty() and not ids.has(corner_id):
-			ids.append(corner_id)
-	_ed.doc.set_selection(ids)
-	_ed.doc.commit_transaction()
-	var parts: Array = ["%d segment(s)" % (count - skipped)]
-	if not corner_specs.is_empty():
-		parts.append("%d coin(s) L" % corner_specs.size())
-	if skipped > 0:
-		parts.append("%d déjà posé(s)" % skipped)
-	_ed._set_status("Mur 3D : %s · hauteur %.2f." % [" · ".join(parts), _ed._wall_height])
+	_wall_builder._create_mesh_wall_chain(from, to)
 
-## Construit une pièce fermée : quatre rangées raccordées. Les coins L sont
-## posés automatiquement par les jonctions (plus de coins manuels en double).
-## Aplatit l'emprise d'un bâtiment avant d'y poser murs/toit. La hauteur cible
-## est la moyenne des coins et du centre, pour ne pas enterrer le bâtiment.
+func _wall_attached_ids(elem: Dictionary) -> Array:
+	return _wall_resize._wall_attached_ids(elem)
+
+func _apply_wall_handle_resize(id: String, elem: Dictionary, grid: Vector2) -> void:
+	_wall_resize._apply_wall_handle_resize(id, elem, grid)
+
+func _move_attached_wall(wall_id: String, old_point: Vector2, new_point: Vector2, self_id: String) -> void:
+	_wall_resize._move_attached_wall(wall_id, old_point, new_point, self_id)
+
+func _slice_polyline(points: Array, start: float, end: float) -> Array:
+	return _polyline_utils._slice_polyline(points, start, end)
+
+func _point_on_polyline(points: Array, distance: float) -> Vector2:
+	return _polyline_utils._point_on_polyline(points, distance)
+
+# ===========================================================================
+# Section LEGACY (restaurée depuis HEAD le 2026-12-01) — à ré-extraire en
+# modules construction/ par la vague de split en cours. Ne pas dupliquer :
+# les murs/redimensionnement/polylignes sont déjà délégués ci-dessus.
+# ===========================================================================
+
 func _flatten_build_footprint(from: Vector2, to: Vector2) -> void:
 	if not _ed._flatten_build_footprint:
 		return
@@ -463,110 +212,7 @@ func _create_mesh_room(from: Vector2, to: Vector2, elevation: float = 0.0) -> vo
 # ===========================================================================
 
 ## Murs dont une extrémité touche une extrémité de `elem` (raccords partagés).
-func _wall_attached_ids(elem: Dictionary) -> Array:
-	var ids: Array = []
-	var self_id := str(elem.get("id", ""))
-	for endpoint_variant in _wall_endpoints(elem):
-		var endpoint: Vector2 = endpoint_variant
-		for other_variant in _ed.doc.elements_sorted():
-			var other: Dictionary = other_variant
-			if not _is_wall_mesh(other):
-				continue
-			var other_id := str(other.get("id", ""))
-			if other_id == self_id or ids.has(other_id):
-				continue
-			for other_end_variant in _wall_endpoints(other):
-				if (other_end_variant as Vector2).distance_to(endpoint) <= WALL_JOIN_EPS:
-					ids.append(other_id)
-					break
-	return ids
 
-## Étirement d'un mur à la poignée : l'extrémité opposée reste fixe (au lieu de
-## dilater les deux), l'extrémité tirée s'aimante au réseau et les murs alignés
-## qui partagent cette extrémité suivent (prolongement connecté). La hauteur et
-## l'épaisseur du mur sont préservées : les raccords ne cassent pas.
-func _apply_wall_handle_resize(id: String, elem: Dictionary, grid: Vector2) -> void:
-	var center := Vector2(float(elem.get("x", 0.0)), float(elem.get("y", 0.0)))
-	var rad := _wall_rotation_rad(elem)
-	var axis := Vector2(cos(rad), sin(rad))
-	var length := _wall_length(elem)
-	var natural := _mesh_bounds_cells(str(elem.get("asset", WALL_ASSET)), 1.0)
-	var height := float(elem.get("sizeY", 0.0))
-	if height <= 0.0:
-		height = natural.y
-	var depth := float(elem.get("sizeZ", 0.0))
-	if depth <= 0.0:
-		depth = maxf(0.3, natural.z)
-	var corner = clampi(int(_ed._handle_state.get("corner", 0)), 0, 3)
-	var half_w := length * 0.5
-	var half_h := maxf(0.1, float(elem.get("h", depth)) * 0.5)
-	var corner_offsets := [
-		Vector2(-half_w, -half_h), Vector2(half_w, -half_h),
-		Vector2(half_w, half_h), Vector2(-half_w, half_h),
-	]
-	var local_corner: Vector2 = (corner_offsets[corner] as Vector2).rotated(rad)
-	var side := 1.0 if local_corner.dot(axis) >= 0.0 else -1.0
-	var pull_dir := axis * side
-	var fixed_end := center - pull_dir * length * 0.5
-	var old_end := center + pull_dir * length * 0.5
-	var attached := _wall_attached_ids(elem)
-	var skip_ids: Array = [id]
-	skip_ids.append_array(attached)
-	var new_length := clampf((grid - fixed_end).dot(pull_dir),
-		WALL_MIN_SEGMENT, WALL_MAX_SEGMENT)
-	var snap := _snap_wall_point(fixed_end + pull_dir * new_length, skip_ids)
-	var snapped_type := str(snap.get("kind", "free"))
-	if snapped_type != "free":
-		new_length = clampf((snap.get("point", fixed_end) - fixed_end).dot(pull_dir),
-			WALL_MIN_SEGMENT, WALL_MAX_SEGMENT)
-	var new_end := fixed_end + pull_dir * new_length
-	var new_center := fixed_end + pull_dir * new_length * 0.5
-	_ed.doc.set_live_fields(id, {
-		"x": new_center.x, "y": new_center.y,
-		"w": new_length, "sizeX": new_length,
-		"sizeY": height, "sizeZ": depth,
-	})
-	# Prolongement connecté : les murs alignés partagent l'extrémité déplacée.
-	for attached_variant in attached:
-		_move_attached_wall(str(attached_variant), old_end, new_end, id)
-	var note := " · accroche" if snapped_type != "free" else ""
-	if not attached.is_empty():
-		note += " · %d mur(s) raccordé(s)" % attached.size()
-	_ed._set_status("Mur : %.2f case(s), hauteur %.2f%s." % [new_length, height, note])
-
-## Déplace l'extrémité d'un mur voisin aligné (prolongement/raccourci connecté).
-func _move_attached_wall(wall_id: String, old_point: Vector2, new_point: Vector2, self_id: String) -> void:
-	var elem: Dictionary = _ed.doc.get_element(wall_id)
-	if elem.is_empty() or not _is_wall_mesh(elem):
-		return
-	var self_elem: Dictionary = _ed.doc.get_element(self_id)
-	var self_axis := Vector2(cos(_wall_rotation_rad(self_elem)), sin(_wall_rotation_rad(self_elem)))
-	var endpoints := _wall_endpoints(elem)
-	var near_index := -1
-	for index in range(2):
-		if (endpoints[index] as Vector2).distance_to(old_point) <= WALL_JOIN_EPS:
-			near_index = index
-			break
-	if near_index < 0:
-		return
-	var axis := Vector2(cos(_wall_rotation_rad(elem)), sin(_wall_rotation_rad(elem)))
-	# Seuls les murs quasi alignés suivent : un mur perpendiculaire garde son
-	# orientation (le raccord en angle sera retravaillé par les coins).
-	if absf(axis.dot(self_axis)) < 0.9:
-		return
-	var other_end: Vector2 = endpoints[1 - near_index]
-	var near_end: Vector2 = endpoints[near_index]
-	var toward_near := 1.0 if (near_end - other_end).dot(axis) >= 0.0 else -1.0
-	var direction := axis * toward_near
-	var new_length := clampf((new_point - other_end).dot(direction),
-		WALL_MIN_SEGMENT, WALL_MAX_SEGMENT)
-	var new_center := other_end + direction * new_length * 0.5
-	_ed.doc.set_live_fields(wall_id, {
-		"x": new_center.x, "y": new_center.y,
-		"w": new_length, "sizeX": new_length,
-	})
-
-## Maison rapide : enchaîne murs, dallage, toit et porte.
 func _create_mesh_house(from: Vector2, to: Vector2) -> void:
 	var x0 := minf(from.x, to.x)
 	var x1 := maxf(from.x, to.x)
@@ -620,6 +266,7 @@ func _create_mesh_house(from: Vector2, to: Vector2) -> void:
 	])
 
 ## Chemin de terre : peint les cases le long du tracé, largeur réglable.
+
 func _create_path(from: Vector2, to: Vector2) -> void:
 	var w = int(_ed.doc.map_data.get("width", 0))
 	var h = int(_ed.doc.map_data.get("height", 0))
@@ -646,6 +293,7 @@ func _create_path(from: Vector2, to: Vector2) -> void:
 		_ed.doc.set_terrain_material(cell.x, cell.y, _ed._path_material, "Chemin")
 	_ed.doc.commit_transaction()
 	_ed._set_status("Chemin : %d case(s) peinte(s)." % touched.size())
+
 func _create_mesh_fence(from: Vector2, to: Vector2) -> void:
 	var delta := to - from
 	var total := delta.length()
@@ -698,6 +346,7 @@ func _organic_module_height(asset: String) -> float:
 	return natural.y if natural.y > 0.1 else _ed._wall_height
 
 ## Accroche début/fin du tracé au réseau de murs existant (mur 3D uniquement).
+
 func _snap_organic_endpoints(points: Array, asset: String) -> Array:
 	var out: Array = points.duplicate()
 	if not asset.ends_with("mur.glb") or out.size() < 2:
@@ -708,6 +357,7 @@ func _snap_organic_endpoints(points: Array, asset: String) -> Array:
 
 ## Construit une courbe organique en modules orientés tangente.
 ## Renvoie les ids des modules (transaction unique, sélection finale).
+
 func _build_organic_chain(points: Array) -> Array:
 	var ids: Array = []
 	if points.size() < 2:
@@ -747,6 +397,7 @@ func _build_organic_chain(points: Array) -> Array:
 
 ## Mur procédural : une seule entrée de mesh dont le tracé devient un vrai
 ## ruban maillé (mitres), au lieu d'une suite de modules GLB.
+
 func _build_procedural_wall(raw_points: Array) -> String:
 	var curve := OrganicPathScript.path_points(raw_points, {
 		"smoothing": _ed._organic_smoothing,
@@ -820,6 +471,7 @@ func _build_procedural_fence(raw_points: Array) -> String:
 
 ## Chemin peint dans le terrain : creusé, matière peinte avec bords irréguliers.
 ## C'est le mode principal : pas de ruban flottant, le chemin épouse le relief.
+
 func _paint_path_terrain(raw_points: Array) -> void:
 	var curve := OrganicPathScript.path_points(raw_points, {
 		"smoothing": _ed._organic_smoothing,
@@ -838,7 +490,7 @@ func _paint_path_terrain(raw_points: Array) -> void:
 	_ed.doc.begin_transaction()
 	var restore: Dictionary = _ed.doc.carve_path(curve, width, _ed._proc_path_depth, "Chemin")
 	# Empilement des rubans : un chemin peint par-dessus un autre doit passer
-	# AU-DESSUS (sinon les deux rubans sont coplanaires → z-fighting et le
+	# AU-DESSUS (sinon les deux rubans sont coplanaires ? z-fighting et le
 	# nouveau finit sous l'ancien). On compte les chemins déjà posés.
 	var path_stack := 0
 	for elem in _ed.doc.elements():
@@ -954,7 +606,7 @@ func _finish_organic_stroke() -> void:
 		if not proc_id.is_empty():
 			_ed._set_status("Mur procédural : %.2f case(s), mesh continu." % length)
 			# Les nœuds du mesh sont déjà créés par la synchro ciblée « add » ;
-			# le rafraîchissement terrain repose sans rebuild complet (≈1,5 s avant).
+			# le rafraîchissement terrain repose sans rebuild complet (˜1,5 s avant).
 			_ed._refresh_terrain_live()
 		_ed._refresh_panels()
 		_ed._refresh_overlay()
@@ -1029,6 +681,7 @@ func _scatter_cell_available(cell: Vector2i) -> bool:
 	return true
 
 ## Prépare un trait : graine déterministe, cases déjà occupées (_ed.doc + eau).
+
 func _scatter_prepare_stroke() -> void:
 	_ed._scatter_active = true
 	_ed._scatter_ids = []
@@ -1081,6 +734,7 @@ func _scatter_stamp(point: Vector2) -> void:
 		_scatter_try_place(point + Vector2(cos(angle), sin(angle)) * radius, point)
 
 ## Mode « dans la zone » : remplit un disque de cases autour du pinceau.
+
 func _scatter_stamp_zone(point: Vector2) -> void:
 	var center := Vector2i(int(round(point.x)), int(round(point.y)))
 	var radius = maxf(1.0, _ed._scatter_radius)
@@ -1151,6 +805,7 @@ func _finish_scatter_stroke() -> void:
 	_ed._refresh_overlay()
 
 ## Trait complet sur une polyligne (démo + tests) : une seule transaction.
+
 func _scatter_stroke_points(points: Array) -> Array:
 	var ids: Array = []
 	if points.is_empty():
@@ -1166,6 +821,7 @@ func _scatter_stroke_points(points: Array) -> Array:
 	return ids
 
 ## Pose un escalier extérieur, adossé au mur 3D le plus proche si possible.
+
 func _insert_stairs(grid: Vector2) -> void:
 	var wall: Dictionary = {}
 	var best := 2.5
@@ -1213,6 +869,7 @@ func _insert_stairs(grid: Vector2) -> void:
 
 ## Crée le lieu d'entrée d'une porte 3D, sa carte intérieure indépendante
 ## (12 × 9, pièce de départ) et ouvre cette carte.
+
 func _create_interior_at(grid: Vector2) -> void:
 	var door: Dictionary = {}
 	var best := 3.0
@@ -1228,7 +885,7 @@ func _create_interior_at(grid: Vector2) -> void:
 			best = distance
 			door = elem
 	if door.is_empty():
-		_ed._set_status("Intérieur : cliquez sur une porte 3D (🚪 Porte 3D).")
+		_ed._set_status("Intérieur : cliquez sur une porte 3D (?? Porte 3D).")
 		return
 	var parent_id = str(_ed.doc.map_data.get("id", ""))
 	if parent_id.is_empty():
@@ -1253,7 +910,7 @@ func _create_interior_at(grid: Vector2) -> void:
 		"w": 2.4, "h": 2.4,
 		"shape": "rect",
 		"category": "building",
-		"icon": "🚪",
+		"icon": "??",
 		"label": label,
 		"targetMapId": "",
 		"showCallout": true,
@@ -1287,6 +944,7 @@ func _open_interior_map(map_id: String) -> void:
 	_ed._set_tool(ToolsScript.SELECT)
 
 ## Construit une petite pièce de départ dans la carte intérieure.
+
 func _build_starter_interior(child: Dictionary, parent_id: String) -> void:
 	var w := int(child.get("width", 12))
 	var h := int(child.get("height", 9))
@@ -1335,7 +993,7 @@ func _build_starter_interior(child: Dictionary, parent_id: String) -> void:
 		"id": MapData.generate_id("area"),
 		"x": (x0 + x1) * 0.5, "y": float(h) - 1.0,
 		"w": 2.4, "h": 1.2, "shape": "rect", "category": "exit",
-		"icon": "⬅", "label": "Sortie", "targetMapId": parent_id,
+		"icon": "?", "label": "Sortie", "targetMapId": parent_id,
 		"showCallout": true, "labelOffset": {"x": 0.0, "y": 1.2}, "layer": 5,
 	}]
 	MapData.update_map(child)
@@ -1403,6 +1061,7 @@ func _insert_furniture(grid: Vector2) -> void:
 	_ed.doc.set_selection(ids)
 	_ed.doc.commit_transaction()
 	_ed._set_status("Meublé : %s (%d objets)." % [str(preset["label"]), ids.size()])
+
 func _insert_window(grid: Vector2, target_elevation: float = -9999.0) -> void:
 	var wall: Dictionary = {}
 	var best := 2.5
@@ -1507,6 +1166,7 @@ func _insert_window(grid: Vector2, target_elevation: float = -9999.0) -> void:
 	_ed._set_status("Fenêtre 3D posée%s." % (" avec ouverture réelle" if can_cut else " sur la façade (mur trop bas pour une ouverture)"))
 
 ## Fenêtre dans un mur procédural : montants + appui + linteau procéduraux.
+
 func _insert_window_procedural(wall: Dictionary, grid: Vector2) -> void:
 	var points := _procedural_world_points(wall)
 	if points.size() < 2:
@@ -1653,6 +1313,7 @@ func _insert_door(grid: Vector2) -> void:
 	_ed.doc.commit_transaction()
 	_ed._set_status("Porte 3D insérée : ouverture %.2f, deux montants." % gap)
 ## --- Ouverture de porte dans un mur procédural ---------------------------
+
 func _nearest_procedural_wall(grid: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var best_distance := 2.5
@@ -1770,41 +1431,6 @@ func _add_procedural_wall_run(points: Array, template: Dictionary) -> void:
 		"display": {"rotation": 0.0, "scale": 1.0},
 	}, DocumentScript.KIND_MESH, "Mur procédural")
 
-func _slice_polyline(points: Array, start: float, end: float) -> Array:
-	if end <= start:
-		return []
-	var out: Array = []
-	var walked := 0.0
-	for i in range(points.size() - 1):
-		var a: Vector2 = points[i]
-		var b: Vector2 = points[i + 1]
-		var seg_len := a.distance_to(b)
-		if seg_len < 0.0001:
-			continue
-		var s0 := walked
-		var s1 := walked + seg_len
-		var from := maxf(start, s0)
-		var to := minf(end, s1)
-		if to > from:
-			var p0 := a.lerp(b, (from - s0) / seg_len)
-			var p1 := a.lerp(b, (to - s0) / seg_len)
-			if out.is_empty() or (out[out.size() - 1] as Vector2).distance_to(p0) > 0.001:
-				out.append(p0)
-			out.append(p1)
-		walked = s1
-	return out
-
-func _point_on_polyline(points: Array, distance: float) -> Vector2:
-	var walked := 0.0
-	for i in range(points.size() - 1):
-		var a: Vector2 = points[i]
-		var b: Vector2 = points[i + 1]
-		var seg_len := a.distance_to(b)
-		if distance <= walked + seg_len:
-			return a.lerp(b, clampf((distance - walked) / maxf(0.0001, seg_len), 0.0, 1.0))
-		walked += seg_len
-	return points[points.size() - 1]
-
 func _create_mesh_roof(from: Vector2, to: Vector2, elevation_offset: float = 0.0) -> void:
 	var x0 := minf(from.x, to.x)
 	var x1 := maxf(from.x, to.x)
@@ -1843,6 +1469,7 @@ func _create_mesh_roof(from: Vector2, to: Vector2, elevation_offset: float = 0.0
 	_ed._set_status("Toit 3D : %d tuile(s), hauteur %.2f." % [ids.size(), _ed._roof_height])
 
 ## Toit procédural : un seul mesh généré depuis l'emprise, avec débord.
+
 func _create_procedural_roof(from: Vector2, to: Vector2, elevation_offset: float = 0.0) -> void:
 	var x0 := minf(from.x, to.x)
 	var x1 := maxf(from.x, to.x)
@@ -1876,6 +1503,7 @@ func _create_procedural_roof(from: Vector2, to: Vector2, elevation_offset: float
 		width, depth, _ed._proc_roof_height])
 
 ## Dallage : peint le sol intérieur en pierre et le nivelle (option).
+
 func _create_floor(from: Vector2, to: Vector2) -> void:
 	var w = int(_ed.doc.map_data.get("width", 0))
 	var h = int(_ed.doc.map_data.get("height", 0))
@@ -1905,6 +1533,7 @@ func _floor_material_label() -> String:
 
 ## Pose un décor à l'échelle de son asset : une maison garde ses proportions,
 ## on ne se retrouve pas avec une charrette carrée.
+
 func _create_prop(grid: Vector2) -> void:
 	if _ed._prop_asset.is_empty():
 		_ed._set_status("Choisissez d'abord un décor dans la bibliothèque (onglet Biblio).")
@@ -1937,6 +1566,7 @@ func _create_prop(grid: Vector2) -> void:
 ## le décor posé comme objets 3D.
 ## Peint des plaques de sol organiques (herbe / terre / pierre) avec WFC.
 ## Donne immédiatement une carte moins « damier » avant la génération de scène.
+
 func apply_wfc_ground(style_id: String) -> int:
 	var width := int(_ed.doc.map_data.get("width", 0))
 	var height := int(_ed.doc.map_data.get("height", 0))
@@ -1972,6 +1602,7 @@ func apply_wfc_ground(style_id: String) -> int:
 	return changed
 
 ## Ajoute des rochers Marching Cubes autour de la scène (décor organique).
+
 func add_procedural_rocks(count: int = 4) -> int:
 	var width := int(_ed.doc.map_data.get("width", 0))
 	var height := int(_ed.doc.map_data.get("height", 0))
@@ -2020,6 +1651,7 @@ func _generate_scene(_grid: Vector2) -> void:
 ## soit ~200 rebuilds pour une cité. On la rejoue une seule fois à la fin, avec
 ## l'union des couches sales accumulées pendant le bulk (étape a : trace seule,
 ## le moteur reconfigure encore tout).
+
 func _apply_scene_plan(plan: Dictionary) -> Dictionary:
 	var sync_handler := _begin_bulk_edit()
 	var width := int(_ed.doc.map_data.get("width", 0))
@@ -2058,6 +1690,7 @@ func _apply_scene_plan(plan: Dictionary) -> Dictionary:
 	return counts
 
 ## Vrai si le plan vient du style de scène « cite » (bâtiments GLB).
+
 func _is_city_plan(plan: Dictionary) -> bool:
 	if str(plan.get("style", "")) == "cite":
 		return true
@@ -2066,6 +1699,7 @@ func _is_city_plan(plan: Dictionary) -> bool:
 ## Applique un plan de cité via le convertisseur **pur** : les mêmes éléments que
 ## la carte démo générée au démarrage par `MapData` (aucune divergence éditeur /
 ## Hub). Tout est ajouté dans la transaction ouverte par `_apply_scene_plan`.
+
 func _apply_city_plan(plan: Dictionary, width: int, height: int) -> Dictionary:
 	var built: Dictionary = ProceduralCityScript.build_city_elements(plan, width, height)
 	var terrain: Dictionary = built.get("terrain", {})
@@ -2076,6 +1710,7 @@ func _apply_city_plan(plan: Dictionary, width: int, height: int) -> Dictionary:
 	return (built.get("counts", {}) as Dictionary).duplicate()
 
 ## Ajoute au document une liste d'éléments bruts `{elem, kind, note}`.
+
 func _append_scene_elements(entries: Array) -> int:
 	var count := 0
 	for entry_variant in entries:
@@ -2090,26 +1725,7 @@ func _append_scene_elements(entries: Array) -> int:
 
 ## Débranche le gestionnaire `changed` de l'éditeur le temps d'une pose en masse
 ## et renvoie le Callable à rebrancher (vide s'il n'était pas connecté).
-func _begin_bulk_edit() -> Callable:
-	if _ed == null or _ed.doc == null:
-		return Callable()
-	if _ed.has_method("_begin_sync_batch"):
-		_ed.call("_begin_sync_batch")
-	var handler := Callable(_ed, "_on_doc_changed")
-	if _ed.doc.changed.is_connected(handler):
-		_ed.doc.changed.disconnect(handler)
-		return handler
-	return Callable()
 
-func _end_bulk_edit(handler: Callable) -> void:
-	if _ed != null and _ed.has_method("_end_sync_batch"):
-		_ed.call("_end_sync_batch")
-	if handler.is_valid() and _ed != null and _ed.doc != null \
-			and not _ed.doc.changed.is_connected(handler):
-		_ed.doc.changed.connect(handler)
-
-## Pose les bâtiments GLB du plan et leurs modules empilés (toits/façades) via le
-## convertisseur pur — comportement identique, code partagé avec la carte démo.
 func _apply_scene_buildings(plan: Dictionary) -> Dictionary:
 	var width := int(_ed.doc.map_data.get("width", 0))
 	var height := int(_ed.doc.map_data.get("height", 0))
@@ -2119,6 +1735,7 @@ func _apply_scene_buildings(plan: Dictionary) -> Dictionary:
 
 ## Peint le sol du plan (rues rectangulaires, place, chemins) via le
 ## convertisseur pur : une matière par case.
+
 func _apply_scene_paths(plan: Dictionary) -> int:
 	var width := int(_ed.doc.map_data.get("width", 0))
 	var height := int(_ed.doc.map_data.get("height", 0))
@@ -2178,6 +1795,7 @@ func _decorate_context(grid: Vector2) -> void:
 	_decorate_wall_context(wall)
 
 ## Sème le décor d'un mur identifié et renvoie le nombre d'éléments créés.
+
 func _decorate_wall_context(wall: Dictionary) -> int:
 	var endpoints := _wall_endpoints(wall)
 	if endpoints.size() < 2:
@@ -2236,6 +1854,7 @@ func _decorate_wall_context(wall: Dictionary) -> int:
 	return ids.size()
 
 ## Recalcule le décor associé à des murs déplacés/redimensionnés.
+
 func _refresh_context_decor_for_walls(wall_ids: Array) -> void:
 	var wanted: Dictionary = {}
 	for id_variant in wall_ids:
@@ -2262,6 +1881,7 @@ func _refresh_context_decor_for_walls(wall_ids: Array) -> void:
 
 ## Décor de chemin : cherche une bordure de terre/chemin et sème herbes hautes
 ## (buissons, rochers, haies) côté prairie.
+
 func _decorate_path_context(grid: Vector2) -> bool:
 	var width := int(_ed.doc.map_data.get("width", 0))
 	var height := int(_ed.doc.map_data.get("height", 0))
@@ -2328,6 +1948,7 @@ func _decorate_path_context(grid: Vector2) -> bool:
 	return true
 
 ## Décor de berge : si le clic est près d'une rive, sème roseaux et nénuphars.
+
 func _decorate_water_context(grid: Vector2) -> bool:
 	var water_level := float(_ed.doc.map_data.get("waterLevel", -1.0))
 	if water_level < 0.0:
@@ -2418,17 +2039,9 @@ func _nearest_wall_element(grid: Vector2, radius: float) -> Dictionary:
 			best = elem
 	return best
 
-static func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
-	var ab := b - a
-	var len_sq := ab.length_squared()
-	if len_sq < 0.000001:
-		return p.distance_to(a)
-	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
-	return p.distance_to(a + ab * t)
-
 func _create_mesh(grid: Vector2) -> void:
 	if _ed._mesh_asset.is_empty():
-		_ed._set_status("Choisissez d'abord un objet 3D dans la bibliothèque (onglet Biblio → Objets 3D).")
+		_ed._set_status("Choisissez d'abord un objet 3D dans la bibliothèque (onglet Biblio ? Objets 3D).")
 		return
 	var asset = AssetLibraryScript.get_object3d_asset(_ed._mesh_asset)
 	var bounds = _mesh_bounds_cells(_ed._mesh_asset)
@@ -2468,6 +2081,7 @@ func _create_mesh(grid: Vector2) -> void:
 
 ## Vrai si cet asset peut être empilé automatiquement. Les modules de
 ## construction (murs, toits, portes, fenêtres) ont leurs propres ancrages.
+
 func _auto_stack_asset(asset: String) -> bool:
 	var lower := asset.to_lower()
 	if lower.begins_with("procedural://"):
@@ -2480,6 +2094,7 @@ func _auto_stack_asset(asset: String) -> bool:
 ## Dessus de l'objet posé qui recouvre le plus l'emprise donnée (en cases).
 ## Sert à l'empilement automatique : une lanterne se pose sur une table, une
 ## caisse sur une autre sans réglage manuel de l'élévation.
+
 func _stack_top_at(pos: Vector2, footprint: Vector2) -> float:
 	var rect := Rect2(pos - footprint * 0.5, footprint)
 	var best := 0.0
@@ -2511,6 +2126,7 @@ func _stack_top_at(pos: Vector2, footprint: Vector2) -> float:
 
 ## Positionne automatiquement un module de toit/façade sur le bâtiment le plus
 ## proche (manifeste Blender : anchor `roof` / `wall`, dimensions, hauteur).
+
 func _snap_module_placement(asset_path: String, grid: Vector2) -> Dictionary:
 	var meta: Dictionary = AssetLibraryScript.get_object3d_meta(asset_path)
 	if meta.is_empty():
@@ -2602,6 +2218,7 @@ func _snap_module_placement(asset_path: String, grid: Vector2) -> Dictionary:
 
 ## Dimensions réelles d'un mesh (cases) : sizeX/Y/Z s'ils existent, sinon les
 ## dimensions naturelles du GLB multipliées par display.scale.
+
 func _mesh_actual_dimensions(elem: Dictionary) -> Vector3:
 	var asset_path := str(elem.get("asset", ""))
 	var display: Dictionary = elem.get("display", {}) if elem.get("display") is Dictionary else {}
@@ -2620,6 +2237,7 @@ func _mesh_actual_dimensions(elem: Dictionary) -> Vector3:
 	return out
 
 ## Dimensions (en cases) de la boîte englobante du GLB, échelle de pose incluse.
+
 func _mesh_aabb_cells(asset_path: String, scale_factor: float = -1.0) -> AABB:
 	if asset_path.is_empty():
 		return AABB()
@@ -2645,6 +2263,7 @@ func _mesh_aabb_cells(asset_path: String, scale_factor: float = -1.0) -> AABB:
 	return out
 
 ## Dimensions (en cases) de la boîte englobante du GLB, échelle de pose incluse.
+
 func _mesh_bounds_cells(asset_path: String, scale_factor: float = -1.0) -> Vector3:
 	if asset_path.is_empty():
 		return Vector3.ZERO
@@ -2671,6 +2290,7 @@ func _mesh_bounds_cells(asset_path: String, scale_factor: float = -1.0) -> Vecto
 
 ## Empreinte au sol (en cases) déduite de la boîte englobante du GLB : le MJ
 ## n'a aucune dimension à saisir et la sélection colle au modèle.
+
 func _mesh_footprint_cells(asset_path: String, scale_factor: float = -1.0) -> Vector2:
 	var bounds := _mesh_bounds_cells(asset_path, scale_factor)
 	if bounds == Vector3.ZERO:
@@ -2685,3 +2305,4 @@ func _collect_mesh_aabbs(node: Node, xform: Transform3D, out: Array) -> void:
 		out.append(next_xform * (node as MeshInstance3D).get_aabb())
 	for child in node.get_children():
 		_collect_mesh_aabbs(child, next_xform, out)
+

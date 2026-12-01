@@ -2144,7 +2144,7 @@ func _update_camera_debug() -> void:
 		_camera_debug_lbl.position = Vector2(12, 74)
 		_camera_debug_lbl.z_index = 100
 		_camera_debug_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_camera_debug_lbl.add_theme_font_size_override("font_size", 11)
+		_camera_debug_lbl.add_theme_font_size_override("font_size", 12)
 		_camera_debug_lbl.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
 		_camera_debug_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		_camera_debug_lbl.add_theme_constant_override("outline_size", 4)
@@ -3702,6 +3702,10 @@ func _gui_input(event: InputEvent) -> void:
 					accept_event()
 	elif event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
+		# Curseur contextuel de l'outil (P2.15) — écrit ici, dans le flux d'input
+		# natif du moteur (cf. `editor_tool_cursor`).
+		if not _pan_dragging and _token_drag == null and _dice == null:
+			mouse_default_cursor_shape = editor_tool_cursor
 		if _token_press_candidate != null and _token_drag == null:
 			if _drag_start.distance_to(motion.position) >= DRAG_THRESHOLD:
 				_token_drag = _token_press_candidate
@@ -4426,6 +4430,12 @@ func _fog_brush_cells(cx: int, cy: int, radius: int) -> Array:
 			if abs(x - cx) + abs(y - cy) <= radius:
 				cells.append("%d,%d" % [x, y])
 	return cells
+
+## Curseur de l'outil éditeur courant (P2.15). Simple variable : c'est le
+## moteur qui l'applique à `mouse_default_cursor_shape` depuis son `_gui_input`
+## (les écritures externes de cette propriété pendant un flux d'input font
+## planter Godot 4.7 en natif — signal 11 constaté en headless).
+var editor_tool_cursor: int = Control.CURSOR_ARROW
 
 func _update_area_hover(screen_pos: Vector2) -> void:
 	if editor_mode:

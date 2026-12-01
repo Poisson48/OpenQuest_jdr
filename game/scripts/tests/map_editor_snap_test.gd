@@ -362,15 +362,22 @@ func _run() -> void:
 	_assert("house_floor", house_mats.size() > 4 * int(editor.doc.map_data.get("width", 1)) + 15
 		and int(house_mats[4 * int(editor.doc.map_data.get("width", 1)) + 15]) == 2)
 
-	# Échelle uniforme depuis l'inspecteur : les trois axes suivent.
+	# Échelle uniforme : les trois axes suivent. (L'ancienne voie « inspecteur »
+	# `_mesh_natural_dimensions` / `_apply_mesh_scale` a été retirée par la
+	# refonte de l'inspecteur de décembre 2026 — la capacité vit dans le modèle :
+	# dimensions naturelles via `_construction._mesh_bounds_cells`, dimensions
+	# effectives via `_mesh_actual_dimensions`.)
 	var meshes: Array = editor.doc.elements_of_kind("mesh")
 	if not meshes.is_empty():
 		var first_mesh: Dictionary = meshes[0]
 		var first_asset := str(first_mesh.get("asset", ""))
-		var natural: Vector3 = editor._inspector._mesh_natural_dimensions(first_asset)
-		editor.doc.select_only(str(first_mesh.get("id", "")))
-		editor._inspector._apply_mesh_scale(2.0, natural)
-		var scaled_elem: Dictionary = editor.doc.get_element(str(first_mesh.get("id", "")))
+		var natural: Vector3 = editor._construction._mesh_bounds_cells(first_asset, 1.0)
+		var first_id := str(first_mesh.get("id", ""))
+		editor.doc.select_only(first_id)
+		editor.doc.modify_element(first_id, {
+			"sizeX": natural.x * 2.0, "sizeY": natural.y * 2.0, "sizeZ": natural.z * 2.0,
+		}, "Échelle uniforme")
+		var scaled_elem: Dictionary = editor.doc.get_element(first_id)
 		var scaled_dims: Vector3 = editor._mesh_actual_dimensions(scaled_elem)
 		_assert("inspector_scale_uniform", natural.y > 0.1
 			and absf(scaled_dims.y - natural.y * 2.0) < 0.05
