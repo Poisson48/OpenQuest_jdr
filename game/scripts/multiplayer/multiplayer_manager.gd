@@ -528,7 +528,8 @@ func broadcast_state() -> void:
 	var state := GameData.active_game.duplicate(true)
 	sync_game_state.rpc(state)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_flush_pending_save(delta)
 	_socket.poll()
 	if _webrtc != null:
 		_webrtc.poll()
@@ -542,6 +543,36 @@ func _process(_delta: float) -> void:
 		WebSocketPeer.STATE_CLOSED:
 			if _is_pooling_connected:
 				_is_pooling_connected = false
+
+# ---------------------------------------------------------------------------
+# Sauvegarde étagée (P0.2) — `saved_games.json` est un snapshot complet :
+# l'écrire à CHAQUE op de carte ou entrée de journal est un I/O inutile et un
+# risque de corruption. Les mutations fréquentes sont ratissées au plus une fois
+# par seconde ; `_exit_tree` vide la file pour ne rien perdre à la fermeture.
+# Les moments structurants (création de partie, fin de partie) restent immédiats.
+# ---------------------------------------------------------------------------
+const SAVE_THROTTLE_SEC := 1.0
+
+var _save_pending := false
+var _save_elapsed := 0.0
+
+func _queue_save() -> void:
+	_save_pending = true
+
+func _flush_pending_save(delta: float) -> void:
+	if not _save_pending:
+		return
+	_save_elapsed += delta
+	if _save_elapsed < SAVE_THROTTLE_SEC:
+		return
+	_save_pending = false
+	_save_elapsed = 0.0
+	GameData.save_active_game()
+
+func _exit_tree() -> void:
+	if _save_pending:
+		_save_pending = false
+		GameData.save_active_game()
 
 func _send(data: Dictionary) -> void:
 	if not _is_pooling_connected:
@@ -937,7 +968,7 @@ func sync_log_entry(entry: Dictionary) -> void:
 	if GameData.active_game.is_empty():
 		return
 	GameData.active_game["log"].append(entry)
-	GameData.save_active_game()
+	_queue_save()
 	log_entry_received.emit(entry)
 
 @rpc("authority", "call_local", "reliable")
@@ -975,7 +1006,7 @@ func request_map_op(map_id: String, op: Dictionary, sender_player_id: String) ->
 		return
 	if not GameData.apply_map_op(map_id, op):
 		return
-	GameData.save_active_game()
+	_queue_save()
 	sync_map_op.rpc(map_id, op)
 
 @rpc("authority", "call_local", "reliable")
@@ -983,7 +1014,7 @@ func sync_map_op(map_id: String, op: Dictionary) -> void:
 	# L'hôte a déjà appliqué l'opération avant de la diffuser.
 	if not is_p2p_host():
 		GameData.apply_map_op(map_id, op)
-		GameData.save_active_game()
+		_queue_save()
 	map_op_received.emit(map_id, op)
 
 func notify_room_created(room: Dictionary) -> void:

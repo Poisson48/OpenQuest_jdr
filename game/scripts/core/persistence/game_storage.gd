@@ -21,9 +21,21 @@ const SAVE_UPSERT := "upsert"
 
 # --- Fichiers JSON ----------------------------------------------------------
 
+## Suffixes de l'écriture résistante (voir `save_json`).
+const TEMP_SUFFIX := ".tmp"
+const BACKUP_SUFFIX := ".bak"
+
 ## Lit un fichier JSON ; `null` si absent, vide ou invalide (même contrat que
-## l'ancien `GameData._load_json_file`).
+## l'ancien `GameData._load_json_file`). Si le fichier principal est absent ou
+## illisible, la copie de secours `.bak` écrite par `save_json` est essayée.
 static func load_json(path: String) -> Variant:
+	var data: Variant = _read_json_file(path)
+	if data == null and FileAccess.file_exists(path + BACKUP_SUFFIX):
+		data = _read_json_file(path + BACKUP_SUFFIX)
+	return data
+
+
+static func _read_json_file(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -41,13 +53,39 @@ static func load_json(path: String) -> Variant:
 	return json.data
 
 
-## Écrit un fichier JSON (indenté tabulation, comme avant).
+## Écrit un fichier JSON (indenté tabulation) de façon résistante aux
+## interruptions : le contenu complet est d'abord écrit en `.tmp`, l'ancienne
+## version est conservée en `.bak`, puis le `.tmp` devient le fichier final.
+## Un crash pendant l'écriture ne peut donc plus laisser de JSON tronqué ;
+## `load_json` relit `.bak` quand le fichier principal est absent ou illisible.
 static func save_json(path: String, data: Variant) -> bool:
-	var file := FileAccess.open(path, FileAccess.WRITE)
+	var tmp := path + TEMP_SUFFIX
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if not file:
 		push_error("Impossible d'écrire le fichier : %s" % path)
 		return false
 	file.store_string(JSON.stringify(data, "\t"))
+	file = null # ferme le flux avant le swap (verrou Windows)
+	var bak := path + BACKUP_SUFFIX
+	if FileAccess.file_exists(path):
+		if FileAccess.file_exists(bak):
+			DirAccess.remove_absolute(bak)
+		var moved := DirAccess.rename_absolute(path, bak)
+		if moved != OK:
+			push_warning("Copie de secours impossible (%s) : err %d" % [path, moved])
+	var swap := DirAccess.rename_absolute(tmp, path)
+	if swap != OK and FileAccess.file_exists(path):
+		# Windows : le déplacement en `.bak` a pu échouer (verrou transitoire) et
+		# la cible existe encore — on la retire puis on réessaie le swap. Le
+		# `.tmp` étant complet, aucun JSON tronqué n'est possible.
+		DirAccess.remove_absolute(path)
+		swap = DirAccess.rename_absolute(tmp, path)
+	if swap != OK:
+		# Repli : on remet l'ancienne version si le swap a échoué.
+		if FileAccess.file_exists(bak) and not FileAccess.file_exists(path):
+			DirAccess.rename_absolute(bak, path)
+		push_error("Impossible d'activer la sauvegarde : %s (err %d)" % [path, swap])
+		return false
 	return true
 
 
