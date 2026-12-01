@@ -604,12 +604,24 @@ func _draw_polygon() -> void:
 		pts.append(_p((point as Vector2).x, (point as Vector2).y))
 	if hover_valid:
 		pts.append(_p(hover_grid.x, hover_grid.y))
-	if pts.size() >= 3:
+	if pts.size() >= 3 and _polygon_drawable(pts):
 		draw_colored_polygon(pts, Color(0.5, 0.85, 0.6, 0.14))
 	if pts.size() >= 2:
 		draw_polyline(_closed(pts), Color(0.55, 0.95, 0.65, 0.9), 2.0, true)
 	for point in pts:
 		draw_circle(point, 4.0, Color(0.6, 1.0, 0.7, 0.95))
+
+## Vrai si le polygone a une aire non dégénérée : un tracé de 3 points alignés
+## (ou confondus) fait échouer la triangulation de `draw_colored_polygon`
+## (« Invalid polygon data ») et spamme les logs à chaque frame.
+func _polygon_drawable(pts: PackedVector2Array) -> bool:
+	var area := 0.0
+	var n := pts.size()
+	for i in range(n):
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		area += a.x * b.y - b.x * a.y
+	return absf(area) * 0.5 > 0.5
 
 func _draw_band() -> void:
 	if not band_active:

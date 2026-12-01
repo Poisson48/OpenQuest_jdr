@@ -863,7 +863,7 @@ func _paint_path_terrain(raw_points: Array) -> void:
 	_ed.doc.commit_transaction()
 	_ed._last_path_points = raw_points.duplicate()
 	_ed._last_path_painted = true
-	_ed._sync_engine()
+	_ed._refresh_terrain_live()
 	_ed._set_status("Chemin peint : %d point(s), enfoncé et adapté au relief." % curve.size())
 
 func _build_procedural_path(raw_points: Array) -> String:
@@ -953,7 +953,9 @@ func _finish_organic_stroke() -> void:
 		var proc_id := _build_procedural_wall(points)
 		if not proc_id.is_empty():
 			_ed._set_status("Mur procédural : %.2f case(s), mesh continu." % length)
-			_ed._sync_engine()
+			# Les nœuds du mesh sont déjà créés par la synchro ciblée « add » ;
+			# le rafraîchissement terrain repose sans rebuild complet (≈1,5 s avant).
+			_ed._refresh_terrain_live()
 		_ed._refresh_panels()
 		_ed._refresh_overlay()
 		return
@@ -961,7 +963,7 @@ func _finish_organic_stroke() -> void:
 		var fence_id := _build_procedural_fence(points)
 		if not fence_id.is_empty():
 			_ed._set_status("Clôture procédurale : %.2f case(s), poteaux et lisses." % length)
-			_ed._sync_engine()
+			_ed._refresh_terrain_live()
 		_ed._refresh_panels()
 		_ed._refresh_overlay()
 		return
@@ -974,7 +976,7 @@ func _finish_organic_stroke() -> void:
 		var roof_id := _build_procedural_poly_roof(points)
 		if not roof_id.is_empty():
 			_ed._set_status("Toit libre : %d point(s), pans triangulés." % points.size())
-			_ed._sync_engine()
+			_ed._refresh_terrain_live()
 		_ed._refresh_panels()
 		_ed._refresh_overlay()
 		return
@@ -982,7 +984,7 @@ func _finish_organic_stroke() -> void:
 	if not ids.is_empty():
 		_ed._set_status("Tracé organique : %d module(s) · %.2f case(s) · %s." % [
 			ids.size(), length, _organic_style_label()])
-		_ed._sync_engine()
+		_ed._refresh_terrain_live()
 	_ed._refresh_panels()
 	_ed._refresh_overlay()
 
@@ -1143,7 +1145,7 @@ func _finish_scatter_stroke() -> void:
 	if count > 0:
 		_ed._set_status("Décor auto : %d objet(s) · %s · annulable en un geste." % [
 			count, OrganicScatterScript.mode_label(_ed._scatter_mode)])
-		_ed._sync_engine()
+		_ed._refresh_terrain_live()
 	else:
 		_ed._set_status("Décor auto : aucun objet posé (cases occupées, eau ou hors carte).")
 	_ed._refresh_overlay()
@@ -1571,7 +1573,7 @@ func _insert_window_procedural(wall: Dictionary, grid: Vector2) -> void:
 	}, DocumentScript.KIND_MESH, "Fenêtre")
 	_ed.doc.select_only(window_id)
 	_ed.doc.commit_transaction()
-	_ed._sync_engine()
+	_ed._refresh_terrain_live()
 	_ed._set_status("Fenêtre 3D insérée dans le mur procédural : ouverture %.2f." % gap)
 
 func _insert_door(grid: Vector2) -> void:
@@ -1737,7 +1739,7 @@ func _insert_door_procedural(wall: Dictionary, grid: Vector2) -> void:
 	}, DocumentScript.KIND_MESH, "Porte")
 	_ed.doc.select_only(door_id)
 	_ed.doc.commit_transaction()
-	_ed._sync_engine()
+	_ed._refresh_terrain_live()
 	_ed._set_status("Porte 3D insérée dans le mur procédural : ouverture %.2f." % gap)
 
 func _add_procedural_wall_run(points: Array, template: Dictionary) -> void:
@@ -1869,7 +1871,7 @@ func _create_procedural_roof(from: Vector2, to: Vector2, elevation_offset: float
 	}, DocumentScript.KIND_MESH, "Toit procédural")
 	_ed.doc.set_selection([id])
 	_ed.doc.commit_transaction()
-	_ed._sync_engine()
+	_ed._refresh_terrain_live()
 	_ed._set_status("Toit procédural : %.1f × %.1f cases, hauteur %.2f." % [
 		width, depth, _ed._proc_roof_height])
 
@@ -2050,7 +2052,7 @@ func _apply_scene_plan(plan: Dictionary) -> Dictionary:
 	if sync_handler.is_valid():
 		_ed._on_doc_changed("commit")
 	else:
-		_ed._sync_engine()
+		_ed._refresh_terrain_live()
 		_ed._refresh_panels()
 	_finalize_scene_status(counts, false)
 	return counts
@@ -2162,7 +2164,7 @@ func _finalize_scene_status(counts: Dictionary, sync: bool = true) -> void:
 			buildings, int(counts.get("roofs", 0)), int(counts.get("walls", 0))]
 	_ed._set_status(message)
 	if sync:
-		_ed._sync_engine()
+		_ed._refresh_terrain_live()
 
 func _decorate_context(grid: Vector2) -> void:
 	var wall := _nearest_wall_element(grid, _ed._context_decor_radius)

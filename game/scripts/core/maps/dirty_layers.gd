@@ -44,6 +44,7 @@ const LIGHTS := "lights"
 const WORLD_ENV := "world_env"
 const FOG := "fog"
 const GRID := "grid"
+const TILES := "tiles"
 
 ## Toutes les COUCHES MOTEUR connues (hors `all` et hors jetons sales), dans
 ## l'ordre de reconstruction du moteur : référence du test de cohérence et des
@@ -100,6 +101,8 @@ const CLOSURES: Dictionary = {
 	"world_env": [WORLD_ENV],
 	"fog": [FOG],
 	"grid": [GRID],
+	# Tuiles 2D/illustré : seul le sol est concerné (peinture de tuiles).
+	"tiles": [TILES],
 }
 
 

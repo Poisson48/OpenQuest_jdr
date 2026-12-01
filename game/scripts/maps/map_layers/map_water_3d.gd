@@ -778,6 +778,16 @@ func _build_shore_texture(images: Array, footprints: Array = []) -> void:
 		var h := img.get_height()
 		var sx := float(_map_w) / float(maxi(1, w))
 		var sz := float(_map_h) / float(maxi(1, h))
+		# L'empreinte (footprint) d'un bassin n'a pas forcément la même
+		# résolution que son image de profondeur (rivière : profondeur 4×/case,
+		# empreinte 1×/case) : on la ré-échantillonne sur SA grille, sinon la
+		# lecture sort des bornes et le masque d'eau fuit sur la berge (web de
+		# caustiques visible sur le sol sec).
+		var fsx := 1.0
+		var fsz := 1.0
+		if fimg != null:
+			fsx = float(fimg.get_width()) / float(maxi(1, w))
+			fsz = float(fimg.get_height()) / float(maxi(1, h))
 		for tz in range(h):
 			for tx in range(w):
 				var px := img.get_pixel(tx, tz)
@@ -788,8 +798,11 @@ func _build_shore_texture(images: Array, footprints: Array = []) -> void:
 					# mouillée mord volontairement au-delà de la nappe).
 					occ[cz * _map_w + cx] = 1.0
 					# CARTE D'EAU : sous l'eau = masque ET nappe visible.
-					if fimg != null and fimg.get_pixel(tx, tz).g < 0.5:
-						continue
+					if fimg != null:
+						var fx := clampi(int(float(tx) * fsx), 0, fimg.get_width() - 1)
+						var fz := clampi(int(float(tz) * fsz), 0, fimg.get_height() - 1)
+						if fimg.get_pixel(fx, fz).g < 0.5:
+							continue
 					# R = profondeur normalisée du bassin (déjà 0..1 dans son
 					# image), combinée au MAX là où plusieurs bassins se
 					# recouvrent ; G = masque d'eau.
@@ -1298,7 +1311,10 @@ func _build_river_body(body: Dictionary) -> Dictionary:
 	# reçoit le niveau d'eau local, la profondeur = niveau − sol visible. La
 	# nappe a ainsi de vraies rives et un dégradé d'eau sur toute la descente.
 	var level := level_sum / float(maxi(1, dense.size() - 1))
-	var depth_data := _make_river_depth(dense, geo_width)
+	# Masque/carte d'eau sur la largeur RÉELLE de la nappe (+ petite marge) :
+	# utiliser la largeur du ruban de maillage (geo_width, plus large) étalait
+	# les caustiques sur la berge et le lit apparent.
+	var depth_data := _make_river_depth(dense, minf(geo_width, width + 0.2))
 	var speed := float((body as Dictionary).get("flow_speed", 0.35))
 	# Bords de ruban FONDUS : l'alpha s'amenuise sur le dernier tiers de la
 	# largeur, de chaque côté — la nappe s'achève en lame d'eau qui lappe la

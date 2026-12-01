@@ -166,10 +166,8 @@ func _finish_water_river() -> void:
 		"path": path,
 	}, "Rivière")
 	doc.commit_transaction()
-	_write_river_trace(path)
-	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
 	_set_status("Rivière créée (%d points). Le courant suit le tracé." % path.size())
+	_refresh_terrain_live()
 	_refresh_panels()
 	_refresh_overlay()
 
@@ -179,7 +177,9 @@ func _carve_river_bed(path: Array) -> void:
 	var size: Vector2i = doc.terrain_size()
 	var heights: Array = doc.terrain_heights()
 	var targets: Dictionary = {}
-	var radius := _water_river_width * 0.5 + 0.8
+	# Lit à peine plus large que la nappe : un lit très évasé laisserait un
+	# talus de terre « à sec » autour de l'eau (caustiques sur sol apparent).
+	var radius := _water_river_width * 0.5 + 0.15
 	var run := 0.0
 	for i in range(path.size() - 1):
 		var a := Vector2(float(path[i][0]), float(path[i][2]))
@@ -210,19 +210,6 @@ func _carve_river_bed(path: Array) -> void:
 
 ## Exporte le dernier tracé de rivière (QA) : je peux rejouer EXACTEMENT le
 ## tracé de l'utilisateur dans une sonde, sans le recréer à la main.
-func _write_river_trace(path: Array) -> void:
-	var size := doc.terrain_size()
-	var data := {
-		"path": path, "width": _water_river_width,
-		"bed": _water_river_bed, "depth": _water_river_depth,
-		"mapW": size.x, "mapH": size.y,
-	}
-	var f := FileAccess.open("user://last_river_trace.json", FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(data, "  "))
-		f.close()
-		print("[riviere] tracé exporté -> user://last_river_trace.json (%d points)" % path.size())
-
 ## L'emprise du geste définit une cuvette aux berges irrégulières.
 func _finish_water_lake(a: Vector2, b: Vector2) -> void:
 	var size: Vector2i = doc.terrain_size()
@@ -265,9 +252,8 @@ func _finish_water_lake(a: Vector2, b: Vector2) -> void:
 		"area": area,
 	}, "Lac")
 	doc.commit_transaction()
-	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
 	_set_status("Lac créé au niveau %.2f." % _water_lake_level)
+	_refresh_terrain_live()
 	_refresh_panels()
 	_refresh_overlay()
 
@@ -421,6 +407,9 @@ var _press_start_grid: Vector2 = Vector2.ZERO
 var _press_start_screen: Vector2 = Vector2.ZERO
 var _press_moved: bool = false
 var _drag_ids: Array = []
+## Dernière sélection notifiée : évite de reconstruire l'inspecteur/l'outliner
+## quand `set_selection` réémet la même liste.
+var _last_selection_ids: Array = []
 ## Vrai quand le drag live met à jour les nœuds 3D de façon incrémentale
 ## (déplacement/rotation/redimensionnement d'objets) : on saute alors le rebuild
 ## complet des couches dans `_on_doc_changed`.
@@ -1014,10 +1003,6 @@ func _build_immersive_chrome() -> void:
 	_immersive_save = _immersive_header_button(top, "Enregistrer", "Enregistrer (Ctrl+S)", save_now)
 	var test := _immersive_header_button(top, "Tester", "Enregistrer puis ouvrir une session de test", _test_current_map)
 	test.add_theme_stylebox_override("normal", _immersive_surface(CartographerThemeScript.color("button_accent_bg"), CartographerThemeScript.color("button_accent_border"), 6, 8))
-	_immersive_header_button(top, "Commandes", "Commandes avancées, panneaux et aide", func():
-		_commands_open = not _commands_open
-		_apply_palette_visibility()
-	)
 	_immersive_header_button(top, "⚙ Paramètres", "Graphismes, compteur FPS, touches et langue (F10)", _open_parametres)
 
 	var location := PanelContainer.new()
@@ -1061,8 +1046,8 @@ func _build_immersive_chrome() -> void:
 	dock.add_theme_constant_override("separation", 2)
 	_immersive_dock.add_child(dock)
 	for entry in [[ToolsScript.SELECT, "Sélection"], [ToolsScript.TERRAIN_HEIGHT, "Relief"],
-			[ToolsScript.GROUND_MATERIAL, "Sol"], [ToolsScript.HOUSE_3D, "Construction"],
-			[ToolsScript.MESH, "Objets"]]:
+			[ToolsScript.GROUND_MATERIAL, "Sol"], [ToolsScript.WATER_PAINT, "Eau"],
+			[ToolsScript.HOUSE_3D, "Construction"], [ToolsScript.MESH, "Objets"]]:
 		var id: String = entry[0]
 		var button := Button.new()
 		button.text = entry[1]
@@ -1081,6 +1066,17 @@ func _build_immersive_chrome() -> void:
 		button.pressed.connect(_on_dock_tool_pressed.bind(id))
 		dock.add_child(button)
 		_immersive_buttons[id] = button
+	# « Plus d'outils » (A) accessible depuis le dock : le panneau « Commandes »
+	# (colonne de gauche) a été supprimé, ce bouton garde l'accès au volant complet.
+	var more_tools := Button.new()
+	more_tools.text = "+"
+	more_tools.tooltip_text = "Plus d'outils (A)"
+	more_tools.custom_minimum_size = Vector2(52, 52)
+	more_tools.set_meta("skip_button_sizing", true)
+	more_tools.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	more_tools.add_theme_font_size_override("font_size", 20)
+	more_tools.pressed.connect(func(): _open_flyout(more_tools))
+	dock.add_child(more_tools)
 
 func _immersive_header_button(parent: Control, label: String, tooltip: String, action: Callable) -> Button:
 	var button := _text_button(parent, label, action)
@@ -1106,6 +1102,17 @@ func _on_dock_tool_pressed(id: String) -> void:
 			_prop_category = "objects3d"
 			_refresh_asset_library()
 		_toggle_palette("lib")
+	elif id == ToolsScript.WATER_PAINT:
+		# Eau : palette d'outils dédiée (rivière / lac / peinture) au-dessus du
+		# dock — accès direct depuis la barre d'outils principale.
+		_set_palette("lib", false)
+		var button: Button = _immersive_buttons[id]
+		_flyout.setup({"Eau": _flyout_tools([
+			ToolsScript.WATER_RIVER, ToolsScript.WATER_LAKE, ToolsScript.WATER_PAINT,
+		])})
+		_flyout.open_at(Vector2(
+			maxf(8.0, button.global_position.x - 90.0),
+			maxf(4.0, button.global_position.y - 250.0)))
 	elif id == ToolsScript.HOUSE_3D:
 		_set_palette("lib", false)
 		var button: Button = _immersive_buttons[id]
@@ -1155,6 +1162,11 @@ func _bind_docks() -> void:
 	)
 	if _right_tabs:
 		_right_tabs.tab_changed.connect(_on_right_tab_changed)
+		# Palette fermée → panneaux non reconstruits ; à l'ouverture on rafraîchit
+		# l'onglet actif pour ne jamais afficher d'état périmé.
+		_right_tabs.visibility_changed.connect(func():
+			if _right_tabs.visible:
+				_on_right_tab_changed(_right_tabs.current_tab))
 
 	_bind_settings_tab()
 	_bind_library_tab()
@@ -1163,7 +1175,14 @@ func _bind_docks() -> void:
 func _on_right_tab_changed(index: int) -> void:
 	if _world_panel == null or _right_tabs == null:
 		return
-	if _right_tabs.get_current_tab_control() == _world_panel:
+	# Les panneaux cachés ne sont plus reconstruits à chaque édition : on les
+	# rafraîchit quand leur onglet devient actif (sinon valeurs périmées).
+	var current := _right_tabs.get_current_tab_control()
+	if current == _inspector and _inspector != null:
+		_inspector.rebuild()
+	elif current == _outliner and _outliner != null:
+		_outliner.refresh_selection()
+	if current == _world_panel:
 		_world_panel.refresh()
 		if not bool(_world_panel.get("_has_fitted")):
 			_world_panel.call_deferred("fit_view")
@@ -1897,6 +1916,12 @@ func _flyout_categories() -> Dictionary:
 			ToolsScript.EFFECT, ToolsScript.SCENE_GEN, ToolsScript.SCENE_ZONE,
 		]),
 		"Jeu": _flyout_tools([ToolsScript.TOKEN, ToolsScript.MARKER, ToolsScript.LINK, ToolsScript.NOTE]),
+		"Outils": _flyout_tools([ToolsScript.PAN, ToolsScript.ERASE, ToolsScript.MEASURE]),
+		"Terrain": _flyout_tools([ToolsScript.PAINT]),
+		"Nature": _flyout_tools([ToolsScript.SCATTER, ToolsScript.FLOWER_ZONE]),
+		"Eau": _flyout_tools([
+			ToolsScript.WATER_RIVER, ToolsScript.WATER_LAKE, ToolsScript.WATER_PAINT,
+		]),
 		"Tracés": _flyout_tools([
 			ToolsScript.ORGANIC, ToolsScript.PROC_WALL, ToolsScript.PROC_FENCE,
 			ToolsScript.TERRAIN_SPLINE, ToolsScript.CONTEXT_DECOR, ToolsScript.PATH_BRUSH,
@@ -1911,19 +1936,29 @@ func _flyout_tools(ids: Array) -> Array:
 		out.append({
 			"id": str(tool_id),
 			"icon": _icon_for(str(tool_id), def),
-			"label": str(def.get("label", tool_id)),
+			"label": str(def.get("short", def.get("label", tool_id))),
 		})
 	return out
 
-func _open_flyout() -> void:
+func _open_flyout(anchor: Control = null) -> void:
 	if _flyout == null or _more_tools_btn == null:
 		return
 	_flyout.setup(_flyout_categories())
-	_flyout.open_at(Vector2(66.0, 86.0))
+	var at := Vector2(66.0, 86.0)
+	if anchor != null and is_instance_valid(anchor) and anchor.is_visible_in_tree():
+		at = Vector2(maxf(8.0, anchor.global_position.x - 120.0),
+			maxf(4.0, anchor.global_position.y - 330.0))
+	_flyout.open_at(at)
 
 func _on_flyout_tool_chosen(tool_id: String, _keep_open: bool) -> void:
 	_set_tool(tool_id)
 	_add_recent_tool(tool_id)
+	# Outils à réglages (eau, relief, sol…) : ouvrir directement la palette
+	# d'options pour que largeur/niveau/profondeur soient visibles.
+	if tool_id in [ToolsScript.WATER_RIVER, ToolsScript.WATER_LAKE,
+			ToolsScript.WATER_PAINT, ToolsScript.TERRAIN_HEIGHT,
+			ToolsScript.GROUND_MATERIAL, ToolsScript.TERRAIN_SPLINE]:
+		_set_palette("opts", true)
 
 ## Clic droit sur une tuile du volant : épingle l'outil dans la colonne
 ## (groupe « Épinglés », maximum 3).
@@ -2135,7 +2170,9 @@ func _finish_draw(to: Vector2) -> void:
 			cells, cells * float(measure.get("perCell", 1.5)), measure.get("unit", "m")])
 		_refresh_overlay()
 		return
-	_sync_engine()
+	# Les éléments/murs créés ont déjà été synchronisés par la couche ciblée
+	# « add » ; le rafraîchissement terrain repose le reste sans rebuild complet.
+	_refresh_terrain_live()
 
 # ===========================================================================
 # Création d'éléments
@@ -2181,7 +2218,7 @@ func _place_pose_element(grid: Vector2) -> void:
 		_construction._decorate_context(grid)
 	elif _tool == ToolsScript.SCENE_GEN:
 		_construction._generate_scene(grid)
-	_sync_engine()
+	_refresh_terrain_live()
 
 func _create_token(grid: Vector2) -> void:
 	var label := _token_label
@@ -2346,7 +2383,7 @@ func _create_bridge(from: Vector2, to: Vector2) -> void:
 	}, DocumentScript.KIND_MESH, "Pont")
 	doc.select_only(id)
 	doc.commit_transaction()
-	_sync_engine()
+	_refresh_terrain_live()
 	_set_status("Pont créé (%.1f × %.1f cases). Déplacez les poignées pour ajuster les rives." % [length, width])
 # Wrappers fins conservés pour les tests et l'API existante.
 var _construction = ConstructionScript.new()
@@ -2464,7 +2501,7 @@ func _create_light(grid: Vector2) -> void:
 	doc.rebuild_light_reveal_from_lights("Pose lumière")
 	if MapData.is_night_mode(doc.map_data):
 		_set_status("Mode nuit — les lumières révèlent le jour")
-	_sync_engine()
+	_sync_engine(false, DirtyLayersScript.of("light"))
 
 func _close_polygon() -> void:
 	var points: Array = _overlay.polygon_points.duplicate()
@@ -2494,7 +2531,7 @@ func _close_polygon() -> void:
 		"layer": 3,
 	}, DocumentScript.KIND_ZONE, "Zone libre")
 	doc.select_only(id)
-	_sync_engine()
+	_refresh_terrain_live()
 
 ## Plusieurs objets superposés : petit menu pour choisir celui à sélectionner.
 func _open_select_picker(ids: Array) -> void:
@@ -2577,7 +2614,6 @@ func _paint_terrain(grid: Vector2) -> void:
 			cells[key] = _paint_tile
 	if not cells.is_empty():
 		doc.paint_tiles(cells)
-		_sync_engine()
 
 func _paint_relief(grid: Vector2, mods: Dictionary = {}) -> void:
 	# Modes volumétriques : le trait sculpte le déplacement de terre (ajout,
@@ -2676,8 +2712,7 @@ func _paint_carve(grid: Vector2, mods: Dictionary = {}) -> void:
 	# `_finish_carve_stroke`), puis rafraîchissement incrémental du sol.
 	if _engine != null and _engine.has_method("set_terrain_carve_preview"):
 		_engine.call("set_terrain_carve_preview", true)
-	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
+	_refresh_terrain_live()
 	_set_status("%s : rayon %.2f, force %.2f — sculpté en (%.1f, %.1f, %.1f)." % [
 		note, _carve_radius, _sculpt_strength, hit.x, hit.y, hit.z])
 	_refresh_overlay()
@@ -2791,8 +2826,7 @@ func _carve_hit(grid: Vector2) -> Vector3:
 func _finish_carve_stroke() -> void:
 	if _engine != null and _engine.has_method("set_terrain_carve_preview"):
 		_engine.call("set_terrain_carve_preview", false)
-	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
+	_refresh_terrain_live()
 
 func _relief_mode_label() -> String:
 	match _relief_mode:
@@ -2870,9 +2904,7 @@ func _finish_terrain_spline() -> void:
 		_terrain_spline_mode, "Relief tracé"
 	)
 	doc.commit_transaction()
-	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
-	_sync_engine()
+	_refresh_terrain_live()
 	_set_status("Relief tracé : %s · largeur %.1f · force %.2f." % [
 		_terrain_spline_mode_label(), _terrain_spline_width, _terrain_spline_strength])
 	_refresh_panels()
@@ -2922,7 +2954,7 @@ func _finish_flower_zone() -> void:
 	doc.select_only(id)
 	_set_status("Zone fleurie : %s · densité %.1f · %d point(s)." % [
 		_flower_zone_label(), _flower_zone_density, points.size()])
-	_sync_engine()
+	_refresh_terrain_live()
 	_refresh_panels()
 	_refresh_overlay()
 
@@ -2947,8 +2979,10 @@ func _terrain_spline_mode_label() -> String:
 ## Peint la matière du sol (herbe / terre / pierre) sous le curseur.
 func _paint_ground_material(grid: Vector2) -> void:
 	doc.paint_terrain_material_brush(grid, _material_radius, _material_id, "Sol")
-	if _engine != null and _engine.has_method("refresh_terrain"):
-		_engine.call("refresh_terrain", doc.map_data)
+	# Rafraîchissement CIBLÉ du splat (≈15 ms) au lieu de `refresh_terrain`
+	# complet à chaque tampon (≈70 ms : eau/végétation/meshes reposés pour rien).
+	if _engine != null and _engine.has_method("refresh_ground_materials_only"):
+		_engine.call("refresh_ground_materials_only", doc.map_data)
 	_refresh_overlay()
 
 func _paint_fog(grid: Vector2) -> void:
@@ -2964,7 +2998,6 @@ func _paint_fog(grid: Vector2) -> void:
 		doc.reveal_fog(cells)
 	else:
 		doc.hide_fog(cells)
-	_sync_engine()
 
 ## Peint de l'eau en creusant le sol sous le niveau d'eau (Maj : remonte le sol).
 func _paint_water(grid: Vector2, erase: bool = false) -> void:
@@ -2992,7 +3025,9 @@ func _paint_water(grid: Vector2, erase: bool = false) -> void:
 				# les cases AU-DESSUS du niveau sont abaissées pour créer le lit.
 				if h >= level - 0.01:
 					doc.set_terrain_height(x, y, level - _water_depth, "Peinture eau")
-	_sync_engine()
+	# Rafraîchissement de terrain en direct (le rebuild complet par tampon
+	# coûtait plusieurs secondes dès qu'une carte a des objets 3D).
+	_refresh_terrain_live()
 
 # ===========================================================================
 # Templates
@@ -3413,7 +3448,7 @@ func _place_template(grid: Vector2) -> void:
 		new_ids.append(doc.add_element(elem, str(elem.get("kind", DocumentScript.KIND_TOKEN)), "Template"))
 	doc.commit_transaction()
 	doc.set_selection(new_ids)
-	_sync_engine()
+	_refresh_terrain_live()
 	_set_status("Template posé (%d éléments)." % new_ids.size())
 
 # ===========================================================================
@@ -3479,16 +3514,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_set_status("%d élément(s) copié(s)." % doc.copy_selection())
 			KEY_X:
 				_set_status("%d élément(s) coupé(s)." % doc.cut_selection())
-				_sync_engine()
+				_refresh_terrain_live()
 			KEY_V:
 				if _overlay.hover_valid:
 					doc.paste(_snap(_overlay.hover_grid).x, _snap(_overlay.hover_grid).y)
 				else:
 					doc.paste()
-				_sync_engine()
+				_refresh_terrain_live()
 			KEY_D:
 				doc.duplicate_selection()
-				_sync_engine()
+				_refresh_terrain_live()
 			KEY_A:
 				doc.select_all()
 			KEY_I:
@@ -3536,13 +3571,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			else:
 				delta.y = step
 			doc.move_elements_by(doc.selection(), delta.x, delta.y)
-			_sync_engine()
+			# La mutation a déclaré ses couches (meshes/props/…) : la synchro
+			# ciblée de `_on_doc_changed` suffit, pas de rebuild complet.
 		KEY_PAGEUP:
 			doc.bring_forward()
-			_sync_engine()
+			_sync_engine(false, DirtyLayersScript.of("meshes"))
 		KEY_PAGEDOWN:
 			doc.send_backward()
-			_sync_engine()
+			_sync_engine(false, DirtyLayersScript.of("meshes"))
 		KEY_TAB:
 			_toggle_ui(key.shift_pressed)
 		KEY_F10:
@@ -3774,8 +3810,7 @@ func _delete_selection() -> void:
 	if doc.selection().is_empty():
 		return
 	if not bool(AppSettings.get_interface("confirm_delete")):
-		doc.remove_elements(doc.selection())
-		_sync_engine()
+		_delete_selection_now()
 		return
 	if _delete_confirm_dialog == null:
 		_delete_confirm_dialog = ConfirmationDialog.new()
@@ -3783,15 +3818,28 @@ func _delete_selection() -> void:
 		_delete_confirm_dialog.dialog_text = "Supprimer définitivement les éléments sélectionnés ?"
 		_delete_confirm_dialog.ok_button_text = "Supprimer"
 		_delete_confirm_dialog.cancel_button_text = "Annuler"
-		_delete_confirm_dialog.confirmed.connect(func():
-			if doc.selection().is_empty():
-				return
-			doc.remove_elements(doc.selection())
-			_sync_engine()
-			_set_status("Sélection supprimée.")
-		)
+		_delete_confirm_dialog.confirmed.connect(func(): _delete_selection_now())
 		add_child(_delete_confirm_dialog)
 	_delete_confirm_dialog.popup_centered()
+
+## Supprime la sélection en une seule passe : la synchro ciblée « remove »
+## (couches du kind) retire les nœuds 3D ; seul un élément qui avait creusé le
+## terrain (chemin, dallage…) demande un rafraîchissement de terrain. Le
+## rebuild complet qui suivait coûtait ≈1,45 s sur la cité.
+func _delete_selection_now() -> void:
+	if doc.selection().is_empty():
+		return
+	var needs_terrain := false
+	for id_variant in doc.selection():
+		var elem: Dictionary = doc.get_element(str(id_variant))
+		var restore = elem.get("terrain_restore", {})
+		if restore is Dictionary and not (restore as Dictionary).is_empty():
+			needs_terrain = true
+			break
+	doc.remove_elements(doc.selection())
+	if needs_terrain:
+		_refresh_terrain_live()
+	_set_status("Sélection supprimée.")
 
 ## Cadre toute la carte (Home).
 func _focus_map() -> void:
@@ -3806,15 +3854,15 @@ func _toggle_library_dock() -> void:
 	_toggle_palette("lib")
 
 func _do_undo() -> void:
+	# `doc.undo()` émet `changed("undo")` avec les couches réellement restaurées :
+	# la synchro ciblée de `_on_doc_changed` s'en charge (plus de rebuild complet).
 	if doc.undo():
-		_sync_engine()
 		_set_status("Annulé.")
 	else:
 		_set_status("Rien à annuler.")
 
 func _do_redo() -> void:
 	if doc.redo():
-		_sync_engine()
 		_set_status("Rétabli.")
 	else:
 		_set_status("Rien à rétablir.")
@@ -4093,6 +4141,10 @@ func _focus_element(element_id: String) -> void:
 ## et les couches s'empilent ici pour être consommées par la synchro unique de fin
 ## de bulk (une seule reconstruction, comme aujourd'hui).
 var _pending_layers: PackedStringArray = PackedStringArray()
+## Vrai dès qu'une mutation a déclaré ses couches (`layers_changed`). Permet de
+## distinguer « aucune couche sale » (commit d'un drag sans delta) de
+## « couches non déclarées » (repli sûr = rebuild complet).
+var _pending_layers_declared: bool = false
 ## Couches réellement passées à la dernière synchro (`["all"]` = configure complet).
 var _last_sync_layers: PackedStringArray = PackedStringArray()
 ## Statistiques du dernier `_sync_engine` (total + durées par couche du moteur).
@@ -4105,6 +4157,10 @@ var _sync_batch_depth: int = 0
 ## Une mutation a déclaré ses couches 3D sales : on les accumule seulement. La
 ## synchro reste déclenchée par `changed`, inchangée à l'étape (a).
 func _on_doc_layers_changed(layers: PackedStringArray) -> void:
+	# Même une liste vide est une DÉCLARATION (mutation 2D / commit sans delta) :
+	# elle signifie « aucun calque 3D touché », à distinguer de « couches non
+	# déclarées » (repli sûr = rebuild complet).
+	_pending_layers_declared = true
 	if layers.is_empty():
 		return
 	_pending_layers = DirtyLayersScript.union(_pending_layers, layers)
@@ -4148,13 +4204,29 @@ func _sync_engine(reset_view: bool = false, layers: PackedStringArray = PackedSt
 	# (repli sûr : on ne suppose jamais « rien à reconstruire »).
 	var sync_t0 := Time.get_ticks_usec()
 	if layers.is_empty():
+		# Un appel explicite `_sync_engine()` consomme les couches accumulées par
+		# les mutations. Une déclaration « aucune couche 3D » (liste vide) est un
+		# no-op, pas un repli sur `all` : un trait de pinceau sans changement ne
+		# doit pas coûter un rebuild complet.
+		var declared := _pending_layers_declared
+		_pending_layers_declared = false
 		layers = _take_pending_layers()
-	if layers.is_empty():
-		layers = DirtyLayersScript.all()
+		if layers.is_empty():
+			if declared:
+				_last_sync_stats = {
+					"sync_ms": 0.0, "sync_layers": [], "sync_layers_text": "[]",
+					"sync_targeted_meshes": false, "sync_targeted_layers": [],
+					"sync_batch_depth": _sync_batch_depth, "engine": {},
+				}
+				return
+			layers = DirtyLayersScript.all()
 	var meshes_only := _is_meshes_only(layers)
 	var targeted := _targeted_sync_layers(layers)
 	_last_sync_layers = layers
-	if _engine.has_method("start_camera_trace") and str(_engine.get("_trace_path")).is_empty():
+	if _engine.has_method("start_camera_trace") and str(_engine.get("_trace_path")).is_empty() \
+			and OS.has_environment("OPENQUEST_CAMERA_TRACE"):
+		# Trace caméra = outil de diagnostic uniquement (écrit un fichier à
+		# chaque événement) : jamais active en jeu normal.
 		_engine.call("start_camera_trace")
 	var snapshot: Dictionary = doc.to_map_data()
 	var defaults: Dictionary = snapshot.get("playDefaults", {})
@@ -4228,7 +4300,7 @@ func _is_meshes_only(layers: PackedStringArray) -> bool:
 ## TARGETED_LAYERS`) : aucune caméra/style/mode joueur n'est touché. Une seule
 ## couche hors liste (terrain, eau, végétation, « all »…) ⇒ liste vide, donc
 ## `configure()` complet (repli sûr).
-const TARGETED_SYNC_LAYERS: Array = ["fog", "props", "meshes", "walls", "lights"]
+const TARGETED_SYNC_LAYERS: Array = ["terrain", "ground", "water", "vegetation", "grid", "tiles", "world_env", "fog", "props", "meshes", "walls", "lights"]
 
 
 func _targeted_sync_layers(layers: PackedStringArray) -> PackedStringArray:
@@ -4280,6 +4352,21 @@ func _refresh_overlay() -> void:
 		_overlay.queue_redraw()
 	if _minimap:
 		_minimap.queue_redraw()
+
+## Oublie les couches sales accumulées : un rafraîchissement direct du terrain
+## (`refresh_terrain`) les a déjà traitées. Sans cela, une couche « terrain »
+## restée en attente serait rejouée plus tard en rebuild complet.
+func _discard_pending_layers() -> void:
+	_pending_layers = PackedStringArray()
+	_pending_layers_declared = false
+
+## Rafraîchissement de terrain « en direct » (pinceaux) : met à jour sol, eau,
+## végétation, décors et ancrage des objets **sans rebuild complet**, puis vide
+## les couches sales traitées.
+func _refresh_terrain_live() -> void:
+	if _engine != null and _engine.has_method("refresh_terrain"):
+		_engine.call("refresh_terrain", doc.map_data)
+	_discard_pending_layers()
 
 ## Recalcule l'aperçu de ligne de vue depuis l'élément sélectionné (ou le
 ## curseur si rien n'est sélectionné).
@@ -4509,7 +4596,10 @@ func _refresh_breadcrumb() -> void:
 		_breadcrumb.add_child(btn)
 
 func _refresh_panels() -> void:
-	if _inspector:
+	# Ne pas reconstruire un panneau caché : l'ouverture d'onglet le rafraîchit
+	# (`_on_right_tab_changed`). Sur 114 objets, l'inspecteur coûte ~30 ms et
+	# l'outliner doit rester léger (rafraîchissement de sélection).
+	if _inspector and _inspector.is_visible_in_tree():
 		_inspector.call_deferred("rebuild")
 	if _outliner:
 		_outliner.call_deferred("rebuild")
@@ -4551,28 +4641,50 @@ func _on_doc_changed(reason: String) -> void:
 	# jour par le moteur, on ne reconstruit PAS les couches à chaque mouvement
 	# (c'était le freeze d'environ 1 s sur une carte remplie d'assets HD).
 	var live_incremental := _press_mode in ["move", "resize", "rotate"] and _live_incremental
+	# Ne consommer les couches accumulées QUE pour les motifs qui déclenchent une
+	# synchro : `terrain`/`terrain_material`/`water` sont rafraîchis en direct par
+	# le pinceau (ou au release) ; consommer ici perdrait leurs couches.
 	if reason in ["undo", "redo", "meta", "fog", "tiles", "order", "light_reveal", "modify", "commit", "add", "remove"]:
-		if not (live_incremental and reason == "modify"):
+		var declared := _pending_layers_declared
+		_pending_layers_declared = false
+		var pending := _take_pending_layers()
+		# Déclaration explicite d'aucune couche 3D (mutation 2D, commit d'un drag
+		# sans delta) : rien à reconstruire. Le repli « liste vide → all » ne doit
+		# s'appliquer qu'aux mutations qui n'ont rien déclaré (repli sûr).
+		var nothing_to_sync := declared and pending.is_empty()
+		if not nothing_to_sync and not (live_incremental and reason == "modify"):
 			# Les couches de la mutation viennent d'être émises (`layers_changed`
 			# avant `changed`) : on les consomme pour la trace de l'étape (b).
-			_sync_engine(false, _take_pending_layers())
+			_sync_engine(false, pending)
 	_refresh_overlay()
 	if _save_policy == SAVE_ON_CHANGE and doc.is_dirty() and reason != "load" \
 			and not live_incremental:
 		save_now()
 	layout_changed.emit()
 
-func _on_selection_changed(_ids: Array) -> void:
+func _on_selection_changed(ids: Array) -> void:
+	var same := _same_selection(ids, _last_selection_ids)
+	_last_selection_ids = ids.duplicate()
 	if _overlay and _overlay.show_vision:
 		call_deferred("_refresh_vision_preview")
-	# Pendant un drag live, ne pas reconstruire l'inspecteur (SpinBox qui se battent).
-	if _press_mode not in ["move", "resize", "rotate"]:
-		if _inspector:
+	# Pendant un drag live — y compris le rectangle de sélection, qui modifie la
+	# sélection à chaque mouvement de souris — pas de rebuild de panneaux par
+	# frame. Une sélection simple ne rafraîchit que l'état des lignes (léger).
+	if not same and _press_mode not in ["move", "resize", "rotate", "band"]:
+		if _inspector and _inspector.is_visible_in_tree():
 			_inspector.call_deferred("rebuild")
 		if _outliner:
-			_outliner.call_deferred("rebuild")
+			_outliner.call_deferred("refresh_selection")
 	_update_status_selection()
 	_refresh_overlay()
+
+func _same_selection(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in range(a.size()):
+		if str(a[i]) != str(b[i]):
+			return false
+	return true
 
 func _on_history_changed() -> void:
 	if _undo_btn:
@@ -4680,7 +4792,6 @@ func _on_grid_changed() -> void:
 		"color": _get_color("grid_color"),
 		"enabled": _get_check("grid_enabled"),
 	}}, "Grille")
-	_sync_engine()
 
 func _on_measure_changed() -> void:
 	if _syncing:
@@ -4714,8 +4825,10 @@ func _on_render_style_changed() -> void:
 		patch["perspective"] = MapData.PERSPECTIVE_TILT
 	doc.set_meta_values(patch, "Style de rendu")
 	_sync_settings_ui()
-	_sync_engine(true)
-	_sync_engine()
+	# `set_meta_values` a déjà déclenché la synchro (rebuild complet nécessaire
+	# pour un changement de style) ; on ne recadre que la vue.
+	if _engine != null and _engine.has_method("request_fit_to_view"):
+		_engine.call_deferred("request_fit_to_view")
 
 func _on_ground_mode_changed() -> void:
 	if _syncing:
@@ -4737,7 +4850,6 @@ func _on_water_changed() -> void:
 		"waterDecorDensity": _get_spin("water_decor_density"),
 		"waterDecorSeed": int(_get_spin("water_decor_seed")),
 	}, "Eau")
-	_sync_engine()
 	if level >= 0.0:
 		_set_status("Eau : niveau %.1f case(s) — les creux du relief sont immergés." % level)
 	else:
@@ -4751,7 +4863,6 @@ func _on_ambient_fx_changed() -> void:
 		return
 	var fx := str(option.get_item_metadata(option.selected))
 	doc.set_meta_values({"ambientFx": fx}, "Ambiance")
-	_sync_engine()
 	if fx.is_empty():
 		_set_status("Ambiance animée désactivée.")
 	else:
@@ -4764,7 +4875,6 @@ func _on_vegetation_changed() -> void:
 		"vegetationEnabled": _get_check("vegetation_enabled"),
 		"vegetationDensity": _get_spin("vegetation_density"),
 	}, "Végétation")
-	_sync_engine()
 	_set_status("Végétation procédurale %s (densité %.1f)." % [
 		"activée" if _get_check("vegetation_enabled") else "désactivée",
 		_get_spin("vegetation_density"),
@@ -4779,7 +4889,6 @@ func _on_atmosphere_changed() -> void:
 		"opacity": _get_spin("atmo_opacity"),
 		"vignette": _get_spin("atmo_vignette"),
 	}}, "Atmosphère")
-	_sync_engine()
 
 ## Démarrage rapide : une carte agréable sans passer par dix outils.
 func _on_quick_start(index: int) -> void:
@@ -4905,7 +5014,6 @@ func _on_quick_lighting(index: int) -> void:
 		if key != "sources" and key != "id":
 			light[key] = preset[key]
 	doc.set_meta_values({"lighting": light}, "Ambiance rapide")
-	_sync_engine()
 	_set_status("Ambiance : %s." % str(preset.get("label", preset_id)))
 
 ## Applique les défauts visuels qui rendent une carte immédiatement agréable.
@@ -4947,7 +5055,6 @@ func _on_lighting_changed() -> void:
 	light["nightMode"] = _get_check("night_mode") if _settings_widgets.has("night_mode") else bool(light.get("nightMode", false))
 	light["nightAmbient"] = _get_spin("night_ambient") if _settings_widgets.has("night_ambient") else float(light.get("nightAmbient", 0.22))
 	doc.set_meta_values({"lighting": light}, "Éclairage")
-	_sync_engine()
 
 func _on_night_mode_changed() -> void:
 	if _syncing:
@@ -4956,7 +5063,6 @@ func _on_night_mode_changed() -> void:
 	light["nightMode"] = _get_check("night_mode")
 	light["nightAmbient"] = _get_spin("night_ambient")
 	doc.set_meta_values({"lighting": light}, "Mode nuit")
-	_sync_engine()
 	if bool(light.get("nightMode", false)):
 		_set_status("Mode nuit — les lumières révèlent le jour")
 	else:
@@ -5014,7 +5120,6 @@ func _on_fog_setting_changed() -> void:
 	if _syncing:
 		return
 	doc.set_meta_values({"fogEnabled": _get_check("fog_enabled")}, "Brouillard")
-	_sync_engine()
 
 func _refresh_bg_status() -> void:
 	var lbl: Label = _settings_widgets.get("bg_status")

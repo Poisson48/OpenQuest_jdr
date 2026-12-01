@@ -18,6 +18,7 @@ const OrganicScatterScript := preload("res://scripts/maps/construction/organic_s
 const ProceduralFlowerZoneScript := preload("res://scripts/maps/construction/procedural_flower_zone.gd")
 const ProceduralSceneGeneratorScript := preload("res://scripts/maps/construction/procedural_scene_generator.gd")
 const ToolsScript := preload("res://scripts/maps/editor/map_editor_tools.gd")
+const DirtyLayersScript := preload("res://scripts/core/maps/dirty_layers.gd")
 
 ## Éditeur propriétaire (Control) — non typé pour éviter le cycle de preload.
 var _ed
@@ -895,7 +896,7 @@ func _rebuild_tool_options() -> void:
 			flatten_btn.add_theme_font_size_override("font_size", 10)
 			flatten_btn.pressed.connect(func():
 				_ed.doc.clear_all_terrain()
-				_ed._sync_engine()
+				_ed._refresh_terrain_live()
 				_ed._set_status("Relief nivelé à zéro.")
 			)
 			_sep(_ed._tool_options)
@@ -946,7 +947,7 @@ func _rebuild_tool_options() -> void:
 		fill_mat_btn.add_theme_font_size_override("font_size", 10)
 		fill_mat_btn.pressed.connect(func():
 			_ed.doc.fill_all_material(_ed._material_id)
-			_ed._sync_engine()
+			_ed._sync_engine(false, DirtyLayersScript.of("ground"))
 			_ed._set_status("Sol entièrement repeint.")
 		)
 		_sep(_ed._tool_options)

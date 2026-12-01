@@ -48,5 +48,8 @@
   "template": "res://assets/icons/lucide/template.svg",
   "area": "res://assets/icons/lucide/lieu.svg",
   "prop": "res://assets/icons/lucide/objet3d.svg",
-  "mesh": "res://assets/icons/lucide/objet3d.svg"
+  "mesh": "res://assets/icons/lucide/objet3d.svg",
+  "water_river": "res://assets/icons/lucide/riviere.svg",
+  "water_lake": "res://assets/icons/lucide/lac.svg",
+  "water_paint": "res://assets/icons/lucide/peinture_eau.svg"
 }

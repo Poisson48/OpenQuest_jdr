@@ -424,6 +424,9 @@ func _on_pointer_released(grid: Vector2, _screen: Vector2, button: int, _mods: D
 		"band":
 			_ed._overlay.band_active = false
 			_ed._band_base_selection.clear()
+			# La sélection a changé à chaque mouvement (sans rebuild pendant le
+			# drag) : un seul rafraîchissement des panneaux en fin de rectangle.
+			_ed._refresh_panels()
 		"move":
 			if _ed._press_moved:
 				# Phase 4d : plus de `_sync_engine()` complet ici. Les trois étapes
@@ -465,7 +468,9 @@ func _on_pointer_released(grid: Vector2, _screen: Vector2, button: int, _mods: D
 		"path_brush":
 			_ed._construction._paint_path_terrain(_ed._organic_points)
 			_ed._organic_points.clear()
-			_ed._sync_engine()
+			# Chemin peint : terrain + meshes déjà touchés par la synchro ciblée ;
+			# le rebuild complet qui suivait coûtait ≈1,5 s.
+			_ed._refresh_terrain_live()
 			_ed._set_status("Pinceau chemin : chemin peint.")
 		"terrain_spline":
 			_ed._finish_terrain_spline()
@@ -476,9 +481,9 @@ func _on_pointer_released(grid: Vector2, _screen: Vector2, button: int, _mods: D
 		"paint":
 			_ed._painted_cells.clear()
 		"water":
-			# Un trait complet = une seule étape d'undo.
+			# Un trait complet = une seule étape d'undo. Le sol et l'eau ont été
+			# rafraîchis en direct à chaque tampon (`_refresh_terrain_live`).
 			_ed.doc.commit_transaction()
-			_ed._sync_engine()
 			_ed._set_status("Peinture d'eau terminée.")
 		"water_river":
 			_ed._finish_water_river()
@@ -524,6 +529,14 @@ func _handle_right_click(grid: Vector2) -> void:
 		_ed._set_status("Position (%.1f, %.1f) — %s" % [grid.x, grid.y, _ed.doc.get_tile_at(int(roundf(grid.x)), int(roundf(grid.y)))])
 
 func _cancel_action() -> void:
+	if _ed._press_mode == "water_river" or _ed._press_mode == "water_lake":
+		_ed._water_river_points.clear()
+		_ed._overlay.polygon_points.clear()
+		_ed._press_mode = "none"
+		_ed._overlay.clear_transient()
+		_ed._refresh_overlay()
+		_ed._set_status("Tracé d'eau annulé.")
+		return
 	if _ed._press_mode == "flower_zone":
 		_ed._flower_zone_points.clear()
 		_ed._press_mode = "none"

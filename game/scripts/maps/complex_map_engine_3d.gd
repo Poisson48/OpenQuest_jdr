@@ -287,7 +287,10 @@ var _trace_path: String = ""
 var _layer_times_ms: Dictionary = {}
 # Couches qu'une synchro CIBLÉE sait reconstruire sans `configure()` complet
 # (étapes c/d de la synchro incrémentale). Toute autre couche ⇒ fallback complet.
-const TARGETED_LAYERS: Array = ["fog", "props", "meshes", "walls", "lights"]
+## Couches qu'une synchro CIBLÉE sait reconstruire sans `configure()` complet.
+## `ground`/`water` couvrent la peinture du sol/de l'eau (matières/surfaces),
+## qui ne déplace aucune hauteur : la couche concernée seule est rafraîchie.
+const TARGETED_LAYERS: Array = ["terrain", "ground", "water", "vegetation", "grid", "tiles", "world_env", "fog", "props", "meshes", "walls", "lights"]
 # Stats du dernier `update_meshes_layer()` (diff : reused/updated/added/removed).
 var _last_mesh_sync_stats: Dictionary = {}
 var _configure_ms: float = 0.0
@@ -735,6 +738,13 @@ func update_layers(layers: PackedStringArray, p_map: Dictionary = {}) -> bool:
 			return false
 	var snapshot: Dictionary = p_map if not p_map.is_empty() else map_data
 	map_data = snapshot
+	# La grille (opacité/couleur/visibilité) peut changer seule : sa config est
+	# relue du snapshot pour ne pas rester sur l'état précédent.
+	_grid_config = MapData.get_grid_config(snapshot)
+	# Idem pour l'éclairage : une synchro ciblée « lights »/« world_env » (pose
+	# ou déplacement d'une lumière) doit partir de la config courante.
+	if layers.has("lights") or layers.has("world_env"):
+		_lighting_config = MapData.get_lighting_config(snapshot)
 	# Le brouillard dépend des cellules révélées portées par le snapshot
 	# (`playDefaults.fogRevealed`) : les rafraîchir, sinon un rebuild ciblé
 	# « fog » (révélation des lumières) resterait sur l'état précédent.
@@ -743,11 +753,32 @@ func update_layers(layers: PackedStringArray, p_map: Dictionary = {}) -> bool:
 			if snapshot.get("playDefaults") is Dictionary else {}
 		var fog_cells = defaults.get("fogRevealed", [])
 		_fog_revealed = fog_cells if fog_cells is Array else []
+	# Fermeture « terrain » (undo/redo de relief, chemins, créations qui creusent) :
+	# hauteurs + eau + végétation + décors/objets reposés d'un coup, puis diff des
+	# objets pour les ajouts/retraits. C'est ~10× moins cher qu'un configure().
+	var terrain_patch := layers.has("ground") \
+		and (layers.has("vegetation") or layers.has("water") \
+			or layers.has("props") or layers.has("meshes"))
+	if terrain_patch:
+		refresh_terrain(snapshot)
+		update_meshes_layer(snapshot)
+		var rest := PackedStringArray()
+		for layer_variant in layers:
+			var l := str(layer_variant)
+			if l in ["ground", "water", "vegetation", "props", "meshes"]:
+				continue
+			rest.append(l)
+		layers = rest
+		if layers.is_empty():
+			return true
 	# Ordre canonique de reconstruction (indépendant de l'ordre d'arrivée).
+	var terrain_done := false
 	for layer_variant in TARGETED_LAYERS:
 		var layer := str(layer_variant)
 		if not layers.has(layer):
 			continue
+		if layer == "meshes" and terrain_done:
+			continue  # déjà synchronisée par la passe terrain
 		if layer == "meshes":
 			# `update_meshes_layer` gère ses propres stats + AO + budget d'ombres.
 			update_meshes_layer(snapshot)
@@ -755,6 +786,35 @@ func update_layers(layers: PackedStringArray, p_map: Dictionary = {}) -> bool:
 		_layer_times_ms.erase(layer)
 		var t0 := Time.get_ticks_usec()
 		match layer:
+			"terrain":
+				# Undo/redo de relief/creusement : passe terrain incrémentale
+				# (sol, eau, végétation, décors reposés) + diff des objets.
+				refresh_terrain(snapshot)
+				update_meshes_layer(snapshot)
+				terrain_done = true
+			"ground":
+				# Peinture de matière du sol : les hauteurs ne bougent pas, seul
+				# le splat de la couche sol change (≈2,8 s de rebuild complet avant).
+				_sync_terrain_from_map()
+				_refresh_ground_materials()
+			"water":
+				# Peinture / retrait d'eau : surfaces et rive du sol.
+				_sync_terrain_from_map()
+				_load_water()
+			"grid":
+				# Réglages de grille (opacité/couleur/visibilité) : une seule couche.
+				_rebuild_grid_layer()
+			"tiles":
+				# Peinture de tuiles (mode 2D/illustré) : seul le sol est concerné.
+				_sync_terrain_from_map()
+				_load_ground()
+			"world_env":
+				# Éclairage/ambiance du monde : appliquer la config relue du snapshot.
+				_apply_lighting()
+			"vegetation":
+				# Densité/visibilité de la végétation (réglage isolé).
+				_sync_terrain_from_map()
+				_load_vegetation()
 			"fog":
 				_rebuild_fog_layer()
 			"props":
@@ -765,6 +825,36 @@ func update_layers(layers: PackedStringArray, p_map: Dictionary = {}) -> bool:
 				_rebuild_lights_layer()
 		_record_layer_ms(layer, t0)
 	return true
+
+## Rafraîchit uniquement les matières peintes du sol (splat), sans reconstruire
+## le maillage du terrain ni les autres couches.
+func _refresh_ground_materials() -> void:
+	if _ground != null and is_instance_valid(_ground) and _ground.has_method("set_terrain_materials"):
+		_ground.set_terrain_materials(_terrain_materials)
+
+## Reconstruit uniquement la couche grille (opacité, couleur, visibilité).
+func _rebuild_grid_layer() -> void:
+	if _grid_layer == null or not is_instance_valid(_grid_layer) \
+			or not _grid_layer.has_method("configure"):
+		return
+	var w: int = int(map_data.get("width", 16))
+	var h: int = int(map_data.get("height", 12))
+	var grid_cfg := _grid_config.duplicate(true)
+	if MapRenderStyleScript.is_diorama(map_data) and not bool(grid_cfg.get("show", false)):
+		grid_cfg["opacity"] = 0.0
+	elif not grid_cfg.has("opacity"):
+		grid_cfg["opacity"] = 0.14
+	_grid_layer.configure(grid_cfg, w, h, _cell_size)
+
+## Peinture de matière du sol pendant un trait : ne relit que `terrainMaterials`
+## du document et met à jour le splat du sol (≈15 ms), sans passer par
+## `refresh_terrain` qui reposerait l'eau, la végétation et les 114 objets.
+func refresh_ground_materials_only(p_map: Dictionary = {}) -> void:
+	if not p_map.is_empty():
+		map_data = p_map
+	var mats = map_data.get("terrainMaterials", [])
+	_terrain_materials = mats if mats is Array else []
+	_refresh_ground_materials()
 
 ## Reconstruit UNIQUEMENT la couche des objets (meshes 3D, props, murs) sans
 ## toucher au terrain, à la végétation, à l'eau, à l'ambiance ni aux lumières.
@@ -1998,8 +2088,11 @@ func start_camera_trace() -> void:
 		f.close()
 
 func trace_event(label: String, detail: String = "") -> void:
+	# Trace = diagnostic opt-in (`start_camera_trace` explicite) : sans chemin,
+	# on n'écrit rien (et on ne démarre surtout pas la trace tout seul : chaque
+	# événement écrivait un fichier, source d'à-coups pendant la caméra).
 	if _trace_path.is_empty():
-		start_camera_trace()
+		return
 	if _camera == null:
 		return
 	var f := FileAccess.open(_trace_path, FileAccess.READ_WRITE)

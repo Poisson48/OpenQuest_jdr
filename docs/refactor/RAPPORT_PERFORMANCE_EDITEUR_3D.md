@@ -577,3 +577,65 @@ ci-dessus (ou définir `GODOT_BIN`).
   différents, non mesurés ici.
 - La consommation mémoire de l'undo de sculpture (documentée : jusqu'à 33 792 entrées
   pour un trait) : pas de fuite identifiée, mais à borner pour les très longs traits.
+
+---
+
+## 11. Mise à jour du 2026-11-19 — tous les outils et tracé d'eau
+
+Après le rapport, les corrections livrées (testées : 23/23 PASS) :
+
+### Outils d'édition — plus de rebuild complet par action
+Les actions qui ajoutent/modifient des éléments sans changer le style passent par
+la synchro ciblée ou `_refresh_terrain_live()` (~136 ms) au lieu d'un
+`configure()` complet (~1,5–2,4 s) :
+
+| Outil / action | Avant | Après |
+|---|---|---|
+| Poser un élément (objet 3D, décor, token, zone, pont, lumière) | rebuild complet | ciblé meshes/props/lights (+ world_env) ou refresh terrain |
+| Tracer un mur / pièce / toit / maison / clôture / chemin (`_finish_draw`) | rebuild complet | refresh terrain ciblé |
+| Zone libre, zone fleurie, template, Coller / Dupliquer / Couper | rebuild complet | refresh terrain ciblé |
+| Peinture de tuiles (`PAINT`) | 1 full par tampon + 1 full en fin de fonction | couche `tiles` ciblée (sol uniquement) |
+| Peinture de brouillard | full par tampon | couche `fog` ciblée |
+| Monter/descendre l'ordre (Page↑/↓) | full | couche `meshes` ciblée |
+| Remplir tout le sol / Niveler tout | full | ciblé `ground` / refresh terrain |
+| Réglages carte (grille, eau, végétation, ambiance, atmosphère, éclairage, nuit, brouillard, style) | 2 rebuilds complets (synchro + appel explicite) | 1 seul (notify), grille/eau/fog ciblés |
+| Poser/déplacer une **lumière** | rebuild complet (world_env hors couches ciblées) | ciblé `lights` + `world_env` |
+
+Couches ciblées ajoutées côté moteur : `ground`, `water`, `grid`, `tiles`,
+`world_env` (en plus de `fog`, `props`, `meshes`, `walls`, `lights`).
+
+### Outils de tracé d'eau (corrigés)
+- **Lit de rivière à la largeur de l'eau** (avant : lit ~3 cases pour une nappe
+  de 1,2 → talus de terre « à sec » autour, caustiques en toile sur l'herbe).
+- **Carte d'eau/berge** : ré-échantillonnage de l'empreinte de chaque bassin sur
+  sa propre résolution (rivière : profondeur 4×/case, empreinte 1×/case) — plus
+  de masque d'eau qui fuit sur la berge (web de caustiques sur sol sec).
+- **Niagara de debug supprimé** : plus d'écriture de `user://last_river_trace.json`
+  ni de print à chaque rivière.
+- **Annulation** : clic droit pendant un tracé de rivière/lac annule proprement.
+- Lac/rivière terminent par `_refresh_terrain_live()` (Eau + relief + objets),
+  sans rebuild complet.
+
+### Reste
+La **sculpture** (relief 3D) reste à ~120–150 ms/tampon et l'**undo/redo** à un
+rebuild complet : ce sont les deux gros postes restants (phase 4f du plan).
+
+### Undo / redo — ciblés aussi
+`MapEditDocument.undo()/redo()` émettent maintenant les couches réellement
+restaurées (type de delta → couches) au lieu de `all()`, et l'éditeur ne rappelle
+plus un `_sync_engine()` complet après coup. Un delta « terrain » (relief,
+creusement, sculpture) passe par la synchro ciblée `terrain` (passe terrain
+incrémentale + diff des objets, ~10× moins cher).
+
+| Action annulée | Avant | Après (mesuré en headless) |
+|---|---|---|
+| Déplacement / suppression d'un objet | rebuild complet **3 506 ms** | **132 ms** (couche `meshes`) |
+| Coup de pinceau de relief / terrain | rebuild complet **3 865 ms** | **187 ms** (passe terrain) |
+| Peinture de tuiles / eau / brouillard | rebuild complet | couche `tiles` / `water` / `fog` |
+
+Seules les annulations de réglages (`meta`) et d'ordre restent en rebuild complet
+(repli sûr).
+
+### Note de test
+`editor_commit_perf_test` contient des seuils de temps : le lancer seul (pas en
+parallèle d'autres suites) pour éviter un faux rouge dû à la contention CPU/GPU.

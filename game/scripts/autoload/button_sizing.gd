@@ -25,8 +25,11 @@ func _apply_to_tree() -> void:
 	for node in get_tree().root.find_children("*", "BaseButton", true, false):
 		_apply_to_button(node)
 
-func _apply_to_button(button: BaseButton) -> void:
-	if button == null or not is_instance_valid(button):
+## `button` non typé : entre `node_added` et l'appel différé, le nœud peut être
+## libéré ; un paramètre typé `BaseButton` ferait échouer la conversion
+## (« Cannot convert argument 1 from Object to Object »). On vérifie la validité.
+func _apply_to_button(button) -> void:
+	if button == null or not is_instance_valid(button) or not button is BaseButton:
 		return
 	# Exemption : les tuiles d'icônes (flyout de l'éditeur, grilles) gèrent
 	# leur propre taille — la hauteur standard de 48 px les écraserait.

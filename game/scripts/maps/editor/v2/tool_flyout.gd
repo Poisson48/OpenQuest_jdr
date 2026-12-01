@@ -69,6 +69,7 @@ const _ACCENT_MAP := {
 
 var _filter: LineEdit = null
 var _sections_box: VBoxContainer = null
+var _scroll: ScrollContainer = null
 var _footer: Label = null
 ## Conteneur animé (fond + contenu) : la fenêtre elle-même n'a pas de modulate.
 var _fade_root: PanelContainer = null
@@ -126,6 +127,23 @@ func open_at(pos: Vector2) -> void:
 		_apply_filter()
 	reset_size()
 	size = Vector2i(WIDTH, size.y)
+	# Le ScrollContainer a une hauteur mini nulle : la hauteur mini du popup ne
+	# contient donc pas les catégories. On ajoute la hauteur du contenu, puis on
+	# borne à la zone utilisable (au-delà, le contenu défile).
+	var content_h := 0.0
+	if _sections_box != null:
+		content_h = _sections_box.get_combined_minimum_size().y
+	var usable := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var max_h := maxi(240, usable.size.y - 24)
+	var wanted_h := size.y + int(ceil(content_h))
+	size = Vector2i(WIDTH, mini(wanted_h, max_h))
+	var min_y := usable.position.y + 8
+	var max_bottom := usable.position.y + usable.size.y - 8
+	if position.y + size.y > max_bottom:
+		position.y = maxi(min_y, max_bottom - size.y)
+	var max_right := usable.position.x + usable.size.x - 8
+	if position.x + size.x > max_right:
+		position.x = maxi(usable.position.x + 8, max_right - size.x)
 	popup()
 	if _filter != null:
 		_filter.grab_focus()
@@ -251,11 +269,18 @@ func _build_ui() -> void:
 	_filter.gui_input.connect(_on_filter_gui_input)
 	root.add_child(_filter)
 
+	_scroll = ScrollContainer.new()
+	_scroll.name = "Scroll"
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	root.add_child(_scroll)
+
 	_sections_box = VBoxContainer.new()
 	_sections_box.name = "ToolList"
 	_sections_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_sections_box.add_theme_constant_override("separation", 12)
-	root.add_child(_sections_box)
+	_scroll.add_child(_sections_box)
 
 	# Pied de texte : hauteur mesurée à l'avance. Sans ce wrapper, la taille
 	# mini d'un Label en auto-wrap (calculée à largeur nulle) ferait exploser
@@ -586,10 +611,11 @@ func _tile_style(bg: Color, border: Color) -> StyleBoxFlat:
 func _resolve_icon(value: Variant) -> Texture2D:
 	if value is Texture2D:
 		return value
-	if value is String and value != "":
+	if value is String and (value.begins_with("res://") or value.begins_with("user://")):
 		var res: Variant = load(value)
 		if res is Texture2D:
 			return res
+	# Un emoji (icône de secours) n'est pas une ressource : pas d'icône, pas d'erreur.
 	return null
 
 

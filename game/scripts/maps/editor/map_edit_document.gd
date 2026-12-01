@@ -114,15 +114,43 @@ var _transaction_depth: int = 0
 var _restoring: bool = false
 var _dirty: bool = false
 var _clipboard: Array = []
+## Batching des notifications pendant une édition multi-sélection.
+var _notify_suspended: bool = false
+var _suspended_layers: PackedStringArray = PackedStringArray()
+var _suspended_reason: String = "modify"
 
 ## Émet les couches sales puis `changed`.
 ##
 ## `layers` arrive déjà résolue (fermetures de `DirtyLayers`) : un abonné peut
 ## l'accumuler telle quelle. Toute mutation doit passer par ce helper (jamais
 ## `changed.emit` directement) pour qu'aucune couche ne soit oubliée.
+## Une liste **vide** est une déclaration explicite « aucun calque 3D touché »
+## (mutation 2D, commit sans delta…) : l'éditeur ne doit alors rien reconstruire.
 func _notify(reason: String, layers: PackedStringArray) -> void:
+	if _notify_suspended:
+		_suspended_layers = DirtyLayersScript.union(_suspended_layers, layers)
+		_suspended_reason = reason
+		return
 	layers_changed.emit(layers)
 	changed.emit(reason)
+
+## Suspend les notifications pendant une édition en lot (multi-sélection) :
+## une seule synchro 3D et un seul rafraîchissement de panneaux à la fin, au
+## lieu d'un par élément.
+func _begin_notify_batch() -> void:
+	_notify_suspended = true
+	_suspended_layers = PackedStringArray()
+	_suspended_reason = "modify"
+
+func _end_notify_batch(reason: String = "") -> void:
+	if not _notify_suspended:
+		return
+	_notify_suspended = false
+	var layers := _suspended_layers
+	_suspended_layers = PackedStringArray()
+	var final_reason := reason if not reason.is_empty() else _suspended_reason
+	layers_changed.emit(layers)
+	changed.emit(final_reason)
 
 # ===========================================================================
 # Chargement / sérialisation
@@ -726,14 +754,16 @@ func undo() -> bool:
 		return false
 	var step: Array = _undo_stack.pop_back()
 	_restoring = true
+	var layers: PackedStringArray = PackedStringArray()
 	for i in range(step.size() - 1, -1, -1):
 		_apply_delta(step[i], true)
+		layers = DirtyLayersScript.union(layers, _delta_layers(step[i], true))
 	_restoring = false
 	_redo_stack.append(step)
 	_prune_selection()
 	_set_dirty(true)
 	history_changed.emit()
-	_notify("undo", DirtyLayersScript.all())
+	_notify("undo", layers)
 	return true
 
 func redo() -> bool:
@@ -741,15 +771,51 @@ func redo() -> bool:
 		return false
 	var step: Array = _redo_stack.pop_back()
 	_restoring = true
+	var layers: PackedStringArray = PackedStringArray()
 	for delta in step:
 		_apply_delta(delta, false)
+		layers = DirtyLayersScript.union(layers, _delta_layers(delta, false))
 	_restoring = false
 	_undo_stack.append(step)
 	_prune_selection()
 	_set_dirty(true)
 	history_changed.emit()
-	_notify("redo", DirtyLayersScript.all())
+	_notify("redo", layers)
 	return true
+
+## Couches 3D touchées par une étape d'undo/redo : évite le rebuild complet
+## (~1,5–2,4 s) quand on annule un déplacement, une suppression ou un coup de
+## pinceau. Un type inconnu retombe sur `all()` (repli sûr).
+func _delta_layers(delta: Dictionary, use_before: bool) -> PackedStringArray:
+	var type := str(delta.get("type", ""))
+	match type:
+		D_ELEM_ADD, D_ELEM_DEL:
+			var payload = delta.get("before" if use_before else "after", {})
+			if payload is Dictionary:
+				return DirtyLayersScript.layers_for_kind(str((payload as Dictionary).get("kind", "")))
+			return DirtyLayersScript.all()
+		D_ELEM_MOD:
+			var payload = delta.get("before" if use_before else "after", {})
+			if payload is Dictionary:
+				return DirtyLayersScript.layers_for_kind(str((payload as Dictionary).get("kind", "")))
+			return DirtyLayersScript.all()
+		D_META:
+			return DirtyLayersScript.all()
+		D_TILES:
+			return DirtyLayersScript.of("tiles")
+		D_TERRAIN, D_CARVE, D_SCULPT:
+			# Hauteurs/creusements/sculpture : une passe de terrain suffit.
+			return DirtyLayersScript.of("terrain")
+		D_TERRAIN_MATERIAL:
+			return DirtyLayersScript.of("ground")
+		D_WATER_BODY:
+			return DirtyLayersScript.of("water")
+		D_FOG, D_LIGHT_REVEAL:
+			return DirtyLayersScript.of("fog")
+		D_ORDER:
+			return DirtyLayersScript.all()
+		_:
+			return DirtyLayersScript.all()
 
 func _apply_delta(delta: Dictionary, use_before: bool) -> void:
 	var type := str(delta.get("type", ""))
@@ -966,8 +1032,12 @@ func remove_elements(ids: Array) -> void:
 			had_light = true
 			break
 	begin_transaction()
+	# Une seule synchro 3D pour toute la suppression (sinon un sync ciblé par
+	# élément + un rebuild complet en fin de fonction).
+	_begin_notify_batch()
 	for id in ids.duplicate():
 		remove_element(str(id))
+	_end_notify_batch("remove")
 	commit_transaction()
 	if had_light:
 		rebuild_light_reveal_from_lights("Suppression lumière")
@@ -1042,7 +1112,14 @@ func commit_live_edit(ids: Array, note: String = "Déplacement") -> void:
 		layers = DirtyLayersScript.union(layers,
 			DirtyLayersScript.layers_for_kind(str(after.get("kind", ""))))
 	commit_transaction()
-	_notify("commit", layers if not layers.is_empty() else DirtyLayersScript.all())
+	if layers.is_empty():
+		# Drag sans changement réel (relâché sur place, retour au point de
+		# départ, poignée lâchée sans déplacement) : aucune couche 3D n'a
+		# bougé, les nœuds sont déjà à jour. Déclarer `all()` ici déclenchait
+		# un rebuild complet inutile (~1,9 s sur une carte HD).
+		_notify("commit", PackedStringArray())
+	else:
+		_notify("commit", layers)
 
 func revert_live_edit(ids: Array) -> void:
 	var layers: PackedStringArray = PackedStringArray()
@@ -1061,20 +1138,26 @@ func modify_selection(mutations: Dictionary, note: String = "Modification") -> v
 	if _selected.is_empty():
 		return
 	begin_transaction()
+	# Une seule synchro 3D pour toute la multi-sélection (sinon un rebuild
+	# ciblé par élément : ~45 ms × N sur une carte HD).
+	_begin_notify_batch()
 	for id in _selected.duplicate():
 		modify_element(str(id), mutations, note)
+	_end_notify_batch("modify")
 	commit_transaction()
 
 func move_elements_by(ids: Array, dx: float, dy: float, note: String = "Déplacement") -> void:
 	if ids.is_empty():
 		return
 	begin_transaction()
+	_begin_notify_batch()
 	for id_variant in ids:
 		var id := str(id_variant)
 		var elem: Dictionary = _elements.get(id, {})
 		if elem.is_empty() or not is_element_selectable(elem):
 			continue
 		modify_element(id, {"x": float(elem.get("x", 0.0)) + dx, "y": float(elem.get("y", 0.0)) + dy}, note)
+	_end_notify_batch("modify")
 	commit_transaction()
 
 ## Identifiants de la sélection qui peuvent encore être déplacés.
@@ -1095,6 +1178,7 @@ func set_meta_values(values: Dictionary, note: String = "Réglages") -> void:
 	var before: Dictionary = {}
 	var after: Dictionary = {}
 	var touched := false
+	var layers: PackedStringArray = PackedStringArray()
 	for key in values.keys():
 		var old_value = map_data.get(key)
 		if typeof(old_value) == typeof(values[key]) and JSON.stringify(old_value) == JSON.stringify(values[key]):
@@ -1102,11 +1186,36 @@ func set_meta_values(values: Dictionary, note: String = "Réglages") -> void:
 		before[key] = old_value.duplicate(true) if old_value is Dictionary or old_value is Array else old_value
 		after[key] = values[key]
 		map_data[key] = values[key]
+		layers = DirtyLayersScript.union(layers, _meta_layers(str(key), old_value, values[key]))
 		touched = true
 	if not touched:
 		return
 	_push_delta({"type": D_META, "before": before, "after": after, "note": note})
-	_notify("meta", DirtyLayersScript.all())
+	_notify("meta", layers)
+
+## Couches 3D réellement touchées par un réglage de carte (`meta`).
+##
+## La plupart des réglages (style de rendu, ambiance, lumière, dimensions…)
+## imposent un rebuild complet. Mais certains ne touchent qu'une couche, ou
+## aucune : les déclarer évite un `configure()` complet de ~1,5–2,4 s à chaque
+## clic de réglage. Tout réglage inconnu reste `all()` (repli sûr).
+func _meta_layers(key: String, previous: Variant, next_value: Variant) -> PackedStringArray:
+	match key:
+		"measure", "losEnabled":
+			# Réglages sans géométrie 3D (échelle, ligne de vue) : rien à refaire.
+			return PackedStringArray()
+		"fogEnabled":
+			return DirtyLayersScript.of("fog")
+		"grid":
+			# La taille de grille change le repère monde entier (cell_size) :
+			# opacité/couleur/visibilité ne rebâtissent que la couche grille.
+			var prev_cfg: Dictionary = previous if previous is Dictionary else {}
+			var next_cfg: Dictionary = next_value if next_value is Dictionary else {}
+			if not is_equal_approx(float(prev_cfg.get("size", 70.0)), float(next_cfg.get("size", 70.0))):
+				return DirtyLayersScript.all()
+			return DirtyLayersScript.of("grid")
+		_:
+			return DirtyLayersScript.all()
 
 ## Applique un réglage sans historique (aperçu live d'un slider).
 func set_meta_live(key: String, value: Variant) -> void:
@@ -1135,7 +1244,7 @@ func paint_tiles(cells: Dictionary) -> void:
 		return
 	map_data["tiles"] = tiles
 	_push_delta({"type": D_TILES, "before": before, "after": after})
-	_notify("tiles", DirtyLayersScript.all())
+	_notify("tiles", DirtyLayersScript.of("tiles"))
 
 func get_tile_at(cx: int, cy: int) -> String:
 	var w: int = int(map_data.get("width", 16))
