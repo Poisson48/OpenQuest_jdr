@@ -7,4 +7,4 @@
 # À mettre à jour uniquement avec une justification (test d'environnement, test
 # cassé connu documenté...) ; jamais pour masquer une régression.
 
-webrtc_pooling_e2e_test   # nécessite un serveur pooling LAN local (PASS en 3,7 s avec serveur, cf. BASELINE_TESTS.md §5)
+webrtc_pooling_e2e_test   # nécessite un serveur pooling LAN local (PASS isolé avec serveur lancé, headless comme en fenêtré ; sous la charge de la suite complète le handshake P2P peut dépasser le timeout = flaky dépendant de l'environnement, cf. BASELINE_TESTS.md §5)
