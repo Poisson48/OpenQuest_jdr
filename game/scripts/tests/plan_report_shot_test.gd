@@ -61,20 +61,19 @@ func _shot_hub() -> void:
 	var hub = (load("res://scenes/hub.tscn") as PackedScene).instantiate()
 	get_root().add_child(hub)
 	await _wait(25)
-	_shot("01_hub_vignettes")
+	await _shot("01_hub_vignettes")
 	hub.queue_free()
 	await _wait(5)
 	gd.delete_character("rapport-aria")
 	gd.delete_character("rapport-thorin")
 
 # ===========================================================================
-# 2-5. Éditeur — tutoriel, toast + keycaps, dispositions, gizmos, mesure
+# 2-6. Éditeur — tutoriel, toast + keycaps, dispositions, gizmos, mesure
 # ===========================================================================
 
 func _shot_editor() -> void:
 	var md = get_root().get_node("MapData")
 	var map: Dictionary = md.create_complex_map("Rapport livraison", "general", "local", 28, 20)
-	# Relief léger + quelques objets pour une scène crédible.
 	var heights: Array = []
 	heights.resize(28 * 20)
 	for y in range(20):
@@ -108,19 +107,21 @@ func _shot_editor() -> void:
 	# --- 02 Tutoriel (P1.13) : panneau d'étape + surlignage de la palette.
 	editor._start_tutorial()
 	await _wait(12)
-	_shot("02_editeur_tutoriel")
+	await _shot("02_editeur_tutoriel")
 	if editor._tutorial != null:
 		editor._tutorial.finish(true)
 
-	# --- 03 Toast (P1.9) : message d'action en bulle + keycaps de la palette.
+	# --- 03 Toast (P1.9) : message d'action en bulle + dock d'outils.
 	editor._set_status("Mur 3D : 3 segments créés — raccourci W")
 	await _wait(8)
-	_shot("03_editeur_toast_keycaps")
+	await _shot("03_editeur_toast_keycaps")
 
-	# --- 04 Menu Échap : dispositions + tutoriel (P2.16 / P1.13).
+	# --- 04 Menu Échap : Tutoriel + dispositions (P1.13 / P2.16).
 	editor._open_esc_menu()
+	if editor._esc_menu != null:
+		editor._esc_menu.size = Vector2i(400, 760)
 	await _wait(8)
-	_shot("04_editeur_dispositions")
+	await _shot("04_editeur_dispositions")
 	if editor._esc_menu != null:
 		editor._esc_menu.hide()
 
@@ -129,7 +130,7 @@ func _shot_editor() -> void:
 	editor.doc.select_only("rapport-m-2")
 	editor._refresh_overlay()
 	await _wait(6)
-	_shot("05_editeur_gizmos")
+	await _shot("05_editeur_gizmos")
 
 	# --- 06 Mesure en direct (P2.15) : distance chiffrée pendant le geste.
 	editor._set_tool(ToolsScript.MEASURE)
@@ -137,12 +138,12 @@ func _shot_editor() -> void:
 	editor._update_status_position(Vector2(19.0, 14.0))
 	editor._refresh_overlay()
 	await _wait(6)
-	_shot("06_mesure_live")
+	await _shot("06_mesure_live")
 	editor.queue_free()
 	await _wait(5)
 
 # ===========================================================================
-# 6. PBR — avant/après sur le même albédo (P1.12)
+# 7. PBR — avant/après sur le même albédo (P1.12)
 # ===========================================================================
 
 func _shot_pbr() -> void:
@@ -170,14 +171,13 @@ func _shot_pbr() -> void:
 	root.add_child(env)
 
 	var atlas: Texture2D = load(ASSET_MUR)
-	# Bloc SANS PBR (matériau brut, rugosité uniforme) / bloc AVEC sidecars.
 	var plain := StandardMaterial3D.new()
 	plain.albedo_texture = atlas
 	plain.roughness = 0.92
 	var lit: StandardMaterial3D = mq.lit_material(plain, Color(1, 1, 1, 1), 0.0)
 	for spec in [
-		{"x": -1.35, "mat": plain, "name": "avant"},
-		{"x": 1.35, "mat": lit, "name": "apres"},
+		{"x": -1.35, "mat": plain},
+		{"x": 1.35, "mat": lit},
 	]:
 		var mi := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -187,12 +187,12 @@ func _shot_pbr() -> void:
 		mi.position = Vector3(float(spec["x"]), 1.2, 0.0)
 		root.add_child(mi)
 	await _wait(25)
-	_shot("07_pbr_avant_apres")
+	await _shot("07_pbr_avant_apres")
 	root.queue_free()
 	await _wait(5)
 
 # ===========================================================================
-# 7-9. Eau — états de case + règle de table MJ (P2.17)
+# 8-9. Eau — pont/barque + règle de table MJ (P2.17)
 # ===========================================================================
 
 func _shot_eau() -> void:
@@ -223,17 +223,22 @@ func _shot_eau() -> void:
 	editor.size = editor.get_viewport_rect().size
 	editor.load_map(map)
 	await _wait(25)
-	_shot("08_eau_pont_barque")
+	await _shot("08_eau_pont_barque")
 	editor.queue_free()
 	await _wait(5)
 
 	# --- 09 Console MJ : règle de table « Traversée eau » (P2.17).
 	var console = (load("res://scenes/session/panels/gm_console.tscn") as PackedScene).instantiate()
-	console.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	console.custom_minimum_size = Vector2(520, 640)
 	get_root().add_child(console)
+	console.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	console.custom_minimum_size = Vector2(520, 700)
 	await _wait(12)
-	_shot("09_console_regles_eau")
+	# La section « Règles de table » vit en bas du scroll : on l'atteint.
+	var scroll := console.get_node_or_null("Col/Scroll") as ScrollContainer
+	if scroll != null:
+		scroll.scroll_vertical = 4000
+	await _wait(6)
+	await _shot("09_console_regles_eau")
 	console.queue_free()
 
 # ===========================================================================
@@ -249,7 +254,8 @@ func _shot(file_name: String) -> void:
 	var err := img.save_png(out)
 	if err != OK:
 		_failed = true
-		printerr("  FAIL écriture : ", out)
+		printerr("  FAIL écriture : ", out, " err=", err,
+			" size=", img.get_size(), " fmt=", img.get_format())
 		return
 	print("  capture: ", out)
 
