@@ -99,6 +99,7 @@ func _run() -> void:
 
 	print("=== UI 2D FOUNDATION TEST ===")
 	print("PASS=", _passes, " echecs=", _failures.size())
+	print("ui_2d_foundation_test:%s" % ("FAIL" if not _failures.is_empty() else "PASS"))
 	if _failures.is_empty():
 		print("ALL_OK=true")
 		quit(0)
