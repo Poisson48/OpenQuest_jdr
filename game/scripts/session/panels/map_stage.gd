@@ -495,6 +495,10 @@ func _redraw_fog_overlay() -> void:
 	if _fog_overlay != null:
 		_fog_overlay.queue_redraw()
 
+## Voile de brouillard « vision courante » (null avant _ready). Tests/QA.
+func fog_overlay() -> Control:
+	return _fog_overlay
+
 func show_speech(speaker: String, text: String, grid: Vector2 = Vector2(-1, -1)) -> void:
 	if _bubbles == null:
 		return
