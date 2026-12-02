@@ -98,7 +98,7 @@ func _run() -> void:
 	_check_mappings()
 
 	print("=== UI 2D FOUNDATION TEST ===")
-	print("PASS=", _passes, " FAIL=", _failures.size())
+	print("PASS=", _passes, " echecs=", _failures.size())
 	if _failures.is_empty():
 		print("ALL_OK=true")
 		quit(0)

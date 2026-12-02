@@ -43,9 +43,11 @@ func setup(title: String, content: Node) -> void:
 ## Ouvre le panneau à la position globale donnée (coordonnées écran).
 func open_at(global_pos: Vector2) -> void:
 	_is_open = true
-	position = Vector2i(global_pos.round())
 	reset_size()
 	popup()
+	# Après popup() : le placement de l'utilisateur fait foi (la popup peut
+	# sinon être recadrée dans le viewport au premier affichage).
+	position = Vector2i(global_pos.round())
 
 
 # ---------------------------------------------------------------------------

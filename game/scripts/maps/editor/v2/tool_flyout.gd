@@ -145,6 +145,9 @@ func open_at(pos: Vector2) -> void:
 	if position.x + size.x > max_right:
 		position.x = maxi(usable.position.x + 8, max_right - size.x)
 	popup()
+	# Contrat de design : largeur exacte, même si l'ajustement de la popup a
+	# re-calculé la taille au premier affichage.
+	size = Vector2i(WIDTH, size.y)
 	if _filter != null:
 		_filter.grab_focus()
 	_play_open_animation()
@@ -253,7 +256,10 @@ func _build_ui() -> void:
 
 	var root := VBoxContainer.new()
 	root.name = "RootVBox"
-	root.custom_minimum_size = Vector2(WIDTH - 2.0 * CONTENT_MARGIN, 0)
+	# Largeur interne : la fenêtre embarquée bornage sa taille à la demande
+	# interne + 8 px de marge de fenêtre ; on compense latéralement pour que la
+	# fenêtre totale tombe exactement sur le contrat WIDTH.
+	root.custom_minimum_size = Vector2(WIDTH - 2.0 * CONTENT_MARGIN - 8.0, 0)
 	root.add_theme_constant_override("separation", 8)
 	_fade_root.add_child(root)
 
@@ -576,6 +582,11 @@ func _panel_style() -> StyleBoxFlat:
 	sb.border_color = _pal("border")
 	sb.set_corner_radius_all(CORNER_RADIUS)
 	sb.set_content_margin_all(CONTENT_MARGIN)
+	# La fenêtre embarquée impose sa taille minimale = demande interne + 8 px
+	# de marge de fenêtre : on compense latéralement (4 px) pour que la fenêtre
+	# totale respecte le contrat WIDTH.
+	sb.content_margin_left = CONTENT_MARGIN - 4.0
+	sb.content_margin_right = CONTENT_MARGIN - 4.0
 	return sb
 
 
