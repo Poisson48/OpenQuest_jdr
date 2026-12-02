@@ -1,0 +1,6 @@
+{
+  "botToken": "COLLE_ICI_LE_TOKEN_DU_BOT",
+  "channelId": "ID_DU_CANAL_DISCORD",
+  "ownerUserId": "TON_ID_UTILISATEUR_DISCORD",
+  "webhookUrl": "https://discord.com/api/webhooks/.../..."
+}
