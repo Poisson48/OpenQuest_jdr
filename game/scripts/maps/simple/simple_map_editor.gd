@@ -2569,9 +2569,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_esc.open_centered()
 			accept_event()
 		else:
-			var mapped := ToolsScript.tool_for_shortcut(OS.get_keycode_string(key.keycode))
+			var mapped := ToolsScript.tool_for_shortcut(OS.get_keycode_string(key.keycode), true)
 			if mapped.is_empty():
-				mapped = ToolsScript.tool_for_shortcut(char(key.unicode))
+				mapped = ToolsScript.tool_for_shortcut(char(key.unicode), true)
 			if ToolsScript.is_simple_tool(mapped):
 				_set_tool(mapped)
 				accept_event()

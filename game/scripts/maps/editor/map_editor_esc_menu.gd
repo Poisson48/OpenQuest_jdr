@@ -29,6 +29,16 @@ var _policy_buttons: Dictionary = {}
 var _layout_buttons: Dictionary = {}
 
 func _ready() -> void:
+	# Icônes Lucide (charte Atelier) sur les actions du menu.
+	UiStyle2D.apply_icon(%BtnSave, "save")
+	UiStyle2D.apply_icon(%BtnUndo, "undo-2")
+	UiStyle2D.apply_icon(%BtnRedo, "redo-2")
+	UiStyle2D.apply_icon(%BtnFit, "maximize")
+	UiStyle2D.apply_icon(%BtnClearSel, "x")
+	UiStyle2D.apply_icon(%BtnParametres, "settings-2")
+	UiStyle2D.apply_icon(%BtnTutorial, "circle-help")
+	UiStyle2D.apply_icon(%BtnImportJson, "download")
+	UiStyle2D.apply_icon(%BtnExportJson, "upload")
 	%BtnSave.pressed.connect(func():
 		save_pressed.emit()
 		hide()

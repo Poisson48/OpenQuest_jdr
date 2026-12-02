@@ -237,11 +237,11 @@ const DEFS := [
 		"hint": "Clic-glisser : délimiter un lieu nommé (taverne, place, sortie). Un lieu peut ouvrir sa propre carte, où l'on place les personnages.",
 	},
 	{
-		"id": PAINT, "icon": "🖌", "label": "Terrain", "shortcut": "", "group": "terrain",
+		"id": PAINT, "icon": "🖌", "label": "Terrain", "shortcut": "B", "group": "terrain",
 		"hint": "Clic ou glisser : peindre le terrain avec la tuile sélectionnée. Taille de pinceau réglable.",
 	},
 	{
-		"id": BUCKET, "icon": "🪣", "label": "Remplir", "shortcut": "", "group": "terrain",
+		"id": BUCKET, "icon": "🪣", "label": "Remplir", "shortcut": "G", "group": "terrain",
 		"hint": "Clic : remplir toute la zone contiguë de même tuile.",
 	},
 	{
@@ -355,8 +355,13 @@ static func simple_defs_in_group(group: String) -> Array:
 static func is_simple_tool(tool_id: String) -> bool:
 	return SIMPLE_IDS.has(tool_id)
 
-static func tool_for_shortcut(key: String) -> String:
+## Outil correspondant à un raccourci clavier. `simple_only` restreint la
+## recherche au sous-ensemble 2D (les raccourcis des outils 3D comme G =
+## Végétation ne doivent pas voler ceux du 2D, ex. G = Remplir).
+static func tool_for_shortcut(key: String, simple_only: bool = false) -> String:
 	for def in DEFS:
+		if simple_only and not SIMPLE_IDS.has(str(def["id"])):
+			continue
 		if str(def.get("shortcut", "")).to_upper() == key.to_upper():
 			return str(def["id"])
 	return ""

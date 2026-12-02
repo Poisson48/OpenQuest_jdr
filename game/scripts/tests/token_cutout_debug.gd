@@ -15,7 +15,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var img := tex.get_image()
-	var out := "/home/leo/Documents/GitHub/OpenQuest_jdr/docs/screenshots/kael_cutout_debug.png"
+	# Portable : résolu depuis la racine du dépôt (game/../docs) sur toute machine.
+	var out := ProjectSettings.globalize_path("res://../docs/screenshots/kael_cutout_debug.png")
 	img.save_png(out)
 	var semi := 0
 	var opaque := 0
@@ -31,4 +32,6 @@ func _run() -> void:
 				opaque += 1
 	print("cutout ", img.get_width(), "x", img.get_height(), " opaque=", opaque, " semi=", semi, " clear=", clear)
 	print("saved ", out)
-	quit(0 if semi < opaque / 10 else 1)
+	var ok := semi < opaque / 10
+	print("token_cutout_debug:%s" % ("PASS" if ok else "FAIL"))
+	quit(0 if ok else 1)

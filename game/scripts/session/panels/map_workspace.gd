@@ -15,6 +15,11 @@ signal interaction_dice_requested(formula: String)
 ## Interaction de lieu qui révèle un objet : la coquille ouvre `MapObjectCard`.
 signal object_card_requested(card: Dictionary)
 
+## Transitions de zone (fondu) et pulsation d'arrivée (façon Dofus).
+const FADE_IN_SECONDS := 0.22
+const FADE_OUT_SECONDS := 0.30
+const ARRIVAL_PULSE_STRENGTH := 1.0
+
 @onready var navigator: MapNavigatorPanel = %MapNavigator
 @onready var stage: MapStagePanel = %MapStage
 @onready var toolbar: MapToolbarPanel = %MapToolbar
@@ -28,6 +33,9 @@ var _active_map_id: String = ""
 var _tool: Dictionary = {}
 var _mode: String = MapMode.SIMPLE
 var _explore_mode: bool = false
+## Voile noir de transition entre zones (créé à la première utilisation).
+var _fade: ColorRect
+var _transitioning: bool = false
 var _readonly: bool = false
 var _player_preview: bool = false
 var _snap: bool = true
@@ -428,10 +436,226 @@ func _on_cell_clicked(x: int, y: int) -> void:
 
 func _on_grid_clicked(gx: float, gy: float, tool: Dictionary) -> void:
 	var map_id := _current_map_id()
-	if map_id.is_empty() or not SessionToolRegistry.is_place_tool(tool if not tool.is_empty() else _tool):
+	if map_id.is_empty():
+		return
+	var effective := tool if not tool.is_empty() else _tool
+	if str(effective.get("mode", "")) == SessionToolRegistry.MOVE:
+		_move_selected_token(gx, gy)
+		return
+	if not SessionToolRegistry.is_place_tool(effective):
 		return
 	GameData.apply_complex_map_click(map_id, gx, gy, tool)
 	refresh()
+
+# ===========================================================================
+# Outil « Déplacer » (clic / clavier) + collisions + transitions de zone
+# Re-port des fonctionnalités branche courante (5c782e8, 11f0766, 9eed607).
+# ===========================================================================
+
+## Outil « Déplacer » : clic vers une case pour le personnage sélectionné
+## (sinon le personnage actif du tour). Le franchissement de bord reste géré.
+func _move_selected_token(gx: float, gy: float) -> void:
+	var map_id := _current_map_id()
+	if map_id.is_empty():
+		return
+	var token_id := _selected_token_for_move(map_id)
+	if token_id.is_empty():
+		notice_requested.emit("Sélectionnez un personnage à déplacer.")
+		return
+	if _cell_has_other_token(map_id, gx, gy, token_id):
+		notice_requested.emit("Cette case est déjà occupée.")
+		return
+	if _cell_blocked_by_building(map_id, gx, gy):
+		notice_requested.emit("Un mur ou un bâtiment bloque le passage.")
+		return
+	_on_token_moved(token_id, gx, gy)
+
+func _selected_token_for_move(map_id: String) -> String:
+	var token_id := GameData.get_selected_token_id(map_id)
+	if not token_id.is_empty():
+		return token_id
+	var active: Dictionary = GameData.get_active_member()
+	var member_id := str(active.get("id", ""))
+	if member_id.is_empty():
+		return ""
+	for tok_variant in GameData.get_map_play_tokens(map_id):
+		if not tok_variant is Dictionary:
+			continue
+		var tok: Dictionary = tok_variant
+		if str(tok.get("kind", "")) == "member" and str(tok.get("memberId", "")) == member_id:
+			return str(tok.get("id", ""))
+	return ""
+
+## Déplacement au clavier (flèches) du personnage sélectionné, case par case.
+func _move_selected_step(direction: Vector2i) -> void:
+	var map_id := _current_map_id()
+	if map_id.is_empty() or direction == Vector2i.ZERO:
+		return
+	var token_id := _selected_token_for_move(map_id)
+	if token_id.is_empty():
+		notice_requested.emit("Sélectionnez un personnage à déplacer.")
+		return
+	var token: Dictionary = GameData.find_map_token(map_id, token_id)
+	var pos := Vector2i(roundi(float(token.get("x", 0.0))), roundi(float(token.get("y", 0.0))))
+	var map := MapData.get_by_id(map_id)
+	var target := Vector2i(
+		clampi(pos.x + direction.x, 0, maxi(0, int(map.get("width", 1)) - 1)),
+		clampi(pos.y + direction.y, 0, maxi(0, int(map.get("height", 1)) - 1)))
+	if target == pos:
+		return
+	if _cell_has_other_token(map_id, float(target.x), float(target.y), token_id):
+		notice_requested.emit("Cette case est déjà occupée.")
+		return
+	if _cell_blocked_by_building(map_id, float(target.x), float(target.y)):
+		notice_requested.emit("Un mur ou un bâtiment bloque le passage.")
+		return
+	_on_token_moved(token_id, float(target.x), float(target.y))
+
+## Vrai si une figurine est bloquée par un mur/bâtiment 3D à cette case.
+func _cell_blocked_by_building(map_id: String, gx: float, gy: float) -> bool:
+	var map := MapData.get_by_id(map_id)
+	if map.is_empty():
+		return false
+	for mesh_variant in map.get("meshes", []):
+		if not mesh_variant is Dictionary:
+			continue
+		var mesh: Dictionary = mesh_variant
+		var path := str(mesh.get("asset", ""))
+		if not path.contains("/buildings/"):
+			continue
+		var file_name := path.get_file().to_lower()
+		if file_name.begins_with("toit") or file_name.begins_with("cheminee") \
+				or file_name.begins_with("clocheton") or file_name.begins_with("porte_") \
+				or file_name.begins_with("fenetre") or file_name.begins_with("auvent") \
+				or file_name.begins_with("balcon") or file_name.begins_with("colombage") \
+				or file_name.begins_with("escalier"):
+			continue
+		var width := float(mesh.get("w", 0.0))
+		var depth := float(mesh.get("h", 0.0))
+		if width <= 0.0 or depth <= 0.0:
+			continue
+		var display: Dictionary = mesh.get("display", {}) if mesh.get("display") is Dictionary else {}
+		var rotation := deg_to_rad(float(display.get("rotation", 0.0)))
+		var offset := Vector2(gx - float(mesh.get("x", 0.0)), gy - float(mesh.get("y", 0.0)))
+		var along := Vector2(cos(rotation), sin(rotation))
+		var front := Vector2(-sin(rotation), cos(rotation))
+		var local_x := absf(offset.dot(along))
+		var local_y := absf(offset.dot(front))
+		if local_x <= width * 0.5 + 0.15 and local_y <= depth * 0.5 + 0.15:
+			return true
+	# Murs procéduraux : blocage le long du tracé, épaisseur comprise.
+	for mesh_variant in map.get("meshes", []):
+		if not mesh_variant is Dictionary:
+			continue
+		var mesh: Dictionary = mesh_variant
+		var proc_asset := str(mesh.get("asset", ""))
+		if proc_asset != "procedural://wall" and proc_asset != "procedural://fence":
+			continue
+		var points: Array = mesh.get("points", [])
+		if points.size() < 2:
+			continue
+		var origin := Vector2(float(mesh.get("x", 0.0)), float(mesh.get("y", 0.0)))
+		var radius := maxf(0.25, float(mesh.get("thickness", 0.7)) * 0.5 + 0.25) \
+			if proc_asset == "procedural://wall" else 0.35
+		for i in range(points.size() - 1):
+			var a := origin + _mesh_point_to_vector(points[i])
+			var b := origin + _mesh_point_to_vector(points[i + 1])
+			if _distance_to_segment(Vector2(gx, gy), a, b) <= radius:
+				return true
+	return false
+
+func _mesh_point_to_vector(value) -> Vector2:
+	if value is Vector2:
+		return value
+	if value is Array and (value as Array).size() >= 2:
+		return Vector2(float(value[0]), float(value[1]))
+	return Vector2.ZERO
+
+func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq < 0.000001:
+		return p.distance_to(a)
+	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+func _cell_has_other_token(map_id: String, gx: float, gy: float, exclude_id: String) -> bool:
+	for tok_variant in GameData.get_map_play_tokens(map_id):
+		if not tok_variant is Dictionary:
+			continue
+		var tok: Dictionary = tok_variant
+		if str(tok.get("id", "")) == exclude_id or bool(tok.get("hidden", false)):
+			continue
+		if Vector2(float(tok.get("x", 0.0)), float(tok.get("y", 0.0))).distance_to(Vector2(gx, gy)) < 0.6:
+			return true
+	return false
+
+## Petite réplique de PNJ au clic (façon Dofus) selon son rôle.
+func _npc_line(label: String) -> String:
+	var low := label.to_lower()
+	if low.contains("marchand"):
+		return "Des marchandises fraîches de Valbois ! Regardez, goûtez."
+	if low.contains("garde"):
+		return "Circulez, la place est sûre… pour l'instant."
+	if low.contains("tavern") or low.contains("auberge"):
+		return "Bienvenue à la Taverne du Corbeau, l'auberge est ouverte !"
+	if low.contains("village"):
+		return "On dit qu'une charrette bloque l'entrée nord. Méfiez-vous."
+	if low.contains("forgeron"):
+		return "Le fer chante encore sous le marteau, approchez !"
+	return "Bienvenue à Valbois, voyageur."
+
+## Fond noir progressif entre deux zones (courbe douce, durée asymétrique).
+func _fade_to(alpha: float) -> void:
+	if _fade == null:
+		_fade = ColorRect.new()
+		_fade.color = Color(0, 0, 0, 0)
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fade.visible = false
+		get_tree().root.add_child(_fade)
+		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.visible = true
+	var duration := FADE_IN_SECONDS if alpha > 0.5 else FADE_OUT_SECONDS
+	var tween := create_tween()
+	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(_fade, "color:a", alpha, duration)
+	await tween.finished
+	if alpha <= 0.01:
+		_fade.visible = false
+
+## Pulsation de cadrage à l'arrivée sur une carte (léger « breathe » de zoom).
+func _play_arrival_feedback() -> void:
+	if stage != null and stage.has_method("play_arrival_pulse"):
+		stage.play_arrival_pulse(ARRIVAL_PULSE_STRENGTH)
+
+## Vrai pendant un fondu / voyage de zone (tests, captures, entrées à ignorer).
+func is_transitioning() -> bool:
+	return _transitioning
+
+## Flèches du clavier : pas à pas du personnage sélectionné (outils Déplacer).
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventKey:
+		return
+	var key := event as InputEventKey
+	if not key.pressed or key.echo:
+		return
+	if key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+		var dir := Vector2i.ZERO
+		if key.keycode == KEY_LEFT:
+			dir = Vector2i(-1, 0)
+		elif key.keycode == KEY_RIGHT:
+			dir = Vector2i(1, 0)
+		elif key.keycode == KEY_UP:
+			dir = Vector2i(0, -1)
+		else:
+			dir = Vector2i(0, 1)
+		_tool = SessionToolRegistry.make(SessionToolRegistry.MOVE)
+		_move_selected_step(dir)
+		get_viewport().set_input_as_handled()
+	elif key.keycode == KEY_D:
+		_tool = SessionToolRegistry.make(SessionToolRegistry.MOVE)
+		refresh()
+		get_viewport().set_input_as_handled()
 
 func _on_inspect_requested(info: Dictionary) -> void:
 	var map_id := _current_map_id()
@@ -503,6 +727,14 @@ func _on_token_selected(token_id: String) -> void:
 	var tok := GameData.find_map_token(map_id, token_id)
 	if tok.is_empty():
 		return
+	if str(tok.get("kind", "")) == "npc":
+		var npc_label := str(tok.get("label", "")).strip_edges()
+		if not npc_label.is_empty():
+			var line := str(tok.get("dialogue", "")).strip_edges()
+			if line.is_empty():
+				line = _npc_line(npc_label)
+			stage.show_speech(npc_label, line,
+				Vector2(float(tok.get("x", 0.0)), float(tok.get("y", 0.0))))
 	_on_inspect_requested({
 		"kind": str(tok.get("kind", "token")),
 		"token_id": token_id,
